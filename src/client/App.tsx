@@ -2,14 +2,17 @@ import { useEffect, useState } from "react";
 import {
   AudioLines,
   BookOpen,
+  BookText,
   Compass,
   Flame,
   GraduationCap,
   Layers,
   MessageSquare,
   Mic,
+  Moon,
   PenTool,
   Sparkles,
+  Sun,
 } from "lucide-react";
 import type { AppTab, SRSRating, ToneNumber, UserProgress } from "../shared/types";
 import {
@@ -24,6 +27,7 @@ import DashboardAndLessons from "./components/DashboardAndLessons";
 import PronunciationCoach from "./components/PronunciationCoach";
 import ToneTrainer from "./components/ToneTrainer";
 import GrammarStudio from "./components/GrammarStudio";
+import ReadingAndExam from "./components/ReadingAndExam";
 import HanziWriterStudio from "./components/HanziWriterStudio";
 import FlashcardsSRS from "./components/FlashcardsSRS";
 import RoleplayTutor from "./components/RoleplayTutor";
@@ -39,42 +43,49 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   {
     id: "dashboard",
-    label: "Lộ trình HSK",
+    label: "Lộ trình",
     shortLabel: "Lộ trình",
-    pageTitle: "Lộ trình HSK",
+    pageTitle: "Lộ trình tự học HSK",
     icon: Compass,
+  },
+  {
+    id: "tones",
+    label: "Pinyin & Thanh",
+    shortLabel: "Pinyin",
+    pageTitle: "Bảng Pinyin & 4 Thanh điệu",
+    icon: AudioLines,
   },
   {
     id: "speak",
     label: "Phát âm ELSA",
     shortLabel: "Phát âm",
-    pageTitle: "Chấm phát âm & Thanh điệu",
+    pageTitle: "Chấm phát âm & Thanh điệu ELSA",
     icon: Mic,
-  },
-  {
-    id: "tones",
-    label: "4 Thanh điệu",
-    shortLabel: "Thanh điệu",
-    pageTitle: "Luyện nghe 4 thanh điệu",
-    icon: AudioLines,
   },
   {
     id: "grammar",
     label: "Ngữ pháp",
     shortLabel: "Ngữ pháp",
-    pageTitle: "Học Ngữ pháp HSK 1–3 & Ghép câu",
+    pageTitle: "Ngữ pháp HSK 1–3 & Ghép câu",
     icon: GraduationCap,
+  },
+  {
+    id: "read",
+    label: "Đọc & Thi",
+    shortLabel: "Đọc/Thi",
+    pageTitle: "Đọc hiểu chạm từ & Thi thử HSK",
+    icon: BookText,
   },
   {
     id: "write",
     label: "Tập viết",
-    shortLabel: "Tập viết",
+    shortLabel: "Viết",
     pageTitle: "Tập viết chữ Hán & Chiết tự",
     icon: PenTool,
   },
   {
     id: "flashcards",
-    label: "Flashcard",
+    label: "Từ vựng",
     shortLabel: "Từ vựng",
     pageTitle: "Flashcard SRS & Từ điển HSK",
     icon: Layers,
@@ -82,8 +93,8 @@ const NAV_ITEMS: NavItem[] = [
   {
     id: "roleplay",
     label: "Hội thoại AI",
-    shortLabel: "Hội thoại",
-    pageTitle: "Hội thoại AI thực chiến",
+    shortLabel: "AI Chat",
+    pageTitle: "Hội thoại AI không giới hạn",
     icon: MessageSquare,
   },
 ];
@@ -93,6 +104,25 @@ export default function App() {
   const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
   const [writeChar, setWriteChar] = useState<string>("好");
   const [toastMessage, setToastMessage] = useState<string>("");
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem("hanngu_speak_theme");
+      if (saved === "dark") return true;
+      if (saved === "light") return false;
+      return window.matchMedia("(prefers-color-scheme: dark)").matches;
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", darkMode);
+    try {
+      localStorage.setItem("hanngu_speak_theme", darkMode ? "dark" : "light");
+    } catch {
+      // Ignore storage error
+    }
+  }, [darkMode]);
 
   // Keep page <title> synchronized with current SPA view
   useEffect(() => {
@@ -190,6 +220,23 @@ export default function App() {
     );
   };
 
+  const handleEarnXp = (xpGain: number, message: string) => {
+    updateProgress(
+      (prev) => ({
+        ...prev,
+        xp: prev.xp + xpGain,
+        dailyMinutes: prev.dailyMinutes + 2,
+      }),
+      message
+    );
+  };
+
+  const handleImportProgress = (imported: UserProgress) => {
+    setProgress(imported);
+    saveProgress(imported);
+    setToastMessage("Đã khôi phục tiến độ học tập thành công!");
+  };
+
   return (
     <div className="min-h-dvh flex flex-col bg-[#FAF8F4] text-[#181A1F]">
       <a
@@ -240,18 +287,19 @@ export default function App() {
                       type="button"
                       aria-current={isActive ? "page" : undefined}
                       onClick={() => setActiveTab(item.id)}
-                      className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
+                      className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-2 text-xs font-semibold transition ${
                         isActive
                           ? "bg-[#181A1F] text-white shadow-sm"
                           : "text-[#464D59] hover:bg-black/5 hover:text-[#181A1F]"
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>{item.label}</span>
+                      <span className="xl:hidden">{item.shortLabel}</span>
+                      <span className="hidden xl:inline">{item.label}</span>
                       {isActive && (
                         <span
                           aria-hidden="true"
-                          className="absolute inset-x-2.5 -bottom-2.5 h-0.5 rounded-full bg-[#D93829]"
+                          className="absolute inset-x-2 -bottom-2.5 h-0.5 rounded-full bg-[#D93829]"
                         />
                       )}
                     </button>
@@ -271,7 +319,7 @@ export default function App() {
               <span>{progress.streak} ngày</span>
             </div>
             <div
-              className="hidden sm:flex items-center gap-1 whitespace-nowrap rounded-full border border-[#0F8B6D]/25 bg-[#E6F5F0] px-2.5 py-1.5 text-[#0B6650]"
+              className="hidden 2xl:flex items-center gap-1 whitespace-nowrap rounded-full border border-[#0F8B6D]/25 bg-[#E6F5F0] px-2.5 py-1.5 text-[#0B6650]"
               aria-label={`Điểm phát âm trung bình ${progress.avgPronunciationScore} phần trăm`}
             >
               <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#0F8B6D]" aria-hidden="true" />
@@ -284,6 +332,18 @@ export default function App() {
               <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#D93829]" aria-hidden="true" />
               <span>{progress.xp} XP</span>
             </div>
+            <button
+              type="button"
+              onClick={() => setDarkMode((d) => !d)}
+              aria-label={darkMode ? "Chuyển sang giao diện Sáng" : "Chuyển sang giao diện Tối"}
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-black/10 bg-white text-[#181A1F] transition hover:border-[#D93829]"
+            >
+              {darkMode ? (
+                <Sun className="h-4 w-4 text-[#F4B942]" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4 text-[#1E3A5F]" aria-hidden="true" />
+              )}
+            </button>
           </div>
         </div>
       </header>
@@ -307,6 +367,7 @@ export default function App() {
           <DashboardAndLessons
             progress={progress}
             onCompleteLesson={handleCompleteLesson}
+            onImportProgress={handleImportProgress}
             onNavigate={setActiveTab}
           />
         )}
@@ -321,6 +382,12 @@ export default function App() {
         )}
         {activeTab === "grammar" && (
           <GrammarStudio onExerciseCorrect={handleGrammarCorrect} />
+        )}
+        {activeTab === "read" && (
+          <ReadingAndExam
+            onEarnXp={handleEarnXp}
+            onPracticeWrite={handlePracticeWrite}
+          />
         )}
         {activeTab === "write" && (
           <HanziWriterStudio
@@ -351,29 +418,29 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile Bottom Navigation (Horizontally scrollable 8-tab bar) */}
       <nav
         aria-label="Điều hướng di động"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-black/10 bg-[#FAF8F4]/95 backdrop-blur-md lg:hidden"
       >
-        <ul className="grid grid-cols-7 gap-0.5 px-1 py-1.5">
+        <ul className="flex items-center gap-1 overflow-x-auto px-2 py-1.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (
-              <li key={item.id}>
+              <li key={item.id} className="shrink-0">
                 <button
                   type="button"
                   aria-current={isActive ? "page" : undefined}
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex w-full flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[10px] font-semibold transition ${
+                  className={`flex min-w-[64px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-semibold transition ${
                     isActive
                       ? "bg-[#D93829]/10 text-[#B42619] ring-1 ring-[#D93829]/30"
                       : "text-[#5A616E]"
                   }`}
                 >
                   <Icon className="h-4 w-4" aria-hidden="true" />
-                  <span className="truncate">{item.shortLabel}</span>
+                  <span className="whitespace-nowrap">{item.shortLabel}</span>
                 </button>
               </li>
             );

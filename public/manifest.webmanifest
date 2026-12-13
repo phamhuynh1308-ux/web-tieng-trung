@@ -1,0 +1,18 @@
+{
+  "name": "HánNgữ Speak (汉语说) — Học Tiếng Trung & ELSA Phát Âm",
+  "short_name": "HánNgữ Speak",
+  "description": "Lộ trình tự học tiếng Trung từ số 0 đến HSK 3 kết hợp chấm phát âm & đường thanh điệu chuẩn ELSA Speak.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F4",
+  "theme_color": "#D93829",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

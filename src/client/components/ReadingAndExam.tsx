@@ -1,0 +1,692 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  Award,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  Eye,
+  EyeOff,
+  FileCheck2,
+  Headphones,
+  PenTool,
+  RotateCcw,
+  Volume2,
+  XCircle,
+} from "lucide-react";
+import { HSK_MOCK_EXAM, READING_PASSAGES } from "../../shared/readersAndExam";
+import type { ReadingPassage, ReadingToken } from "../../shared/types";
+import { speakChinese } from "../lib/speechEngine";
+
+interface ReadingAndExamProps {
+  onEarnXp: (xp: number, message: string) => void;
+  onPracticeWrite: (char: string) => void;
+}
+
+const EXAM_DURATION_SEC = 300; // 5 phút
+
+const SKILL_META = {
+  listening: { label: "Nghe hiểu", color: "text-[#D93829]", bg: "bg-[#FDECEB]" },
+  reading: { label: "Đọc hiểu", color: "text-[#1E3A5F]", bg: "bg-[#F4F7FA]" },
+  grammar: { label: "Ngữ pháp", color: "text-[#0B6650]", bg: "bg-[#E6F5F0]" },
+} as const;
+
+export default function ReadingAndExam({
+  onEarnXp,
+  onPracticeWrite,
+}: ReadingAndExamProps) {
+  const [mode, setMode] = useState<"reader" | "exam">("reader");
+
+  // --- Mode A: Graded Reader state ---
+  const [activePassage, setActivePassage] = useState<ReadingPassage>(
+    READING_PASSAGES[0]
+  );
+  const [showPinyin, setShowPinyin] = useState(true);
+  const [showFullVi, setShowFullVi] = useState(false);
+  const [selectedToken, setSelectedToken] = useState<ReadingToken | null>(
+    READING_PASSAGES[0].sentences[0].tokens[0]
+  );
+  const [readerAnswers, setReaderAnswers] = useState<Record<string, number>>({});
+
+  // --- Mode B: Timed HSK Mini Mock Exam state ---
+  const [examPhase, setExamPhase] = useState<"start" | "active" | "finished">("start");
+  const [qIndex, setQIndex] = useState(0);
+  const [examAnswers, setExamAnswers] = useState<Record<number, number>>({});
+  const [timeLeft, setTimeLeft] = useState(EXAM_DURATION_SEC);
+
+  useEffect(() => {
+    if (examPhase !== "active") return;
+    if (timeLeft <= 0) {
+      setExamPhase("finished");
+      return;
+    }
+    const id = window.setInterval(() => {
+      setTimeLeft((t) => (t <= 1 ? 0 : t - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [examPhase, timeLeft]);
+
+  const handleSelectPassage = (passage: ReadingPassage) => {
+    setActivePassage(passage);
+    setSelectedToken(passage.sentences[0]?.tokens[0] ?? null);
+    setReaderAnswers({});
+  };
+
+  const handleReadFullPassage = (rate: number) => {
+    const fullText = activePassage.sentences.map((s) => s.fullHanzi).join(" ");
+    void speakChinese(fullText, rate);
+  };
+
+  const handleReaderAnswer = (qId: string, optIdx: number, correctIdx: number) => {
+    if (readerAnswers[qId] !== undefined) return;
+    setReaderAnswers((prev) => ({ ...prev, [qId]: optIdx }));
+    if (optIdx === correctIdx) {
+      onEarnXp(15, "Trả lời đúng câu hỏi đọc hiểu · +15 XP!");
+    }
+  };
+
+  const startExam = () => {
+    setExamPhase("active");
+    setQIndex(0);
+    setExamAnswers({});
+    setTimeLeft(EXAM_DURATION_SEC);
+  };
+
+  const finishExam = (finalAnswers: Record<number, number>) => {
+    setExamPhase("finished");
+    const rightCount = HSK_MOCK_EXAM.filter(
+      (q, idx) => finalAnswers[idx] === q.correctIndex
+    ).length;
+    const xpGain = rightCount >= 6 ? 80 : 30;
+    onEarnXp(
+      xpGain,
+      `Hoàn thành thi thử HSK (${rightCount}/${HSK_MOCK_EXAM.length}) · +${xpGain} XP!`
+    );
+  };
+
+  const handlePickExamAnswer = (optIdx: number) => {
+    setExamAnswers((prev) => ({ ...prev, [qIndex]: optIdx }));
+  };
+
+  const handleExamNext = () => {
+    if (qIndex + 1 < HSK_MOCK_EXAM.length) {
+      setQIndex((i) => i + 1);
+    } else {
+      finishExam(examAnswers);
+    }
+  };
+
+  const examSummary = useMemo(() => {
+    const total = HSK_MOCK_EXAM.length;
+    let correct = 0;
+    const bySkill = {
+      listening: { correct: 0, total: 0 },
+      reading: { correct: 0, total: 0 },
+      grammar: { correct: 0, total: 0 },
+    };
+
+    HSK_MOCK_EXAM.forEach((q, idx) => {
+      bySkill[q.skill].total += 1;
+      if (examAnswers[idx] === q.correctIndex) {
+        correct += 1;
+        bySkill[q.skill].correct += 1;
+      }
+    });
+
+    const pct = Math.round((correct / Math.max(1, total)) * 100);
+    return { correct, total, pct, passed: pct >= 60, bySkill };
+  }, [examAnswers]);
+
+  const currentExamQ = HSK_MOCK_EXAM[qIndex];
+  const minutesStr = String(Math.floor(timeLeft / 60)).padStart(2, "0");
+  const secondsStr = String(timeLeft % 60).padStart(2, "0");
+
+  return (
+    <div className="space-y-6">
+      {/* Header & Mode Switcher */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1E3A5F]/10 px-3 py-1 text-xs font-bold text-[#1E3A5F]">
+            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            Graded Readers (Du Chinese) &amp; Thi Thử HSK
+          </span>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
+            Luyện Đọc Chạm Từ &amp; Kiểm Tra Năng Lực HSK
+          </h1>
+          <p className="mt-1 text-sm text-[#5A616E]">
+            Chạm vào từng từ Hán trong đoạn văn để tra nhanh Pinyin, Hán-Việt, nghe phát âm và tự chấm trình độ với đề thi thử bấm giờ.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5 rounded-2xl border border-black/10 bg-white p-1">
+          <button
+            type="button"
+            aria-pressed={mode === "reader"}
+            onClick={() => setMode("reader")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              mode === "reader"
+                ? "bg-[#181A1F] text-white"
+                : "text-[#5A616E] hover:text-[#181A1F]"
+            }`}
+          >
+            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            Đọc hiểu ({READING_PASSAGES.length} bài)
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === "exam"}
+            onClick={() => setMode("exam")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              mode === "exam"
+                ? "bg-[#D93829] text-white"
+                : "text-[#5A616E] hover:text-[#181A1F]"
+            }`}
+          >
+            <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Thi thử HSK Mini ({HSK_MOCK_EXAM.length} câu)
+          </button>
+        </div>
+      </div>
+
+      {/* MODE A: TAP-TO-TRANSLATE GRADED READERS */}
+      {mode === "reader" ? (
+        <div className="space-y-6">
+          {/* Passage Picker */}
+          <div className="grid gap-3 md:grid-cols-3">
+            {READING_PASSAGES.map((p) => {
+              const isSelected = p.id === activePassage.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => handleSelectPassage(p)}
+                  className={`rounded-2xl border p-4 text-left transition ${
+                    isSelected
+                      ? "border-[#D93829] bg-white shadow-sm ring-1 ring-[#D93829]/20"
+                      : "border-black/8 bg-white/75 hover:border-black/20 hover:bg-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-[11px] font-bold">
+                    <span className="rounded-md bg-[#F3EEE5] px-2 py-0.5 text-[#1E3A5F]">
+                      HSK {p.hsk} · {p.topic}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[#5A616E]">
+                      <Clock className="h-3 w-3" aria-hidden="true" />
+                      {p.readMinutes} phút
+                    </span>
+                  </div>
+                  <p lang="zh-Hans" className="mt-2 font-hanzi text-lg font-bold text-[#181A1F]">
+                    {p.titleHanzi}
+                  </p>
+                  <p className="text-xs font-semibold text-[#5A616E]">{p.title}</p>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-12">
+            {/* Reader Text & Audio */}
+            <section className="studio-card space-y-5 rounded-3xl p-6 sm:p-8 lg:col-span-8">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/8 pb-4">
+                <div>
+                  <h2 lang="zh-Hans" className="font-hanzi text-2xl font-extrabold text-[#181A1F]">
+                    {activePassage.titleHanzi}
+                  </h2>
+                  <p className="text-xs font-semibold text-[#5A616E]">
+                    {activePassage.title} · Bấm vào bất kỳ từ nào để tra nghĩa tức thì
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-pressed={showPinyin}
+                    onClick={() => setShowPinyin((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-[#464D59] hover:text-[#181A1F]"
+                  >
+                    {showPinyin ? <Eye className="h-3.5 w-3.5" aria-hidden="true" /> : <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />}
+                    Pinyin
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={showFullVi}
+                    onClick={() => setShowFullVi((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-[#464D59] hover:text-[#181A1F]"
+                  >
+                    {showFullVi ? <Eye className="h-3.5 w-3.5" aria-hidden="true" /> : <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />}
+                    Dịch câu
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleReadFullPassage(0.95)}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#D93829] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#B42619]"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Đọc cả bài
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleReadFullPassage(0.7)}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#0F8B6D] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#0B6F57]"
+                  >
+                    Chậm 0.7x
+                  </button>
+                </div>
+              </div>
+
+              {/* Sentences with clickable word tokens */}
+              <div className="space-y-4">
+                {activePassage.sentences.map((sent, sIdx) => (
+                  <div key={sIdx} className="rounded-2xl bg-[#FAF8F4] p-4">
+                    <div className="flex flex-wrap items-end gap-x-1 gap-y-2.5 leading-snug">
+                      {sent.tokens.map((tok, tIdx) => {
+                        if (tok.isPunctuation) {
+                          return (
+                            <span
+                              key={tIdx}
+                              lang="zh-Hans"
+                              className="font-hanzi text-2xl font-bold text-[#5A616E]"
+                            >
+                              {tok.hanzi}
+                            </span>
+                          );
+                        }
+                        const isPicked =
+                          selectedToken?.hanzi === tok.hanzi &&
+                          selectedToken?.pinyin === tok.pinyin;
+                        return (
+                          <button
+                            key={tIdx}
+                            type="button"
+                            onClick={() => {
+                              setSelectedToken(tok);
+                              void speakChinese(tok.hanzi, 0.85);
+                            }}
+                            className={`flex flex-col items-center rounded-xl px-2 py-1 transition ${
+                              isPicked
+                                ? "bg-[#D93829] text-white shadow-xs"
+                                : "hover:bg-[#FDECEB] text-[#181A1F]"
+                            }`}
+                          >
+                            {showPinyin && tok.pinyin && (
+                              <span
+                                className={`font-mono-code text-[11px] leading-tight ${
+                                  isPicked ? "text-white/90" : "text-[#1E3A5F]"
+                                }`}
+                              >
+                                {tok.pinyin}
+                              </span>
+                            )}
+                            <span lang="zh-Hans" className="font-hanzi text-2xl font-bold">
+                              {tok.hanzi}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {showFullVi && (
+                      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-black/8 pt-2 text-xs text-[#5A616E]">
+                        <span>{sent.fullVi}</span>
+                        <button
+                          type="button"
+                          onClick={() => void speakChinese(sent.fullHanzi, 0.9)}
+                          className="inline-flex shrink-0 items-center gap-1 font-bold text-[#D93829] hover:underline"
+                        >
+                          <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Nghe câu
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Comprehension Questions */}
+              <div className="space-y-4 border-t border-black/8 pt-5">
+                <h3 className="text-sm font-extrabold text-[#181A1F]">
+                  Câu hỏi kiểm tra đọc hiểu ({activePassage.questions.length} câu)
+                </h3>
+                {activePassage.questions.map((q, idx) => {
+                  const picked = readerAnswers[q.id];
+                  const answered = picked !== undefined;
+                  return (
+                    <div key={q.id} className="rounded-2xl border border-black/8 bg-[#FAF8F4] p-4">
+                      <p className="text-sm font-bold text-[#181A1F]">
+                        {idx + 1}. {q.question}
+                      </p>
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                        {q.options.map((opt, oIdx) => {
+                          const isRight = oIdx === q.correctIndex;
+                          const isPicked = picked === oIdx;
+                          let cls =
+                            "border-black/10 bg-white text-[#181A1F] hover:border-[#D93829]";
+                          if (answered) {
+                            if (isRight) cls = "border-[#0F8B6D] bg-[#E6F5F0] text-[#0B6650]";
+                            else if (isPicked) cls = "border-[#D93829] bg-[#FDECEB] text-[#A12317]";
+                            else cls = "border-black/8 bg-white/50 opacity-60";
+                          }
+                          return (
+                            <button
+                              key={oIdx}
+                              type="button"
+                              disabled={answered}
+                              onClick={() => handleReaderAnswer(q.id, oIdx, q.correctIndex)}
+                              className={`rounded-xl border-2 px-3.5 py-2.5 text-left text-xs font-semibold transition ${cls}`}
+                            >
+                              {opt}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {answered && (
+                        <p
+                          aria-live="polite"
+                          className={`mt-2.5 flex items-start gap-1.5 text-xs font-semibold ${
+                            picked === q.correctIndex ? "text-[#0B6650]" : "text-[#A12317]"
+                          }`}
+                        >
+                          {picked === q.correctIndex ? (
+                            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                          )}
+                          <span>{q.explanation}</span>
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Right Sticky Word Inspector Card */}
+            <aside className="lg:col-span-4">
+              <div className="studio-card sticky top-20 rounded-3xl p-5 space-y-4">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#5A616E]">
+                  Tra từ nhanh khi chạm
+                </h3>
+                {selectedToken && !selectedToken.isPunctuation ? (
+                  <>
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p lang="zh-Hans" className="font-hanzi text-4xl font-bold text-[#181A1F]">
+                          {selectedToken.hanzi}
+                        </p>
+                        <p className="mt-1 font-mono-code text-base font-bold text-[#1E3A5F]">
+                          {selectedToken.pinyin}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void speakChinese(selectedToken.hanzi, 0.8)}
+                        className="rounded-full bg-[#FAF8F4] p-2.5 text-[#D93829] ring-1 ring-black/10 hover:bg-[#F3EEE5]"
+                        aria-label={`Nghe từ ${selectedToken.hanzi}`}
+                      >
+                        <Volume2 className="h-5 w-5" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    <div className="space-y-2 rounded-2xl bg-[#FAF8F4] p-4">
+                      {selectedToken.hanViet && (
+                        <p className="text-xs font-extrabold text-[#9A5511]">
+                          Âm Hán-Việt: {selectedToken.hanViet}
+                        </p>
+                      )}
+                      <p className="text-base font-extrabold text-[#0F8B6D]">
+                        {selectedToken.vi}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onPracticeWrite(selectedToken.hanzi[0])}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#181A1F] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#D93829]"
+                    >
+                      <PenTool className="h-3.5 w-3.5" aria-hidden="true" />
+                      Tập viết chữ “{selectedToken.hanzi[0]}”
+                    </button>
+                  </>
+                ) : (
+                  <p className="text-xs text-[#5A616E]">
+                    Bấm vào bất kỳ từ tiếng Trung nào trong đoạn văn bên trái để xem Pinyin, âm Hán-Việt và nghe đọc chuẩn.
+                  </p>
+                )}
+              </div>
+            </aside>
+          </div>
+        </div>
+      ) : (
+        /* MODE B: TIMED HSK MINI MOCK EXAM */
+        <div className="mx-auto max-w-2xl">
+          {examPhase === "start" && (
+            <section className="studio-card space-y-6 rounded-3xl p-8 text-center">
+              <div className="mx-auto flex w-fit items-center gap-3">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FDECEB] text-[#D93829]">
+                  <Headphones className="h-6 w-6" aria-hidden="true" />
+                </span>
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F4F7FA] text-[#1E3A5F]">
+                  <BookOpen className="h-6 w-6" aria-hidden="true" />
+                </span>
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E6F5F0] text-[#0F8B6D]">
+                  <FileCheck2 className="h-6 w-6" aria-hidden="true" />
+                </span>
+              </div>
+
+              <div>
+                <h2 className="text-2xl font-extrabold text-[#181A1F]">
+                  Đề Thi Thử HSK 1–2 Mini (Có Bấm Giờ)
+                </h2>
+                <p className="mt-1.5 text-sm text-[#5A616E]">
+                  9 câu tổng hợp 3 kỹ năng trong 5 phút. Đạt từ <strong>60% (6/9 câu)</strong> trở lên đạt chuẩn HSK!
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 text-xs font-bold">
+                <div className="rounded-2xl bg-[#FDECEB] p-3.5 text-[#A12317]">
+                  Nghe hiểu · 3 câu
+                </div>
+                <div className="rounded-2xl bg-[#F4F7FA] p-3.5 text-[#1E3A5F]">
+                  Đọc hiểu · 3 câu
+                </div>
+                <div className="rounded-2xl bg-[#E6F5F0] p-3.5 text-[#0B6650]">
+                  Ngữ pháp · 3 câu
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={startExam}
+                className="w-full rounded-full bg-[#D93829] px-6 py-3.5 text-sm font-bold text-white shadow-md shadow-[#D93829]/25 hover:bg-[#B42619]"
+              >
+                Bắt đầu làm bài thi thử (5:00)
+              </button>
+            </section>
+          )}
+
+          {examPhase === "active" && currentExamQ && (
+            <section className="studio-card space-y-5 rounded-3xl p-6 sm:p-8">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-extrabold ${SKILL_META[currentExamQ.skill].bg} ${SKILL_META[currentExamQ.skill].color}`}
+                  >
+                    {SKILL_META[currentExamQ.skill].label} · HSK {currentExamQ.hsk}
+                  </span>
+                  <span className="text-xs font-bold text-[#5A616E]">
+                    Câu {qIndex + 1}/{HSK_MOCK_EXAM.length}
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDF3E3] px-3 py-1 font-mono-code text-xs font-extrabold text-[#9A5511]">
+                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                  {minutesStr}:{secondsStr}
+                </span>
+              </div>
+
+              <div className="h-2 overflow-hidden rounded-full bg-black/8">
+                <div
+                  className="h-full rounded-full bg-[#0F8B6D] transition-all duration-300"
+                  style={{ width: `${((qIndex + 1) / HSK_MOCK_EXAM.length) * 100}%` }}
+                />
+              </div>
+
+              <p className="text-base font-bold text-[#181A1F]">{currentExamQ.prompt}</p>
+
+              {currentExamQ.audioText && (
+                <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl bg-[#FAF8F4] p-5">
+                  <button
+                    type="button"
+                    onClick={() => void speakChinese(currentExamQ.audioText ?? "", 0.95)}
+                    className="inline-flex items-center gap-2 rounded-full bg-[#D93829] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#B42619]"
+                  >
+                    <Volume2 className="h-4 w-4" aria-hidden="true" />
+                    Nghe đề bài (1.0x)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void speakChinese(currentExamQ.audioText ?? "", 0.7)}
+                    className="inline-flex items-center gap-2 rounded-full border border-black/12 bg-white px-4 py-2.5 text-xs font-bold text-[#181A1F] hover:bg-[#F3EEE5]"
+                  >
+                    Nghe chậm (0.7x)
+                  </button>
+                </div>
+              )}
+
+              {currentExamQ.passageHanzi && (
+                <div className="rounded-2xl border border-black/8 bg-[#FAF8F4] p-5 text-center">
+                  <p lang="zh-Hans" className="font-hanzi text-2xl font-bold text-[#181A1F]">
+                    {currentExamQ.passageHanzi}
+                  </p>
+                  {currentExamQ.passagePinyin && (
+                    <p className="mt-1.5 font-mono-code text-xs text-[#1E3A5F]">
+                      {currentExamQ.passagePinyin}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="grid gap-2.5">
+                {currentExamQ.options.map((opt, idx) => {
+                  const picked = examAnswers[qIndex] === idx;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      aria-pressed={picked}
+                      onClick={() => handlePickExamAnswer(idx)}
+                      className={`rounded-2xl border-2 px-4 py-3.5 text-left text-sm font-semibold transition ${
+                        picked
+                          ? "border-[#D93829] bg-[#FDECEB] text-[#A12317]"
+                          : "border-black/10 bg-[#FAF8F4] text-[#181A1F] hover:border-black/25"
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex justify-end pt-2">
+                <button
+                  type="button"
+                  disabled={examAnswers[qIndex] === undefined}
+                  onClick={handleExamNext}
+                  className="rounded-full bg-[#0F8B6D] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#0B6F57] disabled:opacity-45"
+                >
+                  {qIndex + 1 === HSK_MOCK_EXAM.length ? "Nộp bài & Chấm điểm" : "Câu tiếp theo →"}
+                </button>
+              </div>
+            </section>
+          )}
+
+          {examPhase === "finished" && (
+            <section className="space-y-5">
+              <div
+                className={`studio-card rounded-3xl p-7 text-center ${
+                  examSummary.passed ? "ring-2 ring-[#0F8B6D]/40" : "ring-2 ring-[#D93829]/40"
+                }`}
+              >
+                <div
+                  className={`mx-auto flex h-16 w-16 items-center justify-center rounded-full ${
+                    examSummary.passed ? "bg-[#E6F5F0] text-[#0F8B6D]" : "bg-[#FDECEB] text-[#D93829]"
+                  }`}
+                >
+                  <Award className="h-8 w-8" aria-hidden="true" />
+                </div>
+                <p className="mt-3 text-4xl font-extrabold text-[#181A1F]">
+                  {examSummary.pct}% ({examSummary.correct}/{examSummary.total})
+                </p>
+                <p
+                  className={`mt-1 text-sm font-extrabold ${
+                    examSummary.passed ? "text-[#0B6650]" : "text-[#A12317]"
+                  }`}
+                >
+                  {examSummary.passed
+                    ? "CHÚC MỪNG! BẠN ĐẠT CHUẨN HSK MINI (≥60%)"
+                    : "CHƯA ĐẠT (DƯỚI 60%) — HÃY XEM LỜI GIẢI & ÔN LẠI CÁC CÂU SAI!"}
+                </p>
+
+                <div className="mt-5 grid grid-cols-3 gap-3 text-xs font-bold">
+                  {(["listening", "reading", "grammar"] as const).map((sk) => {
+                    const s = examSummary.bySkill[sk];
+                    const skPct = Math.round((s.correct / Math.max(1, s.total)) * 100);
+                    return (
+                      <div key={sk} className="rounded-2xl bg-[#FAF8F4] p-3">
+                        <p className="text-[#5A616E]">{SKILL_META[sk].label}</p>
+                        <p className={`mt-1 text-lg font-extrabold ${SKILL_META[sk].color}`}>
+                          {skPct}% ({s.correct}/{s.total})
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={startExam}
+                  className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#181A1F] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#D93829]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Làm lại đề thi
+                </button>
+              </div>
+
+              {/* Detailed Solutions */}
+              <div className="studio-card space-y-3 rounded-3xl p-6">
+                <h3 className="text-sm font-extrabold text-[#181A1F]">
+                  Đáp án &amp; Giải thích chi tiết
+                </h3>
+                {HSK_MOCK_EXAM.map((q, idx) => {
+                  const isRight = examAnswers[idx] === q.correctIndex;
+                  return (
+                    <div
+                      key={q.id}
+                      className={`rounded-2xl border p-4 text-xs ${
+                        isRight
+                          ? "border-[#0F8B6D]/25 bg-[#E6F5F0]/50"
+                          : "border-[#D93829]/25 bg-[#FDECEB]/60"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 font-bold">
+                        <span>
+                          Câu {idx + 1} · {SKILL_META[q.skill].label}
+                        </span>
+                        <span className={isRight ? "text-[#0B6650]" : "text-[#A12317]"}>
+                          {isRight ? "✓ Đúng" : "✗ Sai"}
+                        </span>
+                      </div>
+                      <p className="mt-1 font-semibold text-[#181A1F]">
+                        Đáp án chuẩn: {q.options[q.correctIndex]}
+                      </p>
+                      <p className="mt-1 text-[#464D59]">{q.explanation}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

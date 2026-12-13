@@ -1,13 +1,16 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Award,
   BookOpen,
   CheckCircle2,
+  Download,
   Flame,
+  GraduationCap,
   Mic,
   Sparkles,
   Target,
+  Upload,
   Volume2,
   X,
   XCircle,
@@ -24,6 +27,7 @@ import { speakChinese } from "../lib/speechEngine";
 interface DashboardAndLessonsProps {
   progress: UserProgress;
   onCompleteLesson: (lessonId: string, xpReward: number) => void;
+  onImportProgress: (imported: UserProgress) => void;
   onNavigate: (tab: AppTab) => void;
 }
 
@@ -38,10 +42,37 @@ const TONE_LABELS: Record<ToneNumber, string> = {
 export default function DashboardAndLessons({
   progress,
   onCompleteLesson,
+  onImportProgress,
   onNavigate,
 }: DashboardAndLessonsProps) {
   const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
   const [activeLesson, setActiveLesson] = useState<LessonUnit | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleExportBackup = () => {
+    const blob = new Blob([JSON.stringify(progress, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `hanngu-speak-backup-${progress.lastStudyDate}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as Partial<UserProgress>;
+      if (typeof parsed.xp === "number" && parsed.toneAccuracy) {
+        onImportProgress({ ...progress, ...parsed });
+      }
+    } catch {
+      // Ignore malformed JSON
+    }
+  };
 
   const filteredUnits = useMemo(
     () =>
@@ -195,6 +226,103 @@ export default function DashboardAndLessons({
             </div>
           </div>
         </div>
+      </section>
+
+      {/* 5-Stage Zero-to-HSK 3 Self-Learner Roadmap */}
+      <section className="studio-card rounded-3xl p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-extrabold text-[#181A1F]">
+              <GraduationCap className="h-5 w-5 text-[#D93829]" aria-hidden="true" />
+              Lộ Trình Tự Học Chuẩn Từ Số 0 → HSK 3 (5 Giai Đoạn)
+            </h2>
+            <p className="text-xs text-[#5A616E]">
+              Đi đúng thứ tự từng giai đoạn để phát âm chuẩn ngay từ đầu và không bị hổng ngữ pháp khi tự học.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportBackup}
+              className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#FAF8F4] px-3 py-1.5 text-[11px] font-bold text-[#464D59] hover:text-[#181A1F]"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Sao lưu JSON
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#FAF8F4] px-3 py-1.5 text-[11px] font-bold text-[#464D59] hover:text-[#181A1F]"
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              Khôi phục
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json"
+              className="hidden"
+              onChange={(e) => {
+                void handleImportFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </div>
+        </div>
+
+        <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {[
+            {
+              stage: "GĐ 0",
+              title: "Pinyin & 4 Thanh điệu",
+              desc: "21 thanh mẫu, bật hơi & phân biệt cặp thanh điệu",
+              tab: "tones" as AppTab,
+            },
+            {
+              stage: "GĐ 1",
+              title: "Phát âm ELSA Speak",
+              desc: "Nói từng câu ngắn, so khớp đường cao độ Chao 1–5",
+              tab: "speak" as AppTab,
+            },
+            {
+              stage: "GĐ 2",
+              title: "Ngữ pháp & Ghép câu",
+              desc: "10 cấu trúc HSK 1–3, tránh bẫy dịch từng chữ tiếng Việt",
+              tab: "grammar" as AppTab,
+            },
+            {
+              stage: "GĐ 3",
+              title: "Chữ Hán & Flashcard",
+              desc: "Viết đúng nét ô 米字格, chiết tự Hán-Việt & ôn SM-2",
+              tab: "write" as AppTab,
+            },
+            {
+              stage: "GĐ 4",
+              title: "Đọc hiểu, Thi & AI",
+              desc: "Đọc bài chạm từng từ, thi thử HSK & hội thoại tự do",
+              tab: "read" as AppTab,
+            },
+          ].map((item) => (
+            <li key={item.stage}>
+              <button
+                type="button"
+                onClick={() => onNavigate(item.tab)}
+                className="flex h-full w-full flex-col justify-between rounded-2xl border border-black/8 bg-[#FAF8F4] p-3.5 text-left transition hover:border-[#D93829] hover:bg-white"
+              >
+                <div>
+                  <span className="inline-block rounded-md bg-[#D93829]/12 px-2 py-0.5 text-[10px] font-extrabold text-[#B42619]">
+                    {item.stage}
+                  </span>
+                  <p className="mt-1.5 text-xs font-extrabold text-[#181A1F]">{item.title}</p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-[#5A616E]">{item.desc}</p>
+                </div>
+                <span className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#0F8B6D]">
+                  Vào học <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
       </section>
 
       {/* Tone Accuracy Breakdown */}

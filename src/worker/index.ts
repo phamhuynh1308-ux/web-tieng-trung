@@ -7,6 +7,7 @@ import {
   VOCAB_CARDS,
 } from "../shared/curriculum";
 import { GRAMMAR_POINTS } from "../shared/grammar";
+import { HSK_MOCK_EXAM, READING_PASSAGES } from "../shared/readersAndExam";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -38,6 +39,8 @@ app.get("/api/health", (c) => {
       scenarios: ROLEPLAY_SCENARIOS.length,
       toneDrills: TONE_PAIR_DRILLS.length,
       grammarPoints: GRAMMAR_POINTS.length,
+      readingPassages: READING_PASSAGES.length,
+      mockExamQuestions: HSK_MOCK_EXAM.length,
     },
   });
 });
@@ -50,6 +53,8 @@ app.get("/api/curriculum", (c) => {
     lessons: LESSON_UNITS,
     scenarios: ROLEPLAY_SCENARIOS,
     grammar: GRAMMAR_POINTS,
+    readingPassages: READING_PASSAGES,
+    mockExam: HSK_MOCK_EXAM,
   });
 });
 

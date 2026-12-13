@@ -8,6 +8,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { TONE_PAIR_DRILLS } from "../../shared/curriculum";
+import { PINYIN_GROUPS, type PinyinSoundItem } from "../../shared/pinyinChart";
 import type { ToneNumber, UserProgress } from "../../shared/types";
 import { getToneCurveTemplate, speakChinese } from "../lib/speechEngine";
 
@@ -107,6 +108,9 @@ export default function ToneTrainer({
   const [speed, setSpeed] = useState<1.0 | 0.7>(1.0);
   const [streak, setStreak] = useState(0);
   const [sessionStats, setSessionStats] = useState({ correct: 0, total: 0 });
+  const [selectedSound, setSelectedSound] = useState<PinyinSoundItem>(
+    PINYIN_GROUPS[3].items[1]
+  );
 
   const currentDrill = TONE_PAIR_DRILLS[drillIndex % TONE_PAIR_DRILLS.length];
   const targetWord = targetSide === "A" ? currentDrill.wordA : currentDrill.wordB;
@@ -408,6 +412,109 @@ export default function ToneTrainer({
                 </button>
               </div>
               <p className="mt-2 text-xs text-[#5A616E]">{rule.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Giai đoạn 0: Bảng 21 Thanh mẫu & Vận mẫu khó (Cho người tự học từ số 0) */}
+      <section className="studio-card rounded-3xl p-6 sm:p-7">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D93829]/10 px-3 py-1 text-[11px] font-bold text-[#B42619]">
+              Giai đoạn 0 · Nhập môn tự học từ số 0
+            </span>
+            <h2 className="mt-2 text-lg font-extrabold text-[#181A1F]">
+              Bảng Phát Âm 21 Thanh Mẫu &amp; Vận Mẫu Khó (Pinyin)
+            </h2>
+            <p className="text-xs text-[#5A616E]">
+              Bấm vào từng âm để nghe giọng bản xứ và xem mẹo đặt lưỡi + phân biệt âm bật hơi (💨) riêng cho người Việt.
+            </p>
+          </div>
+          <span className="rounded-full bg-[#FDF3E3] px-3 py-1 text-[11px] font-bold text-[#9A5511]">
+            💨 = Âm bắt buộc bật hơi mạnh
+          </span>
+        </div>
+
+        {/* Selected Sound Articulation Card */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#1E3A5F]/15 bg-[#FAF8F4] p-4">
+          <div className="flex items-center gap-4">
+            <div className="flex h-14 w-14 flex-col items-center justify-center rounded-2xl bg-[#181A1F] text-white shadow-sm">
+              <span className="font-mono-code text-xl font-extrabold leading-none">
+                {selectedSound.symbol}
+              </span>
+              <span lang="zh-Hans" className="mt-0.5 font-hanzi text-xs text-white/80">
+                {selectedSound.sampleHanzi}
+              </span>
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono-code text-sm font-extrabold text-[#1E3A5F]">
+                  {selectedSound.samplePinyin}
+                </span>
+                <span className="text-xs font-bold text-[#0F8B6D]">
+                  · {selectedSound.vnApprox}
+                </span>
+                {selectedSound.aspirated && (
+                  <span className="rounded-full bg-[#FDECEB] px-2 py-0.5 text-[10px] font-extrabold text-[#B42619]">
+                    💨 Bật hơi mạnh
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-[#464D59]">
+                <strong className="font-bold text-[#181A1F]">Khẩu hình &amp; lưỡi: </strong>
+                {selectedSound.mouthTip}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void speakChinese(selectedSound.sampleHanzi, 0.78)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#D93829] px-4 py-2 text-xs font-bold text-white hover:bg-[#B42619]"
+          >
+            <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Nghe âm “{selectedSound.sampleHanzi}”
+          </button>
+        </div>
+
+        {/* 6 Grouped Sound Grids */}
+        <div className="mt-5 grid gap-4 md:grid-cols-2">
+          {PINYIN_GROUPS.map((group) => (
+            <div
+              key={group.id}
+              className="rounded-2xl border border-black/8 bg-[#FAF8F4]/70 p-4"
+            >
+              <h3 className={`text-xs font-extrabold ${group.accent}`}>{group.title}</h3>
+              <p className="mt-0.5 text-[11px] text-[#5A616E]">{group.subtitle}</p>
+              <div className="mt-3 grid grid-cols-4 gap-2">
+                {group.items.map((item) => {
+                  const isActive = selectedSound.symbol === item.symbol;
+                  return (
+                    <button
+                      key={item.symbol}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        setSelectedSound(item);
+                        void speakChinese(item.sampleHanzi, 0.8);
+                      }}
+                      className={`flex flex-col items-center rounded-xl border-2 px-2 py-2.5 text-center transition ${
+                        isActive
+                          ? "border-[#D93829] bg-white shadow-sm"
+                          : "border-black/8 bg-white/90 hover:border-[#D93829]/45"
+                      }`}
+                    >
+                      <span className="font-mono-code text-base font-extrabold text-[#181A1F]">
+                        {item.symbol}
+                        {item.aspirated ? "💨" : ""}
+                      </span>
+                      <span lang="zh-Hans" className="mt-0.5 font-hanzi text-xs text-[#5A616E]">
+                        {item.sampleHanzi} ({item.samplePinyin.split(" ")[0]})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ))}
         </div>

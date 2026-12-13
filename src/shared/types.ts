@@ -217,11 +217,70 @@ export interface GrammarPoint {
   exercises: GrammarExercise[];
 }
 
+export interface ReadingToken {
+  hanzi: string;
+  pinyin?: string;
+  hanViet?: string;
+  vi?: string;
+  isPunctuation?: boolean;
+}
+
+export interface ReadingSentence {
+  tokens: ReadingToken[];
+  fullHanzi: string;
+  fullPinyin: string;
+  fullVi: string;
+}
+
+export interface ReadingQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface ReadingPassage {
+  id: string;
+  hsk: 1 | 2 | 3;
+  title: string;
+  titleHanzi: string;
+  topic: string;
+  readMinutes: number;
+  sentences: ReadingSentence[];
+  questions: ReadingQuestion[];
+}
+
+export interface HSKMockQuestion {
+  id: string;
+  skill: "listening" | "reading" | "grammar";
+  hsk: 1 | 2 | 3;
+  prompt: string;
+  audioText?: string;
+  passageHanzi?: string;
+  passagePinyin?: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export type AIProviderMode = "edge" | "ollama" | "byok";
+
+export interface AIConfig {
+  mode: AIProviderMode;
+  ollamaUrl: string;
+  ollamaModel: string;
+  byokBaseUrl: string;
+  byokApiKey: string;
+  byokModel: string;
+}
+
 export type AppTab =
   | "dashboard"
   | "speak"
   | "tones"
   | "grammar"
+  | "read"
   | "write"
   | "flashcards"
   | "roleplay";

@@ -82,6 +82,113 @@
   box-shadow: 0 1px 2px rgba(24, 26, 31, 0.03), 0 8px 24px -12px rgba(24, 26, 31, 0.07);
 }
 
+/* Refined Ink-Slate Dark Mode */
+html.dark {
+  color-scheme: dark;
+  --color-paper: #111318;
+  --color-paper-warm: #181b23;
+  --color-surface: #1b1f29;
+  --color-ink: #f3f1ec;
+  --color-ink-muted: #a4acb9;
+}
+
+html.dark body {
+  background-color: #111318 !important;
+  color: #f3f1ec !important;
+}
+
+html.dark .studio-card {
+  background: #1b1f29 !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.45);
+}
+
+html.dark .bg-\[\#FAF8F4\],
+html.dark .bg-\[\#FAF8F4\]\/92,
+html.dark .bg-\[\#FAF8F4\]\/95,
+html.dark .bg-\[\#FAF8F4\]\/80,
+html.dark .bg-\[\#FAF8F4\]\/70,
+html.dark .bg-\[\#FAF8F4\]\/60,
+html.dark .bg-\[\#FAF8F4\]\/40 {
+  background-color: #151821 !important;
+}
+
+html.dark .bg-\[\#181A1F\] {
+  background-color: #2a3142 !important;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/90,
+html.dark .bg-white\/75,
+html.dark .bg-\[\#FFFDF9\] {
+  background-color: #1f2430 !important;
+}
+
+html.dark .bg-\[\#F3EEE5\],
+html.dark .bg-\[\#F3EEE5\]\/60 {
+  background-color: #252b38 !important;
+}
+
+html.dark .bg-\[\#F4F7FA\] {
+  background-color: #1c2432 !important;
+}
+
+html.dark .bg-\[\#FDF3E3\] {
+  background-color: #2c2418 !important;
+}
+
+html.dark .bg-\[\#E6F5F0\],
+html.dark .bg-\[\#E6F5F0\]\/70,
+html.dark .bg-\[\#E6F5F0\]\/75 {
+  background-color: #152b25 !important;
+}
+
+html.dark .bg-\[\#FDECEB\],
+html.dark .bg-\[\#FDECEB\]\/60 {
+  background-color: #2e1918 !important;
+}
+
+html.dark .text-\[\#181A1F\] {
+  color: #f3f1ec !important;
+}
+
+html.dark .text-\[\#464D59\],
+html.dark .text-\[\#5A616E\] {
+  color: #a9b1be !important;
+}
+
+html.dark .text-\[\#1E3A5F\] {
+  color: #93bbf0 !important;
+}
+
+html.dark .text-\[\#0B6650\] {
+  color: #5ce0bc !important;
+}
+
+html.dark .text-\[\#9A5511\],
+html.dark .text-\[\#8E4F0E\] {
+  color: #f4be68 !important;
+}
+
+html.dark .text-\[\#A12317\],
+html.dark .text-\[\#B42619\] {
+  color: #ff8e83 !important;
+}
+
+html.dark .border-black\/8,
+html.dark .border-black\/10,
+html.dark .border-black\/12,
+html.dark .border-black\/15,
+html.dark .ring-black\/8,
+html.dark .ring-black\/10 {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  --tw-ring-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+html.dark .mizige-grid {
+  background-color: #232836;
+}
+
 /* 3D Flashcard Flip */
 .perspective-1000 {
   perspective: 1000px;
