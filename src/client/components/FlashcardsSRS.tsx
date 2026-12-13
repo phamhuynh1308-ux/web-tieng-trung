@@ -687,7 +687,9 @@ export default function FlashcardsSRS({
         >
           <VocabGameStudio
             cards={VOCAB_CARDS}
+            srsState={srsState}
             wrongWordIds={wrongWordIds}
+            onRateCard={onRateCard}
             onEarnXp={onEarnXp ?? (() => undefined)}
             onMarkWrongWord={onMarkWrongWord}
             onResolveWrongWord={onResolveWrongWord}
