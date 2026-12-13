@@ -5,18 +5,21 @@
   --font-hanzi: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --color-paper: #faf8f4;
-  --color-paper-warm: #f3eee5;
+  /* Modern Speech-Coach Palette (v6.0) */
+  --color-paper: #f4f7fc;
+  --color-paper-warm: #e9eff8;
   --color-surface: #ffffff;
-  --color-ink: #181a1f;
-  --color-ink-muted: #5a616e;
-  --color-cinnabar: #d93829;
-  --color-cinnabar-dark: #b42619;
-  --color-jade: #0f8b6d;
-  --color-jade-soft: #e6f5f0;
-  --color-amber: #d9821e;
-  --color-amber-soft: #fdf3e3;
-  --color-indigo-ink: #1e3a5f;
+  --color-ink: #0f172a;
+  --color-ink-muted: #556070;
+  --color-coach-indigo: #4f46e5;
+  --color-coach-cyan: #06b6d4;
+  --color-cinnabar: #e11d48;
+  --color-cinnabar-dark: #be123c;
+  --color-jade: #0d9488;
+  --color-jade-soft: #e6f7f5;
+  --color-amber: #d97706;
+  --color-amber-soft: #fef3c7;
+  --color-indigo-ink: #1e3a8a;
 }
 
 @layer base {
@@ -28,7 +31,7 @@
   }
 
   :where(a:any-link, button, input, select, textarea, [tabindex]):focus-visible {
-    outline: 3px solid var(--color-cinnabar);
+    outline: 3px solid var(--color-coach-indigo);
     outline-offset: 2px;
   }
 
@@ -65,42 +68,83 @@
   white-space: nowrap !important;
 }
 
-/* Traditional Chinese Mizige (米字格) writing grid */
-.mizige-grid {
-  background-color: #fffdf9;
-  background-image:
-    linear-gradient(to right, transparent calc(50% - 0.5px), rgba(217, 56, 41, 0.22) calc(50% - 0.5px), rgba(217, 56, 41, 0.22) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
-    linear-gradient(to bottom, transparent calc(50% - 0.5px), rgba(217, 56, 41, 0.22) calc(50% - 0.5px), rgba(217, 56, 41, 0.22) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
-    linear-gradient(45deg, transparent calc(50% - 0.5px), rgba(217, 56, 41, 0.12) calc(50% - 0.5px), rgba(217, 56, 41, 0.12) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
-    linear-gradient(-45deg, transparent calc(50% - 0.5px), rgba(217, 56, 41, 0.12) calc(50% - 0.5px), rgba(217, 56, 41, 0.12) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+/* Signature Speech-Coach Gradient Hero (Midnight Indigo -> Deep Ocean Teal) */
+.coach-hero-gradient {
+  background: radial-gradient(circle at 85% 18%, rgba(6, 182, 212, 0.24), transparent 44%),
+    radial-gradient(circle at 12% 90%, rgba(99, 102, 241, 0.28), transparent 48%),
+    linear-gradient(135deg, #0f172a 0%, #1e1b4b 52%, #0f2942 100%);
 }
 
-/* Subtle paper grain border card */
+/* Speech-Coach Soft Elevated Card */
 .studio-card {
   background: var(--color-surface);
-  border: 1px solid rgba(24, 26, 31, 0.08);
-  box-shadow: 0 1px 2px rgba(24, 26, 31, 0.03), 0 8px 24px -12px rgba(24, 26, 31, 0.07);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 12px 28px -16px rgba(30, 58, 138, 0.14);
 }
 
-/* Refined Ink-Slate Dark Mode */
+/* Animated Voice Recording Pulse Ring */
+@keyframes mic-ripple {
+  0% {
+    box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.45), 0 0 0 0 rgba(6, 182, 212, 0.35);
+  }
+  70% {
+    box-shadow: 0 0 0 14px rgba(79, 70, 229, 0), 0 0 0 26px rgba(6, 182, 212, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(79, 70, 229, 0), 0 0 0 0 rgba(6, 182, 212, 0);
+  }
+}
+
+.mic-pulse {
+  animation: mic-ripple 1.6s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+/* Traditional Chinese Mizige (米字格) writing grid */
+.mizige-grid {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(to right, transparent calc(50% - 0.5px), rgba(79, 70, 229, 0.22) calc(50% - 0.5px), rgba(79, 70, 229, 0.22) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(50% - 0.5px), rgba(79, 70, 229, 0.22) calc(50% - 0.5px), rgba(79, 70, 229, 0.22) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(45deg, transparent calc(50% - 0.5px), rgba(79, 70, 229, 0.12) calc(50% - 0.5px), rgba(79, 70, 229, 0.12) calc(50% + 0.5px), transparent calc(50% + 0.5px)),
+    linear-gradient(-45deg, transparent calc(50% - 0.5px), rgba(79, 70, 229, 0.12) calc(50% - 0.5px), rgba(79, 70, 229, 0.12) calc(50% + 0.5px), transparent calc(50% + 0.5px));
+}
+
+/* Unified Light-Mode Surface Remap (modern cool-alabaster Speech-Coach look across all tabs) */
+html:not(.dark) .bg-\[\#FAF8F4\] {
+  background-color: #f4f7fc;
+}
+html:not(.dark) .bg-\[\#FAF8F4\]\/92 {
+  background-color: rgba(244, 247, 252, 0.92);
+}
+html:not(.dark) .bg-\[\#FAF8F4\]\/95 {
+  background-color: rgba(244, 247, 252, 0.96);
+}
+html:not(.dark) .bg-\[\#F3EEE5\],
+html:not(.dark) .bg-\[\#F3EEE5\]\/60 {
+  background-color: #eaf0f9;
+}
+
+/* Deep Midnight Navy Dark Mode (Speech-Coach Night Theme) */
 html.dark {
   color-scheme: dark;
-  --color-paper: #111318;
-  --color-paper-warm: #181b23;
-  --color-surface: #1b1f29;
-  --color-ink: #f3f1ec;
-  --color-ink-muted: #a4acb9;
+  --color-paper: #0b1020;
+  --color-paper-warm: #121a30;
+  --color-surface: #131c33;
+  --color-ink: #f1f5f9;
+  --color-ink-muted: #94a3b8;
 }
 
 html.dark body {
-  background-color: #111318 !important;
-  color: #f3f1ec !important;
+  background-color: #0b1020 !important;
+  color: #f1f5f9 !important;
 }
 
 html.dark .studio-card {
-  background: #1b1f29 !important;
-  border-color: rgba(255, 255, 255, 0.09) !important;
-  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.45);
+  background: #131c33 !important;
+  border-color: rgba(148, 163, 184, 0.14) !important;
+  box-shadow: 0 12px 30px -14px rgba(0, 0, 0, 0.6);
 }
 
 html.dark .bg-\[\#FAF8F4\],
@@ -109,70 +153,80 @@ html.dark .bg-\[\#FAF8F4\]\/95,
 html.dark .bg-\[\#FAF8F4\]\/80,
 html.dark .bg-\[\#FAF8F4\]\/70,
 html.dark .bg-\[\#FAF8F4\]\/60,
-html.dark .bg-\[\#FAF8F4\]\/40 {
-  background-color: #151821 !important;
+html.dark .bg-\[\#FAF8F4\]\/40,
+html.dark .bg-\[\#F4F7FC\],
+html.dark .bg-\[\#F4F7FC\]\/92,
+html.dark .bg-\[\#F4F7FC\]\/95 {
+  background-color: #0f172a !important;
 }
 
 html.dark .bg-\[\#181A1F\] {
-  background-color: #2a3142 !important;
+  background-color: #1e293b !important;
 }
 
 html.dark .bg-white,
 html.dark .bg-white\/90,
 html.dark .bg-white\/75,
 html.dark .bg-\[\#FFFDF9\] {
-  background-color: #1f2430 !important;
+  background-color: #17213a !important;
 }
 
 html.dark .bg-\[\#F3EEE5\],
 html.dark .bg-\[\#F3EEE5\]\/60 {
-  background-color: #252b38 !important;
+  background-color: #1c2742 !important;
 }
 
-html.dark .bg-\[\#F4F7FA\] {
-  background-color: #1c2432 !important;
+html.dark .bg-\[\#F4F7FA\],
+html.dark .bg-\[\#EEF2FF\] {
+  background-color: #182342 !important;
 }
 
 html.dark .bg-\[\#FDF3E3\] {
-  background-color: #2c2418 !important;
+  background-color: #2b2316 !important;
 }
 
 html.dark .bg-\[\#E6F5F0\],
 html.dark .bg-\[\#E6F5F0\]\/70,
-html.dark .bg-\[\#E6F5F0\]\/75 {
-  background-color: #152b25 !important;
+html.dark .bg-\[\#E6F5F0\]\/75,
+html.dark .bg-\[\#E6F7F5\] {
+  background-color: #0e2a29 !important;
 }
 
 html.dark .bg-\[\#FDECEB\],
-html.dark .bg-\[\#FDECEB\]\/60 {
-  background-color: #2e1918 !important;
+html.dark .bg-\[\#FDECEB\]\/60,
+html.dark .bg-\[\#FDECEB\]\/75 {
+  background-color: #2f1722 !important;
 }
 
-html.dark .text-\[\#181A1F\] {
-  color: #f3f1ec !important;
+html.dark .text-\[\#181A1F\],
+html.dark .text-\[\#0F172A\] {
+  color: #f1f5f9 !important;
 }
 
 html.dark .text-\[\#464D59\],
-html.dark .text-\[\#5A616E\] {
-  color: #a9b1be !important;
+html.dark .text-\[\#5A616E\],
+html.dark .text-\[\#556070\] {
+  color: #94a3b8 !important;
 }
 
-html.dark .text-\[\#1E3A5F\] {
-  color: #93bbf0 !important;
+html.dark .text-\[\#1E3A5F\],
+html.dark .text-\[\#3730A3\] {
+  color: #93c5fd !important;
 }
 
-html.dark .text-\[\#0B6650\] {
-  color: #5ce0bc !important;
+html.dark .text-\[\#0B6650\],
+html.dark .text-\[\#0F8B6D\] {
+  color: #2dd4bf !important;
 }
 
 html.dark .text-\[\#9A5511\],
 html.dark .text-\[\#8E4F0E\] {
-  color: #f4be68 !important;
+  color: #fbbf24 !important;
 }
 
 html.dark .text-\[\#A12317\],
 html.dark .text-\[\#B42619\] {
-  color: #ff8e83 !important;
+  color: #fda4af !important;
 }
 
 html.dark .border-black\/8,
@@ -181,12 +235,12 @@ html.dark .border-black\/12,
 html.dark .border-black\/15,
 html.dark .ring-black\/8,
 html.dark .ring-black\/10 {
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  --tw-ring-color: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(148, 163, 184, 0.16) !important;
+  --tw-ring-color: rgba(148, 163, 184, 0.16) !important;
 }
 
 html.dark .mizige-grid {
-  background-color: #232836;
+  background-color: #1c2742;
 }
 
 /* 3D Flashcard Flip */

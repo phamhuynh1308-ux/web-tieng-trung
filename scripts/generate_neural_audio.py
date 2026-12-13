@@ -87,6 +87,15 @@ def collect_items() -> list[tuple[str, str]]:
             for m in re.finditer(r'hanzi:\s*"([^"]+)"', dic_sec):
                 items.add((m.group(1), "female"))
 
+    # 3c. Sound Skill Sets (24 drills), Free Speech prompts & 5 Diagnostic Sentences
+    ss_file = ROOT / "src" / "shared" / "soundSets.ts"
+    if ss_file.exists():
+        txt = ss_file.read_text(encoding="utf-8")
+        for m in re.finditer(r'hanzi:\s*"([^"]+)"', txt):
+            val = m.group(1)
+            if "…" not in val and len(val) <= 120:
+                items.add((val, "female"))
+
     # 4. Pinyin initials, finals & spelling rules
     py_file = ROOT / "src" / "shared" / "pinyinChart.ts"
     if py_file.exists():

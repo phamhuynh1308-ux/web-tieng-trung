@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Award,
   Cpu,
   Eye,
   EyeOff,
   MessageSquare,
   Mic,
   MicOff,
+  Plus,
   RotateCcw,
   Send,
   Settings2,
   Sparkles,
   Volume2,
+  X,
 } from "lucide-react";
 import { ROLEPLAY_SCENARIOS } from "../../shared/curriculum";
 import type {
@@ -20,6 +23,7 @@ import type {
   RoleplayScenario,
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import ScoreRing from "./ScoreRing";
 
 interface RoleplayTutorProps {
   onTurnCompleted?: () => void;
@@ -215,6 +219,52 @@ export default function RoleplayTutor({ onTurnCompleted }: RoleplayTutorProps) {
   const [aiConfig, setAiConfig] = useState<AIConfig>(() => loadAIConfig());
   const [showAiSettings, setShowAiSettings] = useState(false);
   const [providerNotice, setProviderNotice] = useState("");
+  const [showCustomCreator, setShowCustomCreator] = useState(false);
+  const [customTitle, setCustomTitle] = useState("");
+  const [customPersona, setCustomPersona] = useState("");
+  const [showSessionReport, setShowSessionReport] = useState(false);
+
+  const userMessages = messages.filter((m) => m.role === "user");
+  const userTurnCount = userMessages.length;
+  const totalSpokenHanzi = userMessages.reduce(
+    (sum, m) => sum + (m.hanzi.match(/[\u4e00-\u9fff]/g)?.length ?? 0),
+    0
+  );
+  const scoredReplies = messages.filter((m) => m.role === "ai" && m.coaching?.score);
+  const avgSessionScore =
+    scoredReplies.length > 0
+      ? Math.round(
+          scoredReplies.reduce((s, m) => s + (m.coaching?.score ?? 85), 0) /
+            scoredReplies.length
+        )
+      : 86;
+
+  const handleStartCustomScenario = () => {
+    const title = customTitle.trim() || "Hội thoại tự do thực tế";
+    const persona = customPersona.trim() || "Người bản xứ Trung Quốc";
+    const customSc: RoleplayScenario = {
+      id: `custom-${Date.now()}`,
+      title,
+      subtitle: "Tình huống tự do do bạn thiết lập",
+      hsk: 2,
+      icon: "✨",
+      personaName: persona,
+      personaRole: persona,
+      openingLine: {
+        hanzi: `你好！欢迎你，今天关于“${title}”你想先聊什么？`,
+        pinyin: "Nǐ hǎo! Huānyíng nǐ, jīntiān nǐ xiǎng xiān liáo shénme?",
+        vi: `Xin chào! Về chủ đề "${title}", hôm nay bạn muốn trao đổi điều gì trước?`,
+      },
+      suggestedReplies: [
+        { hanzi: "你好，我想了解一下具体情况。", pinyin: "Nǐ hǎo, wǒ xiǎng liǎojiě yíxià jùtǐ qíngkuàng.", vi: "Chào bạn, tôi muốn tìm hiểu tình hình cụ thể." },
+        { hanzi: "请问可以介绍一下吗？", pinyin: "Qǐngwèn kěyǐ jièshào yíxià ma?", vi: "Xin hỏi có thể giới thiệu một chút không?" },
+      ],
+      keyVocab: ["你好", "请问", "可以", "谢谢"],
+    };
+    setShowCustomCreator(false);
+    setShowSessionReport(false);
+    selectScenario(customSc);
+  };
 
   const recognitionRef = useRef<SpeechRec | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -599,8 +649,8 @@ export default function RoleplayTutor({ onTurnCompleted }: RoleplayTutorProps) {
         </div>
       )}
 
-      {/* Scenario Picker */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      {/* Scenario Picker + Custom Roleplay Creator */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         {ROLEPLAY_SCENARIOS.map((sc) => {
           const isSelected = sc.id === selectedScenario.id;
           return (
@@ -611,7 +661,7 @@ export default function RoleplayTutor({ onTurnCompleted }: RoleplayTutorProps) {
               onClick={() => selectScenario(sc)}
               className={`rounded-2xl border p-3.5 text-left transition ${
                 isSelected
-                  ? "border-[#D93829] bg-white shadow-sm ring-1 ring-[#D93829]/25"
+                  ? "border-[#4F46E5] bg-white shadow-sm ring-2 ring-[#4F46E5]/20"
                   : "border-black/8 bg-white/75 hover:border-black/20 hover:bg-white"
               }`}
             >
@@ -619,7 +669,7 @@ export default function RoleplayTutor({ onTurnCompleted }: RoleplayTutorProps) {
                 <span className="text-xl" aria-hidden="true">
                   {sc.icon}
                 </span>
-                <span className="rounded-md bg-[#F3EEE5] px-2 py-0.5 text-[10px] font-bold text-[#1E3A5F]">
+                <span className="rounded-md bg-[#EEF2FF] px-2 py-0.5 text-[10px] font-bold text-[#3730A3]">
                   HSK {sc.hsk}
                 </span>
               </div>
@@ -628,7 +678,66 @@ export default function RoleplayTutor({ onTurnCompleted }: RoleplayTutorProps) {
             </button>
           );
         })}
+
+        <button
+          type="button"
+          onClick={() => setShowCustomCreator((v) => !v)}
+          className={`flex flex-col justify-between rounded-2xl border border-dashed p-3.5 text-left transition ${
+            showCustomCreator || selectedScenario.id.startsWith("custom-")
+              ? "border-[#0D9488] bg-[#E6F7F5]/70 ring-2 ring-[#0D9488]/20"
+              : "border-[#4F46E5]/40 bg-white hover:border-[#4F46E5]"
+          }`}
+        >
+          <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#4F46E5]/12 text-[#4F46E5]">
+            <Plus className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div className="mt-2">
+            <p className="text-xs font-extrabold text-[#3730A3]">Tạo tình huống tự do</p>
+            <p className="mt-0.5 text-[11px] text-[#5A616E]">Tự chọn vai &amp; bối cảnh</p>
+          </div>
+        </button>
       </div>
+
+      {showCustomCreator && (
+        <section className="studio-card space-y-3 rounded-3xl border-[#4F46E5]/30 p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-extrabold text-[#0F172A]">
+              ✨ Tạo Kịch Bản Hội Thoại Tự Do (Custom Roleplay)
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowCustomCreator(false)}
+              className="rounded-full p-1 text-[#556070] hover:bg-black/8"
+              aria-label="Đóng tạo tình huống"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <input
+              type="text"
+              value={customTitle}
+              onChange={(e) => setCustomTitle(e.target.value)}
+              placeholder="Tên tình huống (VD: Đàm phán đặt hàng)"
+              className="rounded-xl border border-black/12 bg-[#F4F7FC] px-3.5 py-2.5 text-xs text-[#0F172A] focus:border-[#4F46E5] focus:bg-white focus:outline-none"
+            />
+            <input
+              type="text"
+              value={customPersona}
+              onChange={(e) => setCustomPersona(e.target.value)}
+              placeholder="Vai đối phương (VD: Chủ xưởng Quảng Châu)"
+              className="rounded-xl border border-black/12 bg-[#F4F7FC] px-3.5 py-2.5 text-xs text-[#0F172A] focus:border-[#4F46E5] focus:bg-white focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={handleStartCustomScenario}
+              className="min-h-[40px] rounded-xl bg-[#4F46E5] px-4 py-2 text-xs font-bold text-white hover:opacity-95"
+            >
+              Bắt đầu đóng vai ngay
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Chat Workspace */}
       <section className="studio-card overflow-hidden rounded-3xl">
@@ -669,16 +778,55 @@ export default function RoleplayTutor({ onTurnCompleted }: RoleplayTutorProps) {
               {showVi ? <Eye className="h-3.5 w-3.5" aria-hidden="true" /> : <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />}
               Dịch Việt
             </button>
+            {userTurnCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowSessionReport((v) => !v)}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#4F46E5] px-3 py-1.5 text-xs font-bold text-white hover:opacity-95"
+              >
+                <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                Tổng kết ({userTurnCount} lượt)
+              </button>
+            )}
             <button
               type="button"
               onClick={resetConversation}
-              className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs font-bold text-[#D93829] hover:bg-[#FDECEB]"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs font-bold text-[#D93829] hover:bg-[#FDECEB]"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               Làm lại
             </button>
           </div>
         </div>
+
+        {/* End-of-Session Report Card */}
+        {showSessionReport && userTurnCount > 0 && (
+          <div className="border-b border-black/8 bg-[#EEF2FF]/70 px-5 py-4">
+            <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
+              <div className="flex items-center gap-4">
+                <ScoreRing score={avgSessionScore} size={82} strokeWidth={8} label="HỘI THOẠI" />
+                <div>
+                  <p className="text-sm font-extrabold text-[#0F172A]">
+                    Báo cáo buổi hội thoại · {selectedScenario.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#464D59]">
+                    Bạn đã thực hành <strong>{userTurnCount} lượt nói</strong> ({totalSpokenHanzi} chữ Hán).{" "}
+                    {avgSessionScore >= 85
+                      ? "Phản xạ rất tự nhiên và đúng ngữ cảnh!"
+                      : "Khởi đầu rất tốt — thử nói câu dài hơn với từ nối 因为/但是 nhé!"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSessionReport(false)}
+                className="rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-[#464D59] ring-1 ring-black/10"
+              >
+                Ẩn báo cáo
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Message List */}
         <div

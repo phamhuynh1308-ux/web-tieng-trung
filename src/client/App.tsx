@@ -21,13 +21,17 @@ import {
 import type {
   AppTab,
   AuthUser,
+  FreeSpeechAnalysisResult,
   LeaderboardEntry,
+  PronunciationResult,
   SRSRating,
   ToneNumber,
   UserProgress,
   UserRoadmapAnalytics,
   WeakSpotItem,
 } from "../shared/types";
+import type { SpeakStudioMode } from "./components/PronunciationCoach";
+import type { VoiceAssessmentSummary } from "./components/VoiceAssessmentRunner";
 import {
   calculateNextSRS,
   loadProgress,
@@ -128,6 +132,7 @@ const NAV_ITEMS: NavItem[] = [
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>("dashboard");
+  const [speakMode, setSpeakMode] = useState<SpeakStudioMode>("dialogue");
   const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
   const progressRef = useRef<UserProgress>(progress);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
@@ -472,6 +477,139 @@ export default function App() {
     setActiveTab(recommendedTab);
   };
 
+  const handleNavigate = (tab: AppTab, nextSpeakMode?: SpeakStudioMode) => {
+    if (nextSpeakMode) setSpeakMode(nextSpeakMode);
+    setActiveTab(tab);
+  };
+
+  const handleSoundDrillComplete = (
+    drillId: string,
+    skillId: string,
+    res: PronunciationResult
+  ) => {
+    const today = new Date().toISOString().slice(0, 10);
+    updateProgress(
+      (prev) => {
+        const prevSp = prev.speechProfile;
+        const doneDrills = Array.from(
+          new Set([...(prevSp?.completedSoundDrillIds ?? []), drillId])
+        );
+        const prevDaily =
+          prevSp?.dailyTasksDoneDate === today ? (prevSp.dailyTasksDoneIds ?? []) : [];
+        return {
+          ...prev,
+          xp: prev.xp + 20,
+          dailyMinutes: prev.dailyMinutes + 2,
+          speechProfile: {
+            tone: res.toneScore,
+            pronunciation: res.articulationScore,
+            fluency: res.fluencyScore,
+            intonation: res.intonationScore,
+            pace: prevSp?.pace ?? res.fluencyScore,
+            weakestSkillId: prevSp?.weakestSkillId ?? skillId,
+            completedSoundDrillIds: doneDrills,
+            dailyTasksDoneDate: today,
+            dailyTasksDoneIds: Array.from(new Set([...prevDaily, "task-sound-skills"])),
+          },
+        };
+      },
+      `Hoàn thành luyện âm (${res.overallScore}%) · +20 XP!`,
+      {
+        activityType: "pronunciation",
+        stage: 1,
+        title: `Luyện nhóm âm khó (${res.overallScore}%)`,
+        score: res.overallScore,
+        xpEarned: 20,
+        durationSec: 120,
+      }
+    );
+  };
+
+  const handleFreeSpeechComplete = (
+    result: FreeSpeechAnalysisResult,
+    promptTitle: string
+  ) => {
+    const today = new Date().toISOString().slice(0, 10);
+    updateProgress(
+      (prev) => {
+        const prevSp = prev.speechProfile;
+        const prevDaily =
+          prevSp?.dailyTasksDoneDate === today ? (prevSp.dailyTasksDoneIds ?? []) : [];
+        const history = [
+          ...prev.pronunciationHistory,
+          { date: today, score: result.overallScore, sentenceId: `free-${Date.now()}` },
+        ].slice(-30);
+        const avg = Math.round(
+          history.reduce((s, h) => s + h.score, 0) / Math.max(1, history.length)
+        );
+        return {
+          ...prev,
+          xp: prev.xp + 35,
+          dailyMinutes: prev.dailyMinutes + 3,
+          avgPronunciationScore: avg,
+          pronunciationHistory: history,
+          speechProfile: {
+            tone: result.metrics.tone,
+            pronunciation: result.metrics.pronunciation,
+            fluency: result.metrics.fluency,
+            intonation: result.metrics.intonation,
+            pace: result.metrics.pace,
+            weakestSkillId: prevSp?.weakestSkillId,
+            completedSoundDrillIds: prevSp?.completedSoundDrillIds ?? [],
+            dailyTasksDoneDate: today,
+            dailyTasksDoneIds: Array.from(new Set([...prevDaily, "task-analyzer"])),
+          },
+        };
+      },
+      `Phân tích bài nói “${promptTitle}”: ${result.overallScore}% · +35 XP!`,
+      {
+        activityType: "pronunciation",
+        stage: 1,
+        title: `Phân tích bài nói tự do (${result.overallScore}%)`,
+        score: result.overallScore,
+        xpEarned: 35,
+        durationSec: 180,
+      }
+    );
+  };
+
+  const handleVoiceAssessmentComplete = (summary: VoiceAssessmentSummary) => {
+    const today = new Date().toISOString().slice(0, 10);
+    updateProgress(
+      (prev) => ({
+        ...prev,
+        xp: prev.xp + 40,
+        avgPronunciationScore: summary.overallScore,
+        pronunciationHistory: [
+          ...prev.pronunciationHistory,
+          { date: today, score: summary.overallScore, sentenceId: "voice-assessment" },
+        ].slice(-30),
+        speechProfile: {
+          tone: summary.tone,
+          pronunciation: summary.pronunciation,
+          fluency: summary.fluency,
+          intonation: summary.intonation,
+          pace: summary.fluency,
+          weakestSkillId: summary.weakestSkillId,
+          completedSoundDrillIds: prev.speechProfile?.completedSoundDrillIds ?? [],
+          dailyTasksDoneDate: prev.speechProfile?.dailyTasksDoneDate,
+          dailyTasksDoneIds: prev.speechProfile?.dailyTasksDoneIds,
+        },
+      }),
+      `Đánh giá phát âm: ${summary.overallScore}% · Ưu tiên luyện ${summary.weakestSkillName} (+40 XP)!`,
+      {
+        activityType: "pronunciation",
+        stage: 1,
+        title: `Test phát âm đầu vào (${summary.overallScore}%)`,
+        score: summary.overallScore,
+        xpEarned: 40,
+        durationSec: 120,
+      }
+    );
+    setSpeakMode("skills");
+    setActiveTab("speak");
+  };
+
   const handleAccountPillClick = () => {
     if (!authUser) {
       setAuthModalMode("login");
@@ -502,7 +640,7 @@ export default function App() {
               className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl text-left transition hover:opacity-90"
             >
               <span
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D93829] font-hanzi text-lg font-bold text-white shadow-sm"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#4F46E5] to-[#06B6D4] font-hanzi text-lg font-bold text-white shadow-sm"
                 lang="zh-Hans"
                 aria-hidden="true"
               >
@@ -535,7 +673,7 @@ export default function App() {
                       onClick={() => setActiveTab(item.id)}
                       className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-2 text-xs font-semibold transition ${
                         isActive
-                          ? "bg-[#181A1F] text-white shadow-sm"
+                          ? "bg-[#4F46E5] text-white shadow-sm"
                           : "text-[#464D59] hover:bg-black/5 hover:text-[#181A1F]"
                       }`}
                     >
@@ -545,7 +683,7 @@ export default function App() {
                       {isActive && (
                         <span
                           aria-hidden="true"
-                          className="absolute inset-x-2 -bottom-2.5 h-0.5 rounded-full bg-[#D93829]"
+                          className="absolute inset-x-2 -bottom-2.5 h-0.5 rounded-full bg-[#06B6D4]"
                         />
                       )}
                     </button>
@@ -658,14 +796,20 @@ export default function App() {
               onLogout={() => void handleLogout()}
               onUpdateGoal={(hsk, mins) => void handleUpdateGoal(hsk, mins)}
               onCompleteLesson={handleCompleteLesson}
-              onNavigate={setActiveTab}
+              onNavigate={handleNavigate}
               onOpenPlacementTest={() => setShowPlacementModal(true)}
               onOpenWeakSpots={() => setShowWeakSpotModal(true)}
               onOpenAccountSettings={() => setShowAccountSettingsModal(true)}
             />
           )}
           {activeTab === "speak" && (
-            <PronunciationCoach onSessionComplete={handlePronunciationComplete} />
+            <PronunciationCoach
+              initialMode={speakMode}
+              completedSoundDrillIds={progress.speechProfile?.completedSoundDrillIds ?? []}
+              onSessionComplete={handlePronunciationComplete}
+              onSoundDrillComplete={handleSoundDrillComplete}
+              onFreeSpeechComplete={handleFreeSpeechComplete}
+            />
           )}
           {activeTab === "tones" && (
             <ToneTrainer
@@ -722,6 +866,7 @@ export default function App() {
             open={showPlacementModal}
             onClose={() => setShowPlacementModal(false)}
             onComplete={handlePlacementComplete}
+            onVoiceAssessmentComplete={handleVoiceAssessmentComplete}
           />
         )}
 

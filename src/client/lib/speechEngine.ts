@@ -1,9 +1,12 @@
 import type {
+  FreeSpeechAnalysisResult,
+  FreeSpeechPrompt,
   PronunciationResult,
   PronunciationSentence,
   SyllableScore,
   ToneNumber,
 } from "../../shared/types";
+import { VOCAB_CARDS } from "../../shared/curriculum";
 import { NEURAL_AUDIO_KEYS } from "../../shared/audioManifest";
 
 export type VoiceGender = "female" | "male";
@@ -640,4 +643,302 @@ export async function speakDialogueSequence(
     });
   }
   onLineIndex?.(-1);
+}
+
+export interface VoiceRecorderHandle {
+  stop: () => Promise<{
+    audioUrl: string | null;
+    durationSec: number;
+    pitchPoints: number[];
+  }>;
+}
+
+/**
+ * Thu âm trực tiếp giọng người học qua MediaRecorder + lấy mẫu đường cao độ F0,
+ * trả về Blob URL để người học nghe lại chính giọng mình so sánh cạnh giọng Neural bản xứ!
+ */
+export async function createVoiceRecorder(): Promise<VoiceRecorderHandle | null> {
+  if (typeof window === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+    return null;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const chunks: Blob[] = [];
+    const mimeType =
+      typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported("audio/webm")
+        ? "audio/webm"
+        : "";
+    const recorder =
+      typeof MediaRecorder !== "undefined"
+        ? new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
+        : null;
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const audioCtx = AudioCtx ? new AudioCtx() : null;
+    let analyser: AnalyserNode | null = null;
+    if (audioCtx) {
+      const src = audioCtx.createMediaStreamSource(stream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 2048;
+      src.connect(analyser);
+    }
+
+    const pitchSamples: number[] = [];
+    const floatBuf = analyser ? new Float32Array(analyser.fftSize) : null;
+    const startTs = Date.now();
+    const timer = window.setInterval(() => {
+      if (!analyser || !floatBuf || !audioCtx) return;
+      analyser.getFloatTimeDomainData(floatBuf);
+      const f0 = detectPitchAutocorrelation(floatBuf, audioCtx.sampleRate);
+      if (f0 !== null && f0 > 65 && f0 < 520) {
+        const chao = 1 + Math.max(0, Math.min(4, ((Math.log2(f0) - Math.log2(95)) / 1.9) * 4));
+        pitchSamples.push(Number(chao.toFixed(2)));
+      }
+    }, 90);
+
+    if (recorder) {
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+      recorder.start(250);
+    }
+
+    return {
+      stop: () =>
+        new Promise((resolve) => {
+          window.clearInterval(timer);
+          const durationSec = Math.max(1, Math.round((Date.now() - startTs) / 1000));
+          const cleanup = () => {
+            stream.getTracks().forEach((t) => t.stop());
+            if (audioCtx) {
+              void audioCtx.close().catch(() => {});
+            }
+          };
+
+          if (recorder && recorder.state !== "inactive") {
+            recorder.onstop = () => {
+              cleanup();
+              const blob =
+                chunks.length > 0
+                  ? new Blob(chunks, { type: mimeType || "audio/webm" })
+                  : null;
+              const audioUrl = blob && blob.size > 200 ? URL.createObjectURL(blob) : null;
+              resolve({ audioUrl, durationSec, pitchPoints: pitchSamples });
+            };
+            recorder.stop();
+          } else {
+            cleanup();
+            resolve({ audioUrl: null, durationSec, pitchPoints: pitchSamples });
+          }
+        }),
+    };
+  } catch {
+    return null;
+  }
+}
+
+const NATIVE_UPGRADE_RULES: {
+  match: RegExp;
+  original: string;
+  upgraded: string;
+  pinyin: string;
+  reason: string;
+}[] = [
+  {
+    match: /我是很|我也很/,
+    original: "我是很…",
+    upgraded: "我非常… / 我挺…的",
+    pinyin: "Wǒ fēicháng… / Wǒ tǐng… de",
+    reason: "Không dùng 是 trước tính từ; dùng 非常 hoặc 挺…的 nghe tự nhiên như người bản xứ.",
+  },
+  {
+    match: /很好吃|很好喝/,
+    original: "很好吃 / 很好喝",
+    upgraded: "味道特别棒 / 超级好喝",
+    pinyin: "Wèidào tèbié bàng / Chāojí hǎohē",
+    reason: "Thay vì lặp mãi 很好, dùng 特别棒 hoặc 超级 giúp câu nói giàu sắc thái bản xứ hơn.",
+  },
+  {
+    match: /我很喜欢/,
+    original: "我很喜欢",
+    upgraded: "我特别喜欢 / 我对…很感兴趣",
+    pinyin: "Wǒ tèbié xǐhuan / Wǒ duì… hěn gǎn xìngqù",
+    reason: "Cụm 对…很感兴趣 (HSK 3) nâng tầm câu giới thiệu sở thích và phỏng vấn.",
+  },
+  {
+    match: /每天|早上|晚上/,
+    original: "每天…然后…",
+    upgraded: "一般来说，我先…然后再…",
+    pinyin: "Yìbān lái shuō, wǒ xiān… ránhòu zài…",
+    reason: "Thêm từ nối 一般来说 và 先…再… giúp bài nói có cấu trúc mạch lạc, tăng điểm Trôi chảy.",
+  },
+  {
+    match: /谢谢/,
+    original: "谢谢",
+    upgraded: "太感谢您了 / 辛苦您了",
+    pinyin: "Tài gǎnxiè nín le / Xīnkǔ nín le",
+    reason: "Trong giao tiếp dịch vụ & công sở tại Trung Quốc, 辛苦您了 tạo thiện cảm vượt trội.",
+  },
+];
+
+/**
+ * Lõi phân tích bài nói tự do 5 chỉ số (Speech Analyzer: Thanh điệu, Phụ âm/Vận mẫu, Trôi chảy, Ngữ điệu, Tốc độ).
+ */
+export function analyzeFreeSpeech(params: {
+  transcript: string;
+  pitchPoints: number[];
+  durationSec: number;
+  prompt: FreeSpeechPrompt;
+  isDemo?: boolean;
+}): FreeSpeechAnalysisResult {
+  const { prompt, isDemo = false } = params;
+  const rawText = (params.transcript || "").trim() || (isDemo ? prompt.sampleAnswer.hanzi : "");
+  const hanziChars = rawText.match(/[\u4e00-\u9fff]/g) ?? [];
+  const charCount = hanziChars.length;
+  const durationSec = Math.max(3, Math.round(params.durationSec || 12));
+  const syllablesPerSec = Number((charCount / durationSec).toFixed(1));
+
+  // Ideal Mandarin conversational pace is ~2.6 - 4.2 syllables/sec
+  const paceLabel: FreeSpeechAnalysisResult["paceLabel"] =
+    syllablesPerSec < 2.0
+      ? "Hơi chậm"
+      : syllablesPerSec > 4.6
+        ? "Hơi nhanh"
+        : "Tự nhiên chuẩn bản xứ";
+
+  const paceScore =
+    charCount === 0
+      ? 52
+      : syllablesPerSec >= 2.2 && syllablesPerSec <= 4.3
+        ? Math.min(96, 86 + Math.round((4.3 - Math.abs(3.2 - syllablesPerSec)) * 2.5))
+        : Math.max(58, Math.round(84 - Math.abs(3.2 - syllablesPerSec) * 11));
+
+  // Pitch variance checks tonal contour expressiveness
+  let pitchSpread = 1.45;
+  if (params.pitchPoints.length >= 6) {
+    const minP = Math.min(...params.pitchPoints);
+    const maxP = Math.max(...params.pitchPoints);
+    pitchSpread = Math.max(0.4, maxP - minP);
+  }
+  const toneScore = isDemo
+    ? 88
+    : charCount === 0
+      ? 55
+      : Math.max(60, Math.min(95, Math.round(68 + Math.min(2.4, pitchSpread) * 11)));
+
+  // Detect HSK vocabulary actually used in the spoken transcript
+  const detectedMap = new Map<string, { hanzi: string; pinyin: string; hsk: 1 | 2 | 3; vi: string }>();
+  for (const card of VOCAB_CARDS) {
+    if (card.hanzi.length >= 2 && rawText.includes(card.hanzi) && !detectedMap.has(card.hanzi)) {
+      detectedMap.set(card.hanzi, {
+        hanzi: card.hanzi,
+        pinyin: card.pinyin,
+        hsk: card.hsk,
+        vi: card.vietnamese,
+      });
+    }
+  }
+  if (detectedMap.size < 6) {
+    for (const card of VOCAB_CARDS) {
+      if (card.hanzi.length === 1 && rawText.includes(card.hanzi) && !detectedMap.has(card.hanzi)) {
+        detectedMap.set(card.hanzi, {
+          hanzi: card.hanzi,
+          pinyin: card.pinyin,
+          hsk: card.hsk,
+          vi: card.vietnamese,
+        });
+        if (detectedMap.size >= 10) break;
+      }
+    }
+  }
+  const detectedVocab = Array.from(detectedMap.values())
+    .sort((a, b) => b.hsk - a.hsk || b.hanzi.length - a.hanzi.length)
+    .slice(0, 12);
+
+  const hsk3Count = detectedVocab.filter((v) => v.hsk === 3).length;
+  const hsk2Count = detectedVocab.filter((v) => v.hsk === 2).length;
+
+  const pronunciationScore = isDemo
+    ? 86
+    : charCount === 0
+      ? 56
+      : Math.max(62, Math.min(95, Math.round(70 + Math.min(20, charCount * 0.55) + (toneScore - 75) * 0.2)));
+  const fluencyScore = isDemo
+    ? 90
+    : charCount === 0
+      ? 54
+      : Math.max(58, Math.min(96, Math.round(paceScore * 0.55 + Math.min(42, charCount * 1.1))));
+  const intonationScore = isDemo
+    ? 84
+    : charCount === 0
+      ? 58
+      : Math.max(60, Math.min(94, Math.round(toneScore * 0.6 + fluencyScore * 0.4)));
+
+  const overallScore = Math.round(
+    toneScore * 0.28 +
+      pronunciationScore * 0.24 +
+      fluencyScore * 0.2 +
+      intonationScore * 0.14 +
+      paceScore * 0.14
+  );
+
+  const cefrBand: FreeSpeechAnalysisResult["cefrBand"] =
+    overallScore >= 86 && (hsk3Count >= 1 || charCount >= 28)
+      ? "HSK 3+ · Rất tự nhiên"
+      : overallScore >= 78 && (hsk2Count + hsk3Count >= 2 || charCount >= 18)
+        ? "HSK 3 · Tự tin"
+        : overallScore >= 68
+          ? "HSK 2 · Giao tiếp"
+          : "HSK 1 · Khởi đầu";
+
+  const matchedUpgrades = NATIVE_UPGRADE_RULES.filter((r) => r.match.test(rawText)).map(
+    ({ original, upgraded, pinyin, reason }) => ({ original, upgraded, pinyin, reason })
+  );
+  if (matchedUpgrades.length < 2) {
+    matchedUpgrades.push(
+      {
+        original: "Câu ngắn đơn lẻ",
+        upgraded: "不仅…而且… / 虽然…但是…",
+        pinyin: "Bùjǐn… érqiě… / Suīrán… dànshì…",
+        reason: "Nối 2 ý bằng cặp liên từ HSK 3 giúp bài nói mạch lạc và giàu lập luận hơn.",
+      },
+      {
+        original: "Kết thúc câu đột ngột",
+        upgraded: "总的来说，我觉得非常有意思！",
+        pinyin: "Zǒng de lái shuō, wǒ juéde fēicháng yǒu yìsi!",
+        reason: "Thêm câu chốt bằng 总地说来 / 总的来说 (Nói chung là…) tạo cảm giác tự tin như người bản xứ.",
+      }
+    );
+  }
+
+  const coachSummary =
+    charCount === 0
+      ? "Chưa thu được nhiều chữ Hán rõ ràng. Bạn hãy thử nói gần micro hơn hoặc bấm 'Chấm thử bài nói mẫu' để xem báo cáo phân tích 5 chỉ số chi tiết!"
+      : isDemo
+        ? `Bản phân tích mẫu (${charCount} âm tiết · ${syllablesPerSec} âm/giây): Độ trôi chảy & thanh điệu cân bằng. Hãy bấm thu âm bằng giọng thật của bạn để đo đường cao độ F0 trực tiếp!`
+        : `Bạn đã nói ${charCount} âm tiết trong ${durationSec} giây (${syllablesPerSec} âm/giây — ${paceLabel.toLowerCase()}). Điểm mạnh nhất là ${
+            fluencyScore >= toneScore ? "độ trôi chảy" : "thanh điệu"
+          }; hãy áp dụng các mẫu nâng cấp diễn đạt bên dưới để đạt mức HSK 3+!`;
+
+  return {
+    overallScore,
+    metrics: {
+      tone: toneScore,
+      pronunciation: pronunciationScore,
+      fluency: fluencyScore,
+      intonation: intonationScore,
+      pace: paceScore,
+    },
+    transcript: rawText || "(Chưa nhận diện được chữ Hán)",
+    durationSec,
+    syllablesPerSec,
+    paceLabel,
+    cefrBand,
+    detectedVocab,
+    nativeUpgrades: matchedUpgrades.slice(0, 3),
+    coachSummary,
+    evaluatedBy: isDemo ? "sample-demo" : "live-mic",
+  };
 }

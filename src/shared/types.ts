@@ -186,6 +186,76 @@ export interface ChengyuItem {
   exampleVi: string;
 }
 
+export interface SpeechSkillMetrics {
+  tone: number; // 0-100
+  pronunciation: number; // 0-100
+  fluency: number; // 0-100
+  intonation: number; // 0-100
+  pace: number; // 0-100
+  weakestSkillId?: string;
+  completedSoundDrillIds?: string[];
+  dailyTasksDoneDate?: string;
+  dailyTasksDoneIds?: string[];
+}
+
+export interface SoundDrillItem {
+  id: string;
+  hanzi: string;
+  pinyin: string;
+  vietnamese: string;
+  targetSounds: string[];
+  ipa: string;
+  mouthTip: string;
+  contrastPair?: string;
+}
+
+export interface SoundSkillSet {
+  id: string;
+  title: string;
+  subtitle: string;
+  badge: string;
+  icon: string;
+  color: string;
+  tongueGuide: {
+    position: string;
+    airflow: string;
+    vietnameseTrap: string;
+    mouthShape: "aspirated" | "retroflex" | "rounded_u" | "nasal_ng" | "tone_sandhi" | "erhua";
+  };
+  drills: SoundDrillItem[];
+}
+
+export interface FreeSpeechPrompt {
+  id: string;
+  hsk: 1 | 2 | 3;
+  category: string;
+  title: string;
+  promptVi: string;
+  targetSeconds: number;
+  starterHints: { hanzi: string; pinyin: string; vi: string }[];
+  sampleAnswer: { hanzi: string; pinyin: string; vi: string };
+}
+
+export interface FreeSpeechAnalysisResult {
+  overallScore: number;
+  metrics: {
+    tone: number;
+    pronunciation: number;
+    fluency: number;
+    intonation: number;
+    pace: number;
+  };
+  transcript: string;
+  durationSec: number;
+  syllablesPerSec: number;
+  paceLabel: "Hơi chậm" | "Tự nhiên chuẩn bản xứ" | "Hơi nhanh";
+  cefrBand: "HSK 1 · Khởi đầu" | "HSK 2 · Giao tiếp" | "HSK 3 · Tự tin" | "HSK 3+ · Rất tự nhiên";
+  detectedVocab: { hanzi: string; pinyin: string; hsk: 1 | 2 | 3; vi: string }[];
+  nativeUpgrades: { original: string; upgraded: string; pinyin: string; reason: string }[];
+  coachSummary: string;
+  evaluatedBy: "live-mic" | "sample-demo";
+}
+
 export interface UserProgress {
   xp: number;
   streak: number;
@@ -199,6 +269,7 @@ export interface UserProgress {
   srs: Record<string, SRSCardState>;
   weakSpots?: WeakSpotItem[];
   placedLevel?: 0 | 1 | 2 | 3;
+  speechProfile?: SpeechSkillMetrics;
 }
 
 export type GrammarCategory =

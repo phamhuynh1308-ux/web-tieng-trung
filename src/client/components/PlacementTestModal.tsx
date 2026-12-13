@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
-import { Award, CheckCircle2, Compass, Volume2, X, XCircle } from "lucide-react";
+import { Award, CheckCircle2, Compass, Mic, Volume2, X, XCircle } from "lucide-react";
 import { PLACEMENT_QUESTIONS } from "../../shared/placementAndDictation";
 import type { AppTab } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import VoiceAssessmentRunner, { type VoiceAssessmentSummary } from "./VoiceAssessmentRunner";
 
 interface PlacementTestModalProps {
   open: boolean;
   onClose: () => void;
   onComplete: (placedLevel: 0 | 1 | 2 | 3, scorePct: number, recommendedTab: AppTab) => void;
+  onVoiceAssessmentComplete?: (summary: VoiceAssessmentSummary) => void;
 }
 
 const LEVEL_RESULT_META: Record<
@@ -54,7 +56,9 @@ export default function PlacementTestModal({
   open,
   onClose,
   onComplete,
+  onVoiceAssessmentComplete,
 }: PlacementTestModalProps) {
+  const [testTrack, setTestTrack] = useState<"voice" | "hsk">("voice");
   const [step, setStep] = useState<"intro" | "quiz" | "result">("intro");
   const [idx, setIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<number, number>>({});
@@ -147,6 +151,45 @@ export default function PlacementTestModal({
           </button>
         </div>
 
+        {/* Mode Selector: 5-Sentence Voice Speech Assessment vs 10-Q HSK Placement */}
+        <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl border border-black/10 bg-white p-1">
+          <button
+            type="button"
+            aria-pressed={testTrack === "voice"}
+            onClick={() => setTestTrack("voice")}
+            className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+              testTrack === "voice"
+                ? "bg-[#4F46E5] text-white shadow-xs"
+                : "text-[#556070] hover:text-[#0F172A]"
+            }`}
+          >
+            <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+            Test Phát Âm (5 câu nói)
+          </button>
+          <button
+            type="button"
+            aria-pressed={testTrack === "hsk"}
+            onClick={() => setTestTrack("hsk")}
+            className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+              testTrack === "hsk"
+                ? "bg-[#0F172A] text-white shadow-xs"
+                : "text-[#556070] hover:text-[#0F172A]"
+            }`}
+          >
+            <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+            Test Nghe &amp; Ngữ Pháp (10 câu)
+          </button>
+        </div>
+
+        {testTrack === "voice" ? (
+          <VoiceAssessmentRunner
+            onComplete={(summary) => {
+              onVoiceAssessmentComplete?.(summary);
+              onClose();
+            }}
+          />
+        ) : (
+        <>
         {step === "intro" && (
           <div className="mt-5 space-y-5 text-center">
             <div className="rounded-2xl border border-black/8 bg-white p-5 text-left text-xs leading-relaxed text-[#464D59]">
@@ -300,6 +343,8 @@ export default function PlacementTestModal({
               </button>
             </div>
           </div>
+        )}
+        </>
         )}
       </div>
     </div>

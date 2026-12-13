@@ -3,11 +3,13 @@ import {
   AlertCircle,
   ArrowRight,
   Award,
+  BarChart3,
   BookOpen,
   CheckCircle2,
   Compass,
   Flame,
   GraduationCap,
+  MessagesSquare,
   Mic,
   Sparkles,
   Target,
@@ -26,6 +28,8 @@ import type {
   UserRoadmapAnalytics,
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import type { SpeakStudioMode } from "./PronunciationCoach";
+import ScoreRing from "./ScoreRing";
 import UserRoadmapTracker from "./UserRoadmapTracker";
 
 interface DashboardAndLessonsProps {
@@ -39,7 +43,7 @@ interface DashboardAndLessonsProps {
   onLogout: () => void;
   onUpdateGoal: (targetHsk: 1 | 2 | 3, dailyGoalMinutes: number) => void;
   onCompleteLesson: (lessonId: string, xpReward: number, lessonTitle?: string) => void;
-  onNavigate: (tab: AppTab) => void;
+  onNavigate: (tab: AppTab, speakMode?: SpeakStudioMode) => void;
   onOpenPlacementTest: () => void;
   onOpenWeakSpots: () => void;
   onOpenAccountSettings: () => void;
@@ -106,10 +110,73 @@ export default function DashboardAndLessons({
     (s) => s.repetitions >= 1
   ).length;
 
+  const speechScore = progress.avgPronunciationScore;
+  const sp = progress.speechProfile;
+  const speechMetrics = [
+    { label: "Thanh điệu", value: sp?.tone ?? Math.max(speechScore, weakestTone.accuracy) },
+    { label: "Phụ âm", value: sp?.pronunciation ?? speechScore },
+    { label: "Trôi chảy", value: sp?.fluency ?? speechScore },
+    { label: "Ngữ điệu", value: sp?.intonation ?? speechScore },
+    { label: "Tốc độ", value: sp?.pace ?? speechScore },
+  ];
+  const readinessBadge =
+    speechScore >= 85
+      ? "Chuẩn bản xứ"
+      : speechScore >= 72
+        ? "Giao tiếp tự tin"
+        : speechScore >= 55
+          ? "Đang tiến bộ"
+          : "Mới khởi động";
+
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const doneTodayIds =
+    sp?.dailyTasksDoneDate === todayKey ? (sp.dailyTasksDoneIds ?? []) : [];
+
+  const dailyPlanTasks: {
+    id: string;
+    title: string;
+    meta: string;
+    tab: AppTab;
+    speakMode?: SpeakStudioMode;
+    done: boolean;
+    icon: typeof Mic;
+  }[] = [
+    {
+      id: "task-sound-skills",
+      title: "Luyện 1 bộ Nhóm âm khó (Bật hơi / Uốn lưỡi)",
+      meta: "3 phút · +20 XP",
+      tab: "speak",
+      speakMode: "skills",
+      done: doneTodayIds.includes("task-sound-skills") || (sp?.completedSoundDrillIds?.length ?? 0) > 0,
+      icon: Target,
+    },
+    {
+      id: "task-dialogue",
+      title: "Đối đáp 2 chiều giọng Neural Nam ↔ Nữ",
+      meta: "4 phút · +25 XP",
+      tab: "speak",
+      speakMode: "dialogue",
+      done:
+        doneTodayIds.includes("task-dialogue") ||
+        progress.pronunciationHistory.some((h) => h.date === todayKey),
+      icon: MessagesSquare,
+    },
+    {
+      id: "task-analyzer",
+      title: "Nói tự do 30s — Phân tích 5 chỉ số phát âm",
+      meta: "3 phút · +35 XP",
+      tab: "speak",
+      speakMode: "analyzer",
+      done: doneTodayIds.includes("task-analyzer"),
+      icon: BarChart3,
+    },
+  ];
+  const donePlanCount = dailyPlanTasks.filter((t) => t.done).length;
+
   return (
-    <div className="space-y-8">
-      {/* Hero Daily Coach Banner */}
-      <section className="relative overflow-hidden rounded-3xl bg-[#181A1F] p-4 text-white shadow-xl sm:p-7">
+    <div className="space-y-7">
+      {/* Speech-Coach Signature Hero: Circular Speech Score + 5-Axis Profile + Daily 10-Min Study Plan */}
+      <section className="coach-hero-gradient relative overflow-hidden rounded-3xl p-4 text-white shadow-xl sm:p-7">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-10 -right-6 font-hanzi text-[180px] font-black leading-none text-white/[0.04] select-none"
@@ -117,131 +184,167 @@ export default function DashboardAndLessons({
           汉语
         </div>
 
-        <div className="relative z-10 grid items-center gap-4 lg:grid-cols-12 lg:gap-6">
-          <div className="space-y-3.5 sm:space-y-4 lg:col-span-7">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D93829]/25 px-3 py-1 text-[11px] font-bold text-[#FF8B7E]">
+        <div className="relative z-10 grid items-center gap-5 lg:grid-cols-12 lg:gap-6">
+          {/* Left: Speech Score Ring + 5 Core Speech Metrics */}
+          <div className="space-y-4 lg:col-span-7">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-cyan-400/15 px-3 py-1 text-[11px] font-bold text-cyan-200 ring-1 ring-cyan-400/25">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                HánNgữ Speak · Tự học HSK 1–3 &amp; Chấm phát âm
+                HánNgữ Speak · Trợ lý Chấm Phát Âm Tiếng Trung
               </span>
-              <h1 className="mt-2.5 text-xl font-extrabold tracking-tight sm:text-3xl">
-                Luyện tiếng Trung chuẩn thanh điệu mỗi ngày
-              </h1>
-              <p className="mt-1.5 hidden max-w-xl text-sm leading-relaxed text-white/75 sm:block">
-                Học theo lộ trình HSK 1–3 bài bản, chấm phát âm từng âm tiết theo đường cao độ thực tế và thực chiến hội thoại cùng trợ lý AI.
-              </p>
+              <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
+                {readinessBadge}
+              </span>
             </div>
 
-            {/* 4 Key Stats */}
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-2.5 sm:p-3.5">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/70">
-                  <Sparkles className="h-3.5 w-3.5 text-[#3FD4AE]" aria-hidden="true" />
-                  Điểm phát âm
+            <div className="flex flex-col items-center gap-5 rounded-2xl border border-white/10 bg-white/[0.06] p-4 backdrop-blur-xs sm:flex-row sm:p-5">
+              <div className="flex flex-col items-center">
+                <ScoreRing
+                  score={speechScore}
+                  size={120}
+                  strokeWidth={11}
+                  label="PHÁT ÂM"
+                  darkSurface
+                />
+                <div className="mt-2.5 flex items-center gap-3 text-xs font-bold text-white/85">
+                  <span className="inline-flex items-center gap-1">
+                    <Flame className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+                    {progress.streak} ngày
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Award className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+                    {progress.xp} XP
+                  </span>
                 </div>
-                <p className="mt-0.5 text-xl font-extrabold text-[#3FD4AE] sm:mt-1 sm:text-2xl">
-                  {progress.avgPronunciationScore}%
-                </p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-2.5 sm:p-3.5">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/70">
-                  <Flame className="h-3.5 w-3.5 text-[#F4B942]" aria-hidden="true" />
-                  Chuỗi ngày
+
+              <div className="w-full flex-1 space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <h1 className="font-extrabold text-white sm:text-sm">
+                    Hồ sơ 5 chỉ số nói tiếng Trung
+                  </h1>
+                  <span className="font-semibold text-white/70">
+                    {completedCount}/{LESSON_UNITS.length} bài
+                  </span>
                 </div>
-                <p className="mt-0.5 text-xl font-extrabold text-white sm:mt-1 sm:text-2xl">
-                  {progress.streak} ngày
-                </p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-2.5 sm:p-3.5">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/70">
-                  <Award className="h-3.5 w-3.5 text-[#FF8B7E]" aria-hidden="true" />
-                  Tổng XP
+                <div className="space-y-2">
+                  {speechMetrics.map((m) => (
+                    <div key={m.label} className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px] font-semibold">
+                        <span className="text-white/80">{m.label}</span>
+                        <span className="font-mono-code text-cyan-200">{m.value}%</span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-white/15">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            m.value >= 85
+                              ? "bg-emerald-400"
+                              : m.value >= 65
+                                ? "bg-amber-400"
+                                : "bg-cyan-400"
+                          }`}
+                          style={{ width: `${Math.max(m.value, 4)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
-                <p className="mt-0.5 text-xl font-extrabold text-white sm:mt-1 sm:text-2xl">{progress.xp}</p>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-2.5 sm:p-3.5">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/70">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-[#3FD4AE]" aria-hidden="true" />
-                  Tiến độ
-                </div>
-                <p className="mt-0.5 text-xl font-extrabold text-white sm:mt-1 sm:text-2xl">
-                  {completedCount}/{LESSON_UNITS.length}
-                </p>
               </div>
             </div>
 
             {/* Daily Goal Bar */}
             <div>
               <div className="flex items-center justify-between text-xs font-semibold text-white/80">
-                <span>Mục tiêu hôm nay</span>
+                <span>Mục tiêu hôm nay · {dailyPct}%</span>
                 <span>
-                  {progress.dailyMinutes}/{progress.dailyGoalMinutes}p ({dailyPct}%) · {masteredVocabCount}/{VOCAB_CARDS.length} từ
+                  {progress.dailyMinutes}/{progress.dailyGoalMinutes}p · {masteredVocabCount}/{VOCAB_CARDS.length} từ đã ôn
                 </span>
               </div>
-              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/15 sm:mt-2 sm:h-2.5">
+              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/15">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#D93829] to-[#3FD4AE] transition-all duration-500"
+                  className="h-full rounded-full bg-gradient-to-r from-[#4F46E5] via-[#06B6D4] to-[#10B981] transition-all duration-500"
                   style={{ width: `${dailyPct}%` }}
                 />
               </div>
             </div>
           </div>
 
-          {/* Smart Daily Coach Card */}
-          <div className="rounded-2xl bg-[#FAF8F4] p-4 text-[#181A1F] shadow-lg sm:p-5 lg:col-span-5">
-            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#D93829]">
-              <Target className="h-4 w-4" aria-hidden="true" />
-              Gợi ý luyện tập hôm nay
+          {/* Right: Today's 10-Minute Personalized Speech Study Plan */}
+          <div className="rounded-2xl bg-white p-4 text-[#0F172A] shadow-xl sm:p-5 lg:col-span-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#4F46E5]">
+                <Mic className="h-4 w-4" aria-hidden="true" />
+                Kế hoạch luyện nói hôm nay
+              </span>
+              <span className="rounded-full bg-[#EEF2FF] px-2.5 py-0.5 text-[11px] font-extrabold text-[#3730A3]">
+                {donePlanCount}/{dailyPlanTasks.length} xong
+              </span>
             </div>
-            <h2 className="mt-1.5 text-base font-extrabold text-[#181A1F] sm:mt-2 sm:text-lg">
-              {TONE_LABELS[weakestTone.tone]} đang đạt {weakestTone.accuracy}%
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-[#5A616E]">
-              Dành 3 phút luyện nói so khớp đường cao độ để cải thiện độ chuẩn phát âm ngay hôm nay.
+
+            <p className="mt-1 text-xs text-[#556070]">
+              Chỉ 10 phút/ngày chuẩn hóa thanh điệu ({TONE_LABELS[weakestTone.tone]}: {weakestTone.accuracy}%).
             </p>
-            <div className="mt-3.5 space-y-2 sm:mt-4 sm:space-y-2.5">
+
+            <div className="mt-3 space-y-2">
+              {dailyPlanTasks.map((task) => {
+                const Icon = task.icon;
+                return (
+                  <button
+                    key={task.id}
+                    type="button"
+                    onClick={() => onNavigate(task.tab, task.speakMode)}
+                    className={`flex min-h-[50px] w-full items-center justify-between gap-2.5 rounded-2xl border p-3 text-left transition ${
+                      task.done
+                        ? "border-emerald-500/30 bg-[#E6F7F5]/70"
+                        : "border-black/8 bg-[#F4F7FC] hover:border-[#4F46E5] hover:bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                          task.done
+                            ? "bg-emerald-500 text-white"
+                            : "bg-[#4F46E5]/12 text-[#4F46E5]"
+                        }`}
+                      >
+                        {task.done ? (
+                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <Icon className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-extrabold text-[#0F172A]">
+                          {task.title}
+                        </p>
+                        <p className="text-[11px] font-medium text-[#556070]">{task.meta}</p>
+                      </div>
+                    </div>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-[#556070]" aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => onNavigate("speak")}
-                className="flex min-h-[44px] w-full items-center justify-between rounded-xl bg-[#D93829] px-4 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#B42619]"
+                onClick={onOpenPlacementTest}
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#4F46E5] px-3 py-2 text-xs font-bold text-white shadow-xs transition hover:opacity-95"
               >
-                <span className="inline-flex items-center gap-2">
-                  <Mic className="h-4 w-4" aria-hidden="true" />
-                  Vào Phòng Chấm Phát Âm
-                </span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                {progress.placedLevel !== undefined
+                  ? `Test: ${progress.placedLevel === 0 ? "GĐ 0" : `HSK ${progress.placedLevel}`}`
+                  : "Test phát âm"}
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate("tones")}
-                className="flex min-h-[42px] w-full items-center justify-between rounded-xl border border-black/12 bg-white px-4 py-2.5 text-xs font-bold text-[#181A1F] transition hover:bg-[#F3EEE5]"
+                onClick={onOpenWeakSpots}
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#E11D48]/25 bg-[#FDECEB]/75 px-3 py-2 text-xs font-bold text-[#A12317] transition hover:bg-[#FDECEB]"
               >
-                <span className="inline-flex items-center gap-2">
-                  <Volume2 className="h-4 w-4 text-[#0F8B6D]" aria-hidden="true" />
-                  Luyện nghe phân biệt 4 thanh điệu
-                </span>
-                <ArrowRight className="h-4 w-4 text-[#5A616E]" aria-hidden="true" />
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                Sổ lỗi sai ({progress.weakSpots?.length ?? 0})
               </button>
-              <div className="grid grid-cols-2 gap-2 pt-0.5">
-                <button
-                  type="button"
-                  onClick={onOpenPlacementTest}
-                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#1E3A5F]/20 bg-[#F4F7FA] px-3 py-2.5 text-xs font-bold text-[#1E3A5F] transition hover:bg-[#e7eff7]"
-                >
-                  <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  {progress.placedLevel !== undefined
-                    ? `Xếp lớp: ${progress.placedLevel === 0 ? "GĐ 0" : `HSK ${progress.placedLevel}`}`
-                    : "Test đầu vào"}
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenWeakSpots}
-                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#D93829]/25 bg-[#FDECEB]/75 px-3 py-2.5 text-xs font-bold text-[#A12317] transition hover:bg-[#FDECEB]"
-                >
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  Sổ lỗi sai ({progress.weakSpots?.length ?? 0})
-                </button>
-              </div>
             </div>
           </div>
         </div>

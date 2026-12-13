@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   AudioLines,
+  BarChart3,
   CheckCircle2,
   Info,
   MessagesSquare,
@@ -11,6 +12,7 @@ import {
   RotateCcw,
   Sparkles,
   Square,
+  Target,
   Users,
   Volume2,
 } from "lucide-react";
@@ -22,6 +24,7 @@ import {
   type InteractiveDialogue,
 } from "../../shared/pronunciationDialogues";
 import type {
+  FreeSpeechAnalysisResult,
   PronunciationResult,
   PronunciationSentence,
   SyllableScore,
@@ -37,13 +40,22 @@ import {
   stopSpeaking,
   type VoiceGender,
 } from "../lib/speechEngine";
+import ScoreRing from "./ScoreRing";
+import SoundSetsStudio from "./SoundSetsStudio";
+import SpeechAnalyzer from "./SpeechAnalyzer";
+
+export type SpeakStudioMode = "dialogue" | "skills" | "sentences" | "analyzer";
 
 interface PronunciationCoachProps {
+  initialMode?: SpeakStudioMode;
+  completedSoundDrillIds?: string[];
   onSessionComplete: (
     sentenceId: string,
     overallScore: number,
     syllables: { tone: ToneNumber; score: number }[]
   ) => void;
+  onSoundDrillComplete?: (drillId: string, skillId: string, result: PronunciationResult) => void;
+  onFreeSpeechComplete?: (result: FreeSpeechAnalysisResult, promptTitle: string) => void;
 }
 
 interface SpeechRecognitionAlt {
@@ -119,10 +131,18 @@ function statusStyles(status: SyllableScore["status"]) {
 }
 
 export default function PronunciationCoach({
+  initialMode = "dialogue",
+  completedSoundDrillIds = [],
   onSessionComplete,
+  onSoundDrillComplete,
+  onFreeSpeechComplete,
 }: PronunciationCoachProps) {
-  const [studioMode, setStudioMode] = useState<"dialogue" | "sentences">("dialogue");
+  const [studioMode, setStudioMode] = useState<SpeakStudioMode>(initialMode);
   const [voiceGender, setVoiceGender] = useState<VoiceGender>(() => getPreferredVoiceGender());
+
+  useEffect(() => {
+    setStudioMode(initialMode);
+  }, [initialMode]);
 
   // --- Mode 1: 2-Way Interactive Dialogues (A ↔ B) ---
   const [selectedDialogue, setSelectedDialogue] = useState<InteractiveDialogue>(
@@ -503,7 +523,7 @@ export default function PronunciationCoach({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-2xl border border-black/10 bg-white p-1">
+          <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-black/10 bg-white p-1">
             <button
               type="button"
               aria-pressed={studioMode === "dialogue"}
@@ -511,14 +531,30 @@ export default function PronunciationCoach({
                 setStudioMode("dialogue");
                 setResult(null);
               }}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
                 studioMode === "dialogue"
-                  ? "bg-[#D93829] text-white"
+                  ? "bg-[#4F46E5] text-white shadow-xs"
                   : "text-[#5A616E] hover:text-[#181A1F]"
               }`}
             >
               <MessagesSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              Đối đáp 2 chiều ({INTERACTIVE_DIALOGUES.length} bài)
+              Đối đáp 2 chiều ({INTERACTIVE_DIALOGUES.length})
+            </button>
+            <button
+              type="button"
+              aria-pressed={studioMode === "skills"}
+              onClick={() => {
+                setStudioMode("skills");
+                setResult(null);
+              }}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                studioMode === "skills"
+                  ? "bg-[#0D9488] text-white shadow-xs"
+                  : "text-[#5A616E] hover:text-[#181A1F]"
+              }`}
+            >
+              <Target className="h-3.5 w-3.5" aria-hidden="true" />
+              Nhóm âm khó (6 bộ)
             </button>
             <button
               type="button"
@@ -527,21 +563,51 @@ export default function PronunciationCoach({
                 setStudioMode("sentences");
                 setResult(null);
               }}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
                 studioMode === "sentences"
-                  ? "bg-[#181A1F] text-white"
+                  ? "bg-[#181A1F] text-white shadow-xs"
                   : "text-[#5A616E] hover:text-[#181A1F]"
               }`}
             >
               <AudioLines className="h-3.5 w-3.5" aria-hidden="true" />
-              Mẫu câu theo chủ đề ({ALL_SENTENCES.length})
+              Mẫu câu ({ALL_SENTENCES.length})
+            </button>
+            <button
+              type="button"
+              aria-pressed={studioMode === "analyzer"}
+              onClick={() => {
+                setStudioMode("analyzer");
+                setResult(null);
+              }}
+              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                studioMode === "analyzer"
+                  ? "bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] text-white shadow-xs"
+                  : "text-[#5A616E] hover:text-[#181A1F]"
+              }`}
+            >
+              <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+              Phân tích bài nói
             </button>
           </div>
         </div>
       </div>
 
       {/* MODE 1: 2-WAY INTERACTIVE DIALOGUES (A ↔ B) */}
-      {studioMode === "dialogue" ? (
+      {studioMode === "skills" ? (
+        <SoundSetsStudio
+          completedDrillIds={completedSoundDrillIds}
+          onDrillScored={(drillId, skillId, res) => {
+            onSoundDrillComplete?.(drillId, skillId, res);
+            onSessionComplete(
+              drillId,
+              res.overallScore,
+              res.syllables.map((s) => ({ tone: s.tone, score: s.score }))
+            );
+          }}
+        />
+      ) : studioMode === "analyzer" ? (
+        <SpeechAnalyzer onAnalysisComplete={onFreeSpeechComplete} />
+      ) : studioMode === "dialogue" ? (
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Left: 10 Scenario Picker */}
           <aside className="space-y-2.5 lg:col-span-4">
@@ -1062,21 +1128,13 @@ export default function PronunciationCoach({
       <div className="studio-card space-y-6 rounded-3xl p-6 sm:p-8" aria-live="polite">
         <div className="grid items-center gap-6 sm:grid-cols-12">
           <div className="flex flex-col items-center justify-center rounded-2xl bg-[#FAF8F4] p-5 text-center sm:col-span-4">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#5A616E]">
-              Điểm phát âm tổng
-            </span>
-            <span
-              className={`mt-1 text-5xl font-extrabold tracking-tight ${
-                result.overallScore >= 85
-                  ? "text-[#0F8B6D]"
-                  : result.overallScore >= 60
-                    ? "text-[#D9821E]"
-                    : "text-[#D93829]"
-              }`}
-            >
-              {result.overallScore}%
-            </span>
-            <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-[#5A616E]">
+            <ScoreRing
+              score={result.overallScore}
+              size={112}
+              strokeWidth={10}
+              label="ĐIỂM TỔNG"
+            />
+            <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-[#5A616E]">
               <CheckCircle2 className="h-3.5 w-3.5 text-[#0F8B6D]" aria-hidden="true" />
               {result.evaluatedBy === "sample-demo" ? "Chế độ Demo mẫu" : "Thu từ Micro"}
             </span>

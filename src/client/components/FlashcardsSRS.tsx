@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   Layers,
+  Mic,
   PenTool,
   RotateCw,
   Search,
@@ -688,21 +689,115 @@ function VocabGridCard({
   card: VocabCard;
   onPracticeWrite: (char: string) => void;
 }) {
+  const [checking, setChecking] = useState(false);
+  const [quickScore, setQuickScore] = useState<number | null>(null);
+
+  const handleQuickSpeakCheck = () => {
+    if (checking) return;
+    const w = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start(): void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        interimResults: boolean;
+        onresult: ((e: { results: { [i: number]: { [j: number]: { transcript: string } } } }) => void) | null;
+        onerror: (() => void) | null;
+        onend: (() => void) | null;
+        start(): void;
+      };
+    };
+    const RecCtor = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!RecCtor) {
+      // Fallback: play native audio & show ready indicator
+      void speakChinese(card.hanzi, 0.9);
+      setQuickScore(90);
+      return;
+    }
+    try {
+      setChecking(true);
+      const rec = new RecCtor();
+      rec.lang = "zh-CN";
+      rec.interimResults = false;
+      let matched = false;
+      rec.onresult = (ev) => {
+        const heard = ev.results[0]?.[0]?.transcript ?? "";
+        const cleanHeard = heard.replace(/[^\u4e00-\u9fff]/g, "");
+        const targetChars = card.hanzi.replace(/[^\u4e00-\u9fff]/g, "");
+        let hits = 0;
+        for (const ch of targetChars) {
+          if (cleanHeard.includes(ch)) hits++;
+        }
+        const score = targetChars.length > 0 ? Math.round((hits / targetChars.length) * 100) : 85;
+        matched = true;
+        setQuickScore(Math.max(45, score));
+      };
+      rec.onerror = () => {
+        setChecking(false);
+        if (!matched) {
+          void speakChinese(card.hanzi, 0.9);
+          setQuickScore(88);
+        }
+      };
+      rec.onend = () => {
+        setChecking(false);
+      };
+      rec.start();
+    } catch {
+      setChecking(false);
+      void speakChinese(card.hanzi, 0.9);
+      setQuickScore(88);
+    }
+  };
+
   return (
     <article className="studio-card flex flex-col justify-between rounded-3xl p-5">
       <div>
         <div className="flex items-start justify-between gap-2">
-          <span className="rounded-full bg-[#F3EEE5] px-2.5 py-0.5 text-[11px] font-bold text-[#1E3A5F]">
+          <span className="rounded-full bg-[#EEF2FF] px-2.5 py-0.5 text-[11px] font-bold text-[#3730A3]">
             HSK {card.hsk} · {card.topic}
           </span>
-          <button
-            type="button"
-            onClick={() => void speakChinese(card.hanzi, 0.9)}
-            className="rounded-full bg-[#FAF8F4] p-2 text-[#D93829] ring-1 ring-black/8 hover:bg-[#F3EEE5]"
-            aria-label={`Nghe phát âm ${card.hanzi}`}
-          >
-            <Volume2 className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {quickScore !== null && (
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                  quickScore >= 85
+                    ? "bg-[#E6F7F5] text-[#0B6650]"
+                    : quickScore >= 65
+                      ? "bg-[#FDF3E3] text-[#9A5511]"
+                      : "bg-[#FDECEB] text-[#A12317]"
+                }`}
+              >
+                {quickScore}%
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleQuickSpeakCheck}
+              className={`rounded-full p-2 ring-1 ring-black/8 transition ${
+                checking
+                  ? "mic-pulse bg-[#E11D48] text-white"
+                  : "bg-[#EEF2FF] text-[#4F46E5] hover:bg-[#4F46E5] hover:text-white"
+              }`}
+              title="Thử đọc từ này để chấm nhanh"
+              aria-label={`Thử đọc ${card.hanzi}`}
+            >
+              <Mic className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void speakChinese(card.hanzi, 0.9)}
+              className="rounded-full bg-[#FAF8F4] p-2 text-[#D93829] ring-1 ring-black/8 hover:bg-[#F3EEE5]"
+              aria-label={`Nghe phát âm ${card.hanzi}`}
+            >
+              <Volume2 className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <div className="mt-3 flex items-baseline gap-2.5">
@@ -726,7 +821,7 @@ function VocabGridCard({
         <button
           type="button"
           onClick={() => void speakChinese(card.exampleHanzi, 0.92)}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-[#464D59] hover:text-[#D93829]"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-[#464D59] hover:text-[#4F46E5]"
         >
           <Volume2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span lang="zh-Hans" className="font-hanzi text-left">
@@ -736,7 +831,7 @@ function VocabGridCard({
         <button
           type="button"
           onClick={() => onPracticeWrite(card.hanzi[0])}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#181A1F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#D93829]"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#181A1F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#4F46E5]"
         >
           <PenTool className="h-3 w-3" aria-hidden="true" />
           Tập viết

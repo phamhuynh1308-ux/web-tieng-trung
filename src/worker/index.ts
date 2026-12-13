@@ -10,6 +10,7 @@ import { GRAMMAR_POINTS, CONFUSING_WORDS } from "../shared/grammar";
 import { CHENGYU_LIST, HSK_MOCK_EXAM, READING_PASSAGES } from "../shared/readersAndExam";
 import { INTERACTIVE_DIALOGUES, EXTRA_PRONUNCIATION_SENTENCES } from "../shared/pronunciationDialogues";
 import { THEMATIC_VOCAB_PACKS } from "../shared/thematicVocab";
+import { SOUND_SKILL_SETS, FREE_SPEECH_PROMPTS } from "../shared/soundSets";
 import { NEURAL_AUDIO_KEYS } from "../shared/audioManifest";
 import { registerMultiUserRoutes } from "./auth";
 
@@ -76,7 +77,7 @@ app.get("/api/health", async (c) => {
   return c.json({
     ok: true,
     app: "HánNgữ Speak (汉语说)",
-    version: "5.0",
+    version: "6.0",
     runtime: "cloudflare-workers",
     d1Connected,
     cloudProfiles,
@@ -85,6 +86,8 @@ app.get("/api/health", async (c) => {
     counts: {
       sentences: PRONUNCIATION_SENTENCES.length + EXTRA_PRONUNCIATION_SENTENCES.length,
       dialogues: INTERACTIVE_DIALOGUES.length,
+      soundSkillSets: SOUND_SKILL_SETS.length,
+      freeSpeechPrompts: FREE_SPEECH_PROMPTS.length,
       vocab: VOCAB_CARDS.length,
       hsk1Vocab: VOCAB_CARDS.filter((v) => v.hsk === 1).length,
       hsk2Vocab: VOCAB_CARDS.filter((v) => v.hsk === 2).length,
