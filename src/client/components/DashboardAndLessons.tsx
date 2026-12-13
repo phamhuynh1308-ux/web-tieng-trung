@@ -5,7 +5,6 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
-  Cloud,
   Compass,
   Download,
   Flame,
@@ -22,7 +21,6 @@ import { LESSON_UNITS, VOCAB_CARDS } from "../../shared/curriculum";
 import type {
   AppTab,
   AuthUser,
-  CloudSyncAccount,
   LeaderboardEntry,
   LessonUnit,
   ToneNumber,
@@ -39,11 +37,9 @@ interface DashboardAndLessonsProps {
   guestLeaderboard: LeaderboardEntry[];
   totalRegisteredUsers: number;
   authLoading: boolean;
-  cloudAccount: CloudSyncAccount | null;
   onOpenAuth: (mode?: "login" | "register") => void;
   onLogout: () => void;
   onUpdateGoal: (targetHsk: 1 | 2 | 3, dailyGoalMinutes: number) => void;
-  onOpenCloudSync: () => void;
   onCompleteLesson: (lessonId: string, xpReward: number, lessonTitle?: string) => void;
   onImportProgress: (imported: UserProgress) => void;
   onNavigate: (tab: AppTab) => void;
@@ -67,11 +63,9 @@ export default function DashboardAndLessons({
   guestLeaderboard,
   totalRegisteredUsers,
   authLoading,
-  cloudAccount,
   onOpenAuth,
   onLogout,
   onUpdateGoal,
-  onOpenCloudSync,
   onCompleteLesson,
   onImportProgress,
   onNavigate,
@@ -80,6 +74,7 @@ export default function DashboardAndLessons({
   onOpenAccountSettings,
 }: DashboardAndLessonsProps) {
   const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
+  const [showAllLessons, setShowAllLessons] = useState<boolean>(false);
   const [activeLesson, setActiveLesson] = useState<LessonUnit | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -143,8 +138,8 @@ export default function DashboardAndLessons({
 
   return (
     <div className="space-y-8">
-      {/* Hero ELSA × HelloChinese Daily Coach Banner */}
-      <section className="relative overflow-hidden rounded-3xl bg-[#181A1F] p-6 text-white shadow-xl sm:p-8">
+      {/* Hero Daily Coach Banner */}
+      <section className="relative overflow-hidden rounded-3xl bg-[#181A1F] p-4 text-white shadow-xl sm:p-7">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-10 -right-6 font-hanzi text-[180px] font-black leading-none text-white/[0.04] select-none"
@@ -152,54 +147,54 @@ export default function DashboardAndLessons({
           汉语
         </div>
 
-        <div className="relative z-10 grid items-center gap-6 lg:grid-cols-12">
-          <div className="space-y-5 lg:col-span-7">
+        <div className="relative z-10 grid items-center gap-4 lg:grid-cols-12 lg:gap-6">
+          <div className="space-y-3.5 sm:space-y-4 lg:col-span-7">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D93829]/25 px-3 py-1 text-xs font-bold text-[#FF8B7E]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D93829]/25 px-3 py-1 text-[11px] font-bold text-[#FF8B7E]">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                HánNgữ Speak · HelloChinese × ELSA Speak
+                HánNgữ Speak · Tự học HSK 1–3 &amp; Chấm phát âm
               </span>
-              <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-4xl">
+              <h1 className="mt-2.5 text-xl font-extrabold tracking-tight sm:text-3xl">
                 Luyện tiếng Trung chuẩn thanh điệu mỗi ngày
               </h1>
-              <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/75">
+              <p className="mt-1.5 hidden max-w-xl text-sm leading-relaxed text-white/75 sm:block">
                 Học theo lộ trình HSK 1–3 bài bản, chấm phát âm từng âm tiết theo đường cao độ thực tế và thực chiến hội thoại cùng trợ lý AI.
               </p>
             </div>
 
             {/* 4 Key Stats */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+              <div className="rounded-2xl border border-white/10 bg-white/5 p-2.5 sm:p-3.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/70">
                   <Sparkles className="h-3.5 w-3.5 text-[#3FD4AE]" aria-hidden="true" />
-                  Điểm ELSA
+                  Điểm phát âm
                 </div>
-                <p className="mt-1 text-2xl font-extrabold text-[#3FD4AE]">
+                <p className="mt-0.5 text-xl font-extrabold text-[#3FD4AE] sm:mt-1 sm:text-2xl">
                   {progress.avgPronunciationScore}%
                 </p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
+              <div className="rounded-2xl border border-white/10 bg-white/5 p-2.5 sm:p-3.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/70">
                   <Flame className="h-3.5 w-3.5 text-[#F4B942]" aria-hidden="true" />
                   Chuỗi ngày
                 </div>
-                <p className="mt-1 text-2xl font-extrabold text-white">
+                <p className="mt-0.5 text-xl font-extrabold text-white sm:mt-1 sm:text-2xl">
                   {progress.streak} ngày
                 </p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
+              <div className="rounded-2xl border border-white/10 bg-white/5 p-2.5 sm:p-3.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/70">
                   <Award className="h-3.5 w-3.5 text-[#FF8B7E]" aria-hidden="true" />
                   Tổng XP
                 </div>
-                <p className="mt-1 text-2xl font-extrabold text-white">{progress.xp}</p>
+                <p className="mt-0.5 text-xl font-extrabold text-white sm:mt-1 sm:text-2xl">{progress.xp}</p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5">
+              <div className="rounded-2xl border border-white/10 bg-white/5 p-2.5 sm:p-3.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/70">
                   <CheckCircle2 className="h-3.5 w-3.5 text-[#3FD4AE]" aria-hidden="true" />
                   Tiến độ
                 </div>
-                <p className="mt-1 text-2xl font-extrabold text-white">
+                <p className="mt-0.5 text-xl font-extrabold text-white sm:mt-1 sm:text-2xl">
                   {completedCount}/{LESSON_UNITS.length}
                 </p>
               </div>
@@ -210,10 +205,10 @@ export default function DashboardAndLessons({
               <div className="flex items-center justify-between text-xs font-semibold text-white/80">
                 <span>Mục tiêu hôm nay</span>
                 <span>
-                  {progress.dailyMinutes}/{progress.dailyGoalMinutes} phút ({dailyPct}%) · Từ đã ôn: {masteredVocabCount}/{VOCAB_CARDS.length}
+                  {progress.dailyMinutes}/{progress.dailyGoalMinutes}p ({dailyPct}%) · {masteredVocabCount}/{VOCAB_CARDS.length} từ
                 </span>
               </div>
-              <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/15">
+              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/15 sm:mt-2 sm:h-2.5">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-[#D93829] to-[#3FD4AE] transition-all duration-500"
                   style={{ width: `${dailyPct}%` }}
@@ -222,34 +217,34 @@ export default function DashboardAndLessons({
             </div>
           </div>
 
-          {/* Smart ELSA Daily Coach Card */}
-          <div className="rounded-2xl bg-[#FAF8F4] p-5 text-[#181A1F] shadow-lg lg:col-span-5">
+          {/* Smart Daily Coach Card */}
+          <div className="rounded-2xl bg-[#FAF8F4] p-4 text-[#181A1F] shadow-lg sm:p-5 lg:col-span-5">
             <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#D93829]">
               <Target className="h-4 w-4" aria-hidden="true" />
-              ELSA Coach gợi ý hôm nay
+              Gợi ý luyện tập hôm nay
             </div>
-            <h2 className="mt-2 text-lg font-extrabold text-[#181A1F]">
+            <h2 className="mt-1.5 text-base font-extrabold text-[#181A1F] sm:mt-2 sm:text-lg">
               {TONE_LABELS[weakestTone.tone]} đang đạt {weakestTone.accuracy}%
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[#5A616E]">
-              Đây là thanh điệu có độ chuẩn thấp nhất của bạn hiện tại. Hãy dành 3 phút luyện nói so khớp đường cao độ để cải thiện điểm ELSA ngay!
+              Dành 3 phút luyện nói so khớp đường cao độ để cải thiện độ chuẩn phát âm ngay hôm nay.
             </p>
-            <div className="mt-4 space-y-2.5">
+            <div className="mt-3.5 space-y-2 sm:mt-4 sm:space-y-2.5">
               <button
                 type="button"
                 onClick={() => onNavigate("speak")}
-                className="flex w-full items-center justify-between rounded-xl bg-[#D93829] px-4 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#B42619]"
+                className="flex min-h-[44px] w-full items-center justify-between rounded-xl bg-[#D93829] px-4 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-[#B42619]"
               >
                 <span className="inline-flex items-center gap-2">
                   <Mic className="h-4 w-4" aria-hidden="true" />
-                  Vào Phòng Chấm Phát Âm ELSA
+                  Vào Phòng Chấm Phát Âm
                 </span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate("tones")}
-                className="flex w-full items-center justify-between rounded-xl border border-black/12 bg-white px-4 py-3 text-xs font-bold text-[#181A1F] transition hover:bg-[#F3EEE5]"
+                className="flex min-h-[42px] w-full items-center justify-between rounded-xl border border-black/12 bg-white px-4 py-2.5 text-xs font-bold text-[#181A1F] transition hover:bg-[#F3EEE5]"
               >
                 <span className="inline-flex items-center gap-2">
                   <Volume2 className="h-4 w-4 text-[#0F8B6D]" aria-hidden="true" />
@@ -261,7 +256,7 @@ export default function DashboardAndLessons({
                 <button
                   type="button"
                   onClick={onOpenPlacementTest}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#1E3A5F]/20 bg-[#F4F7FA] px-3 py-2.5 text-[11px] font-bold text-[#1E3A5F] transition hover:bg-[#e7eff7]"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#1E3A5F]/20 bg-[#F4F7FA] px-3 py-2.5 text-xs font-bold text-[#1E3A5F] transition hover:bg-[#e7eff7]"
                 >
                   <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   {progress.placedLevel !== undefined
@@ -271,7 +266,7 @@ export default function DashboardAndLessons({
                 <button
                   type="button"
                   onClick={onOpenWeakSpots}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D93829]/25 bg-[#FDECEB]/75 px-3 py-2.5 text-[11px] font-bold text-[#A12317] transition hover:bg-[#FDECEB]"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#D93829]/25 bg-[#FDECEB]/75 px-3 py-2.5 text-xs font-bold text-[#A12317] transition hover:bg-[#FDECEB]"
                 >
                   <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   Sổ lỗi sai ({progress.weakSpots?.length ?? 0})
@@ -296,8 +291,9 @@ export default function DashboardAndLessons({
         onOpenAccountSettings={onOpenAccountSettings}
       />
 
-      {/* 5-Stage Zero-to-HSK 3 Self-Learner Roadmap */}
-      <section className="studio-card rounded-3xl p-6">
+      {/* 5-Stage Zero-to-HSK 3 Self-Learner Roadmap (Shown for guests; logged-in users see live % matrix above) */}
+      {!authUser && (
+      <section className="studio-card rounded-3xl p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 text-base font-extrabold text-[#181A1F]">
@@ -311,22 +307,8 @@ export default function DashboardAndLessons({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onOpenCloudSync}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-bold transition ${
-                cloudAccount
-                  ? "border border-[#0F8B6D]/35 bg-[#E6F5F0] text-[#0B6650] hover:bg-[#d7efe7]"
-                  : "bg-[#0F8B6D] text-white shadow-xs hover:bg-[#0B6F57]"
-              }`}
-            >
-              <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
-              {cloudAccount
-                ? `Cloud D1 · ${cloudAccount.syncCode}`
-                : "Đồng bộ Cloud D1"}
-            </button>
-            <button
-              type="button"
               onClick={handleExportBackup}
-              className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#FAF8F4] px-3 py-1.5 text-[11px] font-bold text-[#464D59] hover:text-[#181A1F]"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-black/10 bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-[#464D59] hover:text-[#181A1F]"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               Sao lưu JSON
@@ -334,7 +316,7 @@ export default function DashboardAndLessons({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#FAF8F4] px-3 py-1.5 text-[11px] font-bold text-[#464D59] hover:text-[#181A1F]"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-black/10 bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-[#464D59] hover:text-[#181A1F]"
             >
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               Khôi phục
@@ -357,31 +339,31 @@ export default function DashboardAndLessons({
             {
               stage: "GĐ 0",
               title: "Pinyin & 4 Thanh điệu",
-              desc: "21 thanh mẫu, bật hơi & phân biệt cặp thanh điệu",
+              desc: "21 thanh mẫu, 36 vận mẫu & phân biệt cặp thanh điệu",
               tab: "tones" as AppTab,
             },
             {
               stage: "GĐ 1",
-              title: "Phát âm ELSA Speak",
-              desc: "Nói từng câu ngắn, so khớp đường cao độ Chao 1–5",
+              title: "Chấm phát âm",
+              desc: "Đối đáp 2 chiều & so khớp đường cao độ từng âm tiết",
               tab: "speak" as AppTab,
             },
             {
               stage: "GĐ 2",
               title: "Ngữ pháp & Ghép câu",
-              desc: "10 cấu trúc HSK 1–3, tránh bẫy dịch từng chữ tiếng Việt",
+              desc: "28 chủ điểm HSK 1–3 & 8 cặp từ dễ nhầm cho người Việt",
               tab: "grammar" as AppTab,
             },
             {
               stage: "GĐ 3",
               title: "Chữ Hán & Flashcard",
-              desc: "Viết đúng nét ô 米字格, chiết tự Hán-Việt & ôn SM-2",
+              desc: "Viết nét ô 米字格, 601 từ Hán-Việt & ôn tập SRS SM-2",
               tab: "write" as AppTab,
             },
             {
               stage: "GĐ 4",
               title: "Đọc hiểu, Thi & AI",
-              desc: "Đọc bài chạm từng từ, thi thử HSK & hội thoại tự do",
+              desc: "12 truyện chạm từ, Thành ngữ 成语, thi HSK & AI Chat",
               tab: "read" as AppTab,
             },
           ].map((item) => (
@@ -406,6 +388,7 @@ export default function DashboardAndLessons({
           ))}
         </ol>
       </section>
+      )}
 
       {/* Tone Accuracy Breakdown */}
       <section className="studio-card rounded-3xl p-6">
@@ -463,27 +446,30 @@ export default function DashboardAndLessons({
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5" role="group" aria-label="Lọc bài học theo cấp HSK">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc bài học theo cấp HSK">
             {([0, 1, 2, 3] as const).map((lvl) => (
               <button
                 key={lvl}
                 type="button"
                 aria-pressed={hskFilter === lvl}
-                onClick={() => setHskFilter(lvl)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                onClick={() => {
+                  setHskFilter(lvl);
+                  setShowAllLessons(false);
+                }}
+                className={`min-h-[38px] rounded-full px-3.5 py-2 text-xs font-bold transition ${
                   hskFilter === lvl
                     ? "bg-[#181A1F] text-white"
                     : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
                 }`}
               >
-                {lvl === 0 ? "Tất cả" : `HSK ${lvl}`}
+                {lvl === 0 ? `Tất cả (${LESSON_UNITS.length})` : `HSK ${lvl}`}
               </button>
             ))}
           </div>
         </div>
 
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filteredUnits.map((unit) => {
+          {(showAllLessons || hskFilter !== 0 ? filteredUnits : filteredUnits.slice(0, 6)).map((unit) => {
             const isCompleted = progress.completedLessonIds.includes(unit.id);
             const previewVocab = unit.vocabIds
               .slice(0, 4)
@@ -560,6 +546,20 @@ export default function DashboardAndLessons({
             );
           })}
         </div>
+
+        {hskFilter === 0 && filteredUnits.length > 6 && (
+          <div className="flex justify-center pt-1">
+            <button
+              type="button"
+              onClick={() => setShowAllLessons((v) => !v)}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-black/12 bg-white px-6 py-2.5 text-xs font-bold text-[#181A1F] shadow-2xs transition hover:border-[#D93829] hover:text-[#D93829]"
+            >
+              {showAllLessons
+                ? "Thu gọn danh sách bài học"
+                : `Xem thêm ${filteredUnits.length - 6} bài học khác (Tổng ${filteredUnits.length} bài)`}
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Interactive 3-Step Lesson Runner Overlay */}

@@ -271,7 +271,7 @@ export default function AccountSettingsAndAdminModal({
                   Bảng Quản Trị Học Viên (Owner Admin Dashboard)
                 </h3>
                 <p className="mt-1 text-xs leading-relaxed text-[#5A616E]">
-                  Theo dõi tổng số học viên, học viên hoạt động 7 ngày qua, điểm ELSA trung bình và tiến độ từng tài khoản trực tiếp từ Cloudflare D1.
+                  Theo dõi tổng số học viên, học viên hoạt động 7 ngày qua, điểm phát âm trung bình và tiến độ từng tài khoản trực tiếp từ Cloudflare D1.
                 </p>
               </div>
               <button
@@ -336,7 +336,7 @@ export default function AccountSettingsAndAdminModal({
                     </div>
                     <div className="rounded-2xl border border-black/8 bg-white p-3.5">
                       <div className="text-[11px] font-bold text-[#5A616E]">
-                        TB ELSA / XP
+                        TB Phát âm / XP
                       </div>
                       <p className="mt-1 text-lg font-extrabold text-[#181A1F]">
                         {overview.avgElsa}% · {overview.avgXp} XP
@@ -352,7 +352,7 @@ export default function AccountSettingsAndAdminModal({
                           <th className="px-3 py-2.5">Mục tiêu</th>
                           <th className="px-3 py-2.5">XP / Streak</th>
                           <th className="px-3 py-2.5">Bài / Từ</th>
-                          <th className="px-3 py-2.5">ELSA</th>
+                          <th className="px-3 py-2.5">Phát âm</th>
                           <th className="px-3 py-2.5">Đăng nhập</th>
                         </tr>
                       </thead>

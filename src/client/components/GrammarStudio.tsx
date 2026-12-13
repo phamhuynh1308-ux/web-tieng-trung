@@ -350,7 +350,7 @@ export default function GrammarStudio({
                   setHskFilter(lvl);
                   resetExerciseState();
                 }}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                className={`min-h-[38px] rounded-full px-3.5 py-2 text-xs font-bold transition ${
                   hskFilter === lvl
                     ? "bg-[#181A1F] text-white"
                     : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
@@ -372,7 +372,7 @@ export default function GrammarStudio({
                 setCategoryFilter(cat);
                 resetExerciseState();
               }}
-              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+              className={`min-h-[38px] rounded-full px-3.5 py-2 text-xs font-semibold transition ${
                 categoryFilter === cat
                   ? "bg-[#0F8B6D] text-white"
                   : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
@@ -386,8 +386,8 @@ export default function GrammarStudio({
 
       {/* Two-Column Studio */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left List */}
-        <aside className="space-y-2.5 lg:col-span-4">
+        {/* Left List (Bounded scroll on desktop & mobile so it never overflows horizontally or creates tall whitespace!) */}
+        <aside className="min-w-0 space-y-2.5 lg:col-span-4">
           <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#5A616E]">
             <Layers className="h-3.5 w-3.5" aria-hidden="true" />
             Danh sách chủ điểm ({filteredPoints.length})
@@ -397,17 +397,17 @@ export default function GrammarStudio({
               Không có chủ điểm nào khớp bộ lọc.
             </div>
           ) : (
-            <ul className="space-y-2">
+            <ul className="max-h-[300px] space-y-2 overflow-y-auto pr-1 lg:max-h-[760px]">
               {filteredPoints.map((point) => {
                 const isSelected = point.id === activePoint.id;
                 const done = completedIds.includes(point.id);
                 return (
-                  <li key={point.id}>
+                  <li key={point.id} className="min-w-0">
                     <button
                       type="button"
                       onClick={() => handleSelectPoint(point.id)}
                       aria-current={isSelected ? "true" : undefined}
-                      className={`w-full rounded-2xl border p-3.5 text-left transition ${
+                      className={`w-full min-w-0 overflow-hidden rounded-2xl border p-3.5 text-left transition ${
                         isSelected
                           ? "border-[#D93829] bg-white shadow-sm ring-1 ring-[#D93829]/20"
                           : "border-black/8 bg-white/75 hover:border-black/20 hover:bg-white"
@@ -439,7 +439,7 @@ export default function GrammarStudio({
         </aside>
 
         {/* Right Lesson + Practice */}
-        <section className="space-y-5 lg:col-span-8">
+        <section className="min-w-0 space-y-5 lg:col-span-8">
           {/* A & B: Formula + Vietnamese Trap */}
           <div className="studio-card space-y-5 rounded-3xl p-6 sm:p-7">
             <div>

@@ -195,7 +195,7 @@ export default function UserRoadmapTracker({
                   type="button"
                   aria-pressed={user.targetHsk === lvl}
                   onClick={() => onUpdateGoal(lvl, user.dailyGoalMinutes)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                  className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                     user.targetHsk === lvl
                       ? "bg-[#D93829] text-white"
                       : "text-[#5A616E] hover:text-[#181A1F]"
@@ -218,7 +218,7 @@ export default function UserRoadmapTracker({
                   type="button"
                   aria-pressed={user.dailyGoalMinutes === mins}
                   onClick={() => onUpdateGoal(user.targetHsk, mins)}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                  className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-bold transition ${
                     user.dailyGoalMinutes === mins
                       ? "bg-[#181A1F] text-white"
                       : "text-[#5A616E] hover:text-[#181A1F]"
@@ -233,7 +233,7 @@ export default function UserRoadmapTracker({
               <button
                 type="button"
                 onClick={onOpenAccountSettings}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#1E3A5F]/20 bg-[#F4F7FA] px-3 py-1.5 text-xs font-bold text-[#1E3A5F] transition hover:bg-[#e7eff7]"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#1E3A5F]/20 bg-[#F4F7FA] px-3.5 py-2 text-xs font-bold text-[#1E3A5F] transition hover:bg-[#e7eff7]"
               >
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 {user.role === "admin" ? "Quản trị Admin" : "Bảo mật & Admin"}
@@ -243,7 +243,7 @@ export default function UserRoadmapTracker({
             <button
               type="button"
               onClick={onLogout}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D93829]/25 bg-[#FDECEB]/70 px-3 py-1.5 text-xs font-bold text-[#A12317] transition hover:bg-[#FDECEB]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D93829]/25 bg-[#FDECEB]/70 px-3.5 py-2 text-xs font-bold text-[#A12317] transition hover:bg-[#FDECEB]"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               Đăng xuất
@@ -379,7 +379,7 @@ export default function UserRoadmapTracker({
           <div className="mt-3 max-h-56 flex-1 space-y-2 overflow-y-auto pr-1">
             {recentActivities.length === 0 ? (
               <p className="rounded-2xl bg-[#FAF8F4] p-4 text-xs text-[#5A616E]">
-                Chưa có hoạt động nào hôm nay. Hoàn thành 1 bài học, câu ELSA hoặc thẻ Flashcard để ghi nhật ký đầu tiên!
+                Chưa có hoạt động nào hôm nay. Hoàn thành 1 bài học, câu chấm phát âm hoặc thẻ Flashcard để ghi nhật ký đầu tiên!
               </p>
             ) : (
               recentActivities.slice(0, 8).map((act) => (
@@ -475,7 +475,7 @@ export default function UserRoadmapTracker({
                   <span className="rounded-md bg-[#F4F7FA] px-2 py-0.5 text-[#1E3A5F]">
                     HSK {entry.targetHsk}
                   </span>
-                  <span className="text-[#0B6650]">ELSA {entry.avgElsa}%</span>
+                  <span className="text-[#0B6650]">Phát âm {entry.avgElsa}%</span>
                   <span className="inline-flex items-center gap-1 text-[#9A5511]">
                     <Flame className="h-3.5 w-3.5 text-[#D9821E]" aria-hidden="true" />
                     {entry.streak} ngày

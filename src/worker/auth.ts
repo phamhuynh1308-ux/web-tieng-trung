@@ -262,7 +262,7 @@ function computeProgressSummary(progress: UserProgress, activities: LearningActi
     },
     {
       stage: 1,
-      label: "GĐ 1 · Phát âm ELSA",
+      label: "GĐ 1 · Chấm phát âm",
       percent: stage1Pct,
       detail: pronCount > 0 ? `${pronCount} phiên · TB ${progress.avgPronunciationScore}%` : "Chưa chấm phát âm",
       tab: "speak",

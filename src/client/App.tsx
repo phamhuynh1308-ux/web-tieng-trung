@@ -1,11 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
+  AlertCircle,
   AudioLines,
   BookOpen,
   BookText,
   Compass,
   Flame,
   GraduationCap,
+  LayoutGrid,
   Layers,
   LogIn,
   MessageSquare,
@@ -14,11 +16,11 @@ import {
   PenTool,
   Sparkles,
   Sun,
+  X,
 } from "lucide-react";
 import type {
   AppTab,
   AuthUser,
-  CloudSyncAccount,
   LeaderboardEntry,
   SRSRating,
   ToneNumber,
@@ -28,7 +30,6 @@ import type {
 } from "../shared/types";
 import {
   calculateNextSRS,
-  loadCloudAccount,
   loadProgress,
   recordLessonCompleted,
   recordPronunciationSession,
@@ -51,7 +52,6 @@ const ReadingAndExam = lazy(() => import("./components/ReadingAndExam"));
 const HanziWriterStudio = lazy(() => import("./components/HanziWriterStudio"));
 const FlashcardsSRS = lazy(() => import("./components/FlashcardsSRS"));
 const RoleplayTutor = lazy(() => import("./components/RoleplayTutor"));
-const CloudSyncModal = lazy(() => import("./components/CloudSyncModal"));
 const AuthModal = lazy(() => import("./components/AuthModal"));
 const PlacementTestModal = lazy(() => import("./components/PlacementTestModal"));
 const WeakSpotModal = lazy(() => import("./components/WeakSpotModal"));
@@ -84,9 +84,9 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: "speak",
-    label: "Phát âm ELSA",
+    label: "Chấm phát âm",
     shortLabel: "Phát âm",
-    pageTitle: "Chấm phát âm & Thanh điệu ELSA",
+    pageTitle: "Chấm phát âm & Phân tích thanh điệu",
     icon: Mic,
   },
   {
@@ -136,14 +136,10 @@ export default function App() {
   const [guestLeaderboard, setGuestLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [totalRegisteredUsers, setTotalRegisteredUsers] = useState<number>(0);
   const [authModalMode, setAuthModalMode] = useState<"login" | "register" | null>(null);
-
-  const [cloudAccount, setCloudAccount] = useState<CloudSyncAccount | null>(() =>
-    loadCloudAccount()
-  );
-  const [showCloudModal, setShowCloudModal] = useState(false);
   const [showPlacementModal, setShowPlacementModal] = useState(false);
   const [showWeakSpotModal, setShowWeakSpotModal] = useState(false);
   const [showAccountSettingsModal, setShowAccountSettingsModal] = useState(false);
+  const [showMobileMore, setShowMobileMore] = useState(false);
   const [writeChar, setWriteChar] = useState<string>("好");
   const [toastMessage, setToastMessage] = useState<string>("");
   const [darkMode, setDarkMode] = useState<boolean>(() => {
@@ -285,7 +281,7 @@ export default function App() {
       {
         activityType: "pronunciation",
         stage: 1,
-        title: `Chấm phát âm ELSA (${overallScore}%)`,
+        title: `Chấm phát âm (${overallScore}%)`,
         score: overallScore,
         xpEarned: xpGain,
         durationSec: 120,
@@ -526,7 +522,7 @@ export default function App() {
               <span className="whitespace-nowrap">
                 <span className="block text-sm font-extrabold tracking-tight text-[#181A1F] leading-tight sm:text-[15px]">
                   HánNgữ Speak{" "}
-                  <span lang="zh-Hans" className="font-hanzi font-semibold text-[#D93829]">
+                  <span lang="zh-Hans" className="hidden font-hanzi font-semibold text-[#D93829] sm:inline">
                     汉语说
                   </span>
                 </span>
@@ -584,10 +580,10 @@ export default function App() {
               aria-label={`Điểm phát âm trung bình ${progress.avgPronunciationScore} phần trăm`}
             >
               <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#0F8B6D]" aria-hidden="true" />
-              <span>ELSA {progress.avgPronunciationScore}%</span>
+              <span>Phát âm {progress.avgPronunciationScore}%</span>
             </div>
             <div
-              className="flex items-center gap-1 whitespace-nowrap rounded-full border border-black/10 bg-white px-2.5 py-1.5 text-[#181A1F]"
+              className="hidden sm:flex items-center gap-1 whitespace-nowrap rounded-full border border-black/10 bg-white px-2.5 py-1.5 text-[#181A1F]"
               aria-label={`Tổng ${progress.xp} điểm kinh nghiệm`}
             >
               <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#D93829]" aria-hidden="true" />
@@ -597,7 +593,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleAccountPillClick}
-              className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-bold transition ${
+              className={`flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-bold transition ${
                 authUser
                   ? "border border-[#0F8B6D]/30 bg-[#E6F5F0] text-[#0B6650] hover:bg-[#d7efe7]"
                   : "bg-[#D93829] text-white shadow-xs hover:bg-[#B42619]"
@@ -607,13 +603,13 @@ export default function App() {
               {authUser ? (
                 <>
                   <span
-                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold text-white"
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold text-white"
                     style={{ backgroundColor: authUser.avatarColor }}
                     aria-hidden="true"
                   >
                     {authUser.displayName.charAt(0).toUpperCase()}
                   </span>
-                  <span className="max-w-[76px] truncate">{authUser.displayName}</span>
+                  <span className="max-w-[72px] truncate">{authUser.displayName}</span>
                 </>
               ) : (
                 <>
@@ -627,7 +623,7 @@ export default function App() {
               type="button"
               onClick={() => setDarkMode((d) => !d)}
               aria-label={darkMode ? "Chuyển sang giao diện Sáng" : "Chuyển sang giao diện Tối"}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/10 bg-white text-[#181A1F] transition hover:border-[#D93829]"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/10 bg-white text-[#181A1F] transition hover:border-[#D93829]"
             >
               {darkMode ? (
                 <Sun className="h-4 w-4 text-[#F4B942]" aria-hidden="true" />
@@ -669,11 +665,9 @@ export default function App() {
               guestLeaderboard={guestLeaderboard}
               totalRegisteredUsers={totalRegisteredUsers}
               authLoading={authLoading}
-              cloudAccount={cloudAccount}
               onOpenAuth={(mode = "login") => setAuthModalMode(mode)}
               onLogout={() => void handleLogout()}
               onUpdateGoal={(hsk, mins) => void handleUpdateGoal(hsk, mins)}
-              onOpenCloudSync={() => setShowCloudModal(true)}
               onCompleteLesson={handleCompleteLesson}
               onImportProgress={handleImportProgress}
               onNavigate={setActiveTab}
@@ -735,27 +729,6 @@ export default function App() {
           />
         )}
 
-        {showCloudModal && (
-          <CloudSyncModal
-            account={cloudAccount}
-            progress={progress}
-            onClose={() => setShowCloudModal(false)}
-            onAccountLinked={(acct, pulledProgress) => {
-              setCloudAccount(acct);
-              if (pulledProgress) {
-                setProgress(pulledProgress);
-                setToastMessage(`Đã đồng bộ tiến độ tài khoản ${acct.syncCode} từ Cloudflare D1!`);
-              } else {
-                setToastMessage(`Đã kết nối Cloud D1: ${acct.syncCode}`);
-              }
-            }}
-            onAccountDisconnected={() => {
-              setCloudAccount(null);
-              setToastMessage("Đã ngắt đồng bộ Cloud D1 trên thiết bị này.");
-            }}
-          />
-        )}
-
         {showPlacementModal && (
           <PlacementTestModal
             open={showPlacementModal}
@@ -792,39 +765,138 @@ export default function App() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-6 text-xs text-[#5A616E]">
           <p>
             <strong className="font-semibold text-[#181A1F]">HánNgữ Speak (汉语说)</strong> ·
-            Học tiếng Trung HSK 1–3 &amp; Chấm phát âm chuẩn thanh điệu theo phong cách ELSA Speak
+            Tự học tiếng Trung HSK 1–3 &amp; Chấm phát âm chuẩn thanh điệu
           </p>
-          <p>Chạy trên Cloudflare Workers &amp; D1 · Đồng kiến tạo cùng Qwen 3.5 9B</p>
+          <p>Tự động lưu lộ trình trên Cloudflare D1 · Đồng kiến tạo cùng Qwen 3.5 9B</p>
         </div>
       </footer>
 
-      {/* Mobile Bottom Navigation (Horizontally scrollable 8-tab bar) */}
+      {/* Mobile "More" Drawer Sheet for secondary tabs + quick tools */}
+      {showMobileMore && (
+        <div
+          className="fixed inset-0 z-40 flex items-end bg-black/45 backdrop-blur-xs lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mở rộng các phòng học"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowMobileMore(false);
+          }}
+        >
+          <div className="w-full rounded-t-3xl border-t border-black/10 bg-[#FAF8F4] px-4 pt-4 pb-6 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <p className="text-sm font-extrabold text-[#181A1F]">Phòng học &amp; Công cụ khác</p>
+              <button
+                type="button"
+                onClick={() => setShowMobileMore(false)}
+                aria-label="Đóng menu mở rộng"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#5A616E] ring-1 ring-black/10"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {(["tones", "read", "write", "roleplay"] as AppTab[]).map((tabId) => {
+                const item = NAV_ITEMS.find((n) => n.id === tabId)!;
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setShowMobileMore(false);
+                    }}
+                    className={`flex min-h-[52px] items-center gap-2.5 rounded-2xl border p-3 text-left text-xs font-bold transition ${
+                      isActive
+                        ? "border-[#D93829] bg-[#FDECEB] text-[#B42619]"
+                        : "border-black/8 bg-white text-[#181A1F]"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2.5 border-t border-black/8 pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMore(false);
+                  setShowPlacementModal(true);
+                }}
+                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl bg-[#1E3A5F] px-3 py-2 text-xs font-bold text-white"
+              >
+                <Compass className="h-4 w-4" aria-hidden="true" />
+                Test đầu vào
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMore(false);
+                  setShowWeakSpotModal(true);
+                }}
+                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-2xl border border-[#D93829]/30 bg-[#FDECEB] px-3 py-2 text-xs font-bold text-[#A12317]"
+              >
+                <AlertCircle className="h-4 w-4" aria-hidden="true" />
+                Sổ lỗi sai ({progress.weakSpots?.length ?? 0})
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Bottom Navigation (5 crisp fixed slots fitting 100% of 390px width) */}
       <nav
         aria-label="Điều hướng di động"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-black/10 bg-[#FAF8F4]/95 backdrop-blur-md lg:hidden"
       >
-        <ul className="flex items-center gap-1 overflow-x-auto px-2 py-1.5">
-          {NAV_ITEMS.map((item) => {
+        <ul className="grid grid-cols-5 items-center px-1.5 py-1.5">
+          {(["dashboard", "speak", "flashcards", "grammar"] as AppTab[]).map((tabId) => {
+            const item = NAV_ITEMS.find((n) => n.id === tabId)!;
             const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (
-              <li key={item.id} className="shrink-0">
+              <li key={item.id}>
                 <button
                   type="button"
                   aria-current={isActive ? "page" : undefined}
-                  onClick={() => setActiveTab(item.id)}
-                  className={`flex min-w-[64px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-semibold transition ${
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setShowMobileMore(false);
+                  }}
+                  className={`flex min-h-[48px] w-full flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-bold transition ${
                     isActive
-                      ? "bg-[#D93829]/10 text-[#B42619] ring-1 ring-[#D93829]/30"
+                      ? "bg-[#D93829]/12 text-[#B42619]"
                       : "text-[#5A616E]"
                   }`}
                 >
                   <Icon className="h-4 w-4" aria-hidden="true" />
-                  <span className="whitespace-nowrap">{item.shortLabel}</span>
+                  <span className="truncate">{item.shortLabel}</span>
                 </button>
               </li>
             );
           })}
+          <li>
+            <button
+              type="button"
+              aria-expanded={showMobileMore}
+              onClick={() => setShowMobileMore((v) => !v)}
+              className={`flex min-h-[48px] w-full flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-bold transition ${
+                showMobileMore ||
+                activeTab === "tones" ||
+                activeTab === "read" ||
+                activeTab === "write" ||
+                activeTab === "roleplay"
+                  ? "bg-[#181A1F] text-white"
+                  : "text-[#5A616E]"
+              }`}
+            >
+              <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+              <span>Thêm</span>
+            </button>
+          </li>
         </ul>
       </nav>
     </div>

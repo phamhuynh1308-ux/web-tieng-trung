@@ -312,7 +312,7 @@ export function evaluatePronunciationLocal(
       pitchPoints: simulatedPoints,
       targetPitchPoints,
       coachAdvice: hardWords
-        ? `Chế độ chấm mẫu ELSA: Câu phát âm khá tự nhiên (${overallScore}%). Hãy bấm trực tiếp vào âm ${hardWords} để xem mẹo đặt lưỡi & đường thanh điệu cho người Việt!`
+        ? `Chế độ chấm mẫu: Câu phát âm khá tự nhiên (${overallScore}%). Hãy bấm trực tiếp vào âm ${hardWords} để xem mẹo đặt lưỡi & đường thanh điệu cho người Việt!`
         : "Phát âm cực chuẩn! Tiếp tục nâng độ khó lên câu tiếp theo nhé.",
       evaluatedBy: "sample-demo",
     };
@@ -456,7 +456,7 @@ export function evaluatePronunciationLocal(
   let coachAdvice = "";
   if (cleanSpoken.length === 0 && !hasRealPitch) {
     coachAdvice =
-      "Chưa thu rõ giọng nói. Hãy nói gần micro hơn, hoặc bấm nút 'Chấm thử giọng mẫu' để xem minh họa chấm điểm ELSA.";
+      "Chưa thu rõ giọng nói. Hãy nói gần micro hơn, hoặc bấm nút 'Chấm thử giọng mẫu' để xem minh họa chấm phát âm.";
   } else if (perfectCount === syllableCount) {
     coachAdvice = "Xuất sắc! Toàn bộ câu đều đạt chuẩn xanh về cả âm và thanh điệu.";
   } else if (weakSyllables) {

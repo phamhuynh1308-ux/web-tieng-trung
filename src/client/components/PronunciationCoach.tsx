@@ -393,7 +393,7 @@ export default function PronunciationCoach({
       cleanupRecording();
       setIsRecording(false);
       setMicError(
-        "Chưa cấp quyền Micro hoặc thiết bị chưa hỗ trợ. Bạn có thể bấm 'Chấm thử giọng mẫu (Demo ELSA)' để trải nghiệm chấm điểm ngay!"
+        "Chưa cấp quyền Micro hoặc thiết bị chưa hỗ trợ. Bạn có thể bấm 'Chấm thử mẫu' để trải nghiệm chấm điểm ngay!"
       );
     }
   };
@@ -492,7 +492,7 @@ export default function PronunciationCoach({
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D93829]/10 px-3 py-1 text-xs font-bold text-[#B42619]">
             <AudioLines className="h-3.5 w-3.5" aria-hidden="true" />
-            ELSA Speak Tiếng Trung · Giọng Neural Nam &amp; Nữ Bản Xứ
+            Chấm Phát Âm Tiếng Trung · Giọng Neural Nam &amp; Nữ Bản Xứ
           </span>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
             Hội Thoại Đối Đáp 2 Chiều &amp; Luyện Phát Âm ({ALL_SENTENCES.length + 60} câu mẫu)
@@ -602,7 +602,7 @@ export default function PronunciationCoach({
                       type="button"
                       aria-pressed={userRole === "B"}
                       onClick={() => handleSwitchRole("B")}
-                      className={`rounded-full px-3 py-1 transition ${
+                      className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs transition ${
                         userRole === "B" ? "bg-[#D93829] text-white" : "text-[#5A616E]"
                       }`}
                     >
@@ -612,7 +612,7 @@ export default function PronunciationCoach({
                       type="button"
                       aria-pressed={userRole === "A"}
                       onClick={() => handleSwitchRole("A")}
-                      className={`rounded-full px-3 py-1 transition ${
+                      className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs transition ${
                         userRole === "A" ? "bg-[#1E3A5F] text-white" : "text-[#5A616E]"
                       }`}
                     >
@@ -623,7 +623,7 @@ export default function PronunciationCoach({
                   <button
                     type="button"
                     onClick={() => void handlePlayFullDialogue(0.95)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0F8B6D] px-4 py-2 text-xs font-bold text-white hover:bg-[#0B6F57]"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#0F8B6D] px-4 py-2 text-xs font-bold text-white hover:bg-[#0B6F57]"
                   >
                     {playingSeqIdx >= 0 ? (
                       <>
@@ -689,7 +689,7 @@ export default function PronunciationCoach({
                           </span>
                           {score !== undefined && (
                             <span className="rounded-full bg-[#E6F5F0] px-2 py-0.5 text-[#0B6650]">
-                              ELSA {score}%
+                              Điểm {score}%
                             </span>
                           )}
                         </div>
@@ -700,9 +700,9 @@ export default function PronunciationCoach({
                               e.stopPropagation();
                               void speakChinese(turn.hanzi, 1.0, turn.gender);
                             }}
-                            className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#181A1F] ring-1 ring-black/10 hover:bg-[#F3EEE5]"
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[#181A1F] ring-1 ring-black/10 hover:bg-[#F3EEE5]"
                           >
-                            <Volume2 className="h-3 w-3 text-[#D93829]" aria-hidden="true" />
+                            <Volume2 className="h-3.5 w-3.5 text-[#D93829]" aria-hidden="true" />
                             1.0x
                           </button>
                           <button
@@ -711,7 +711,7 @@ export default function PronunciationCoach({
                               e.stopPropagation();
                               void speakChinese(turn.hanzi, 0.75, turn.gender);
                             }}
-                            className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#181A1F] ring-1 ring-black/10 hover:bg-[#F3EEE5]"
+                            className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[#181A1F] ring-1 ring-black/10 hover:bg-[#F3EEE5]"
                           >
                             0.75x
                           </button>
@@ -780,7 +780,7 @@ export default function PronunciationCoach({
                         className="inline-flex items-center gap-1.5 rounded-full bg-[#D93829] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#B42619]"
                       >
                         <Mic className="h-4 w-4" aria-hidden="true" />
-                        Nói lượt này &amp; Chấm ELSA
+                        Nói lượt này &amp; Chấm phát âm
                       </button>
                       <button
                         type="button"
@@ -973,7 +973,7 @@ export default function PronunciationCoach({
                 <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#1E3A5F]/15 bg-[#F4F7FA] px-4 py-3 text-xs text-[#1E3A5F]">
                   <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <p>
-                    <strong className="font-bold">Trọng tâm ELSA:</strong> {selectedSentence.focusTip}
+                    <strong className="font-bold">Trọng tâm phát âm:</strong> {selectedSentence.focusTip}
                   </p>
                 </div>
 
@@ -1022,7 +1022,7 @@ export default function PronunciationCoach({
                         className="inline-flex items-center gap-2 rounded-full border border-black/15 bg-[#181A1F] px-5 py-3 text-sm font-bold text-white hover:bg-[#2B2F38]"
                       >
                         <Sparkles className="h-4 w-4 text-[#F4B942]" aria-hidden="true" />
-                        Chấm thử giọng mẫu (Demo ELSA)
+                        Chấm thử giọng mẫu
                       </button>
                     </>
                   ) : (
@@ -1063,7 +1063,7 @@ export default function PronunciationCoach({
         <div className="grid items-center gap-6 sm:grid-cols-12">
           <div className="flex flex-col items-center justify-center rounded-2xl bg-[#FAF8F4] p-5 text-center sm:col-span-4">
             <span className="text-xs font-bold uppercase tracking-wider text-[#5A616E]">
-              Điểm ELSA tổng
+              Điểm phát âm tổng
             </span>
             <span
               className={`mt-1 text-5xl font-extrabold tracking-tight ${

@@ -430,7 +430,7 @@ export default function RoleplayTutor({ onTurnCompleted }: RoleplayTutorProps) {
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D93829]/10 px-3 py-1 text-xs font-bold text-[#B42619]">
             <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-            ELSA AI Roleplay · Kiến Trúc AI Không Giới Hạn
+            Hội Thoại AI Thực Chiến · Kiến Trúc AI Không Giới Hạn
           </span>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
             Luyện Giao Tiếp Tiếng Trung Theo Tình Huống
@@ -747,7 +747,7 @@ export default function RoleplayTutor({ onTurnCompleted }: RoleplayTutorProps) {
                     <div className="flex items-center justify-between gap-2 font-bold">
                       <span className="inline-flex items-center gap-1">
                         <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                        Góp ý ELSA AI
+                        Góp ý phát âm &amp; diễn đạt
                       </span>
                       <span className="rounded-full bg-[#0F8B6D] px-2 py-0.5 text-[11px] text-white">
                         {msg.coaching.score}/100
