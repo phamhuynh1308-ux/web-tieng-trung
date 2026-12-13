@@ -201,28 +201,28 @@ export default function App() {
 
       {/* Top Header & Desktop Navigation */}
       <header className="sticky top-0 z-30 border-b border-black/8 bg-[#FAF8F4]/92 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
+          <div className="flex shrink-0 items-center">
             <button
               type="button"
               onClick={() => setActiveTab("dashboard")}
-              className="flex items-center gap-2.5 rounded-xl text-left transition hover:opacity-90"
+              className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl text-left transition hover:opacity-90"
             >
               <span
-                className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#D93829] font-hanzi text-xl font-bold text-white shadow-sm"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#D93829] font-hanzi text-lg font-bold text-white shadow-sm"
                 lang="zh-Hans"
                 aria-hidden="true"
               >
                 语
               </span>
-              <span>
-                <span className="block text-base font-extrabold tracking-tight text-[#181A1F] leading-tight">
+              <span className="whitespace-nowrap">
+                <span className="block text-sm font-extrabold tracking-tight text-[#181A1F] leading-tight sm:text-base">
                   HánNgữ Speak{" "}
                   <span lang="zh-Hans" className="font-hanzi font-semibold text-[#D93829]">
                     汉语说
                   </span>
                 </span>
-                <span className="hidden text-[11px] font-medium text-[#5A616E] xl:block">
+                <span className="hidden text-[11px] font-medium text-[#5A616E] 2xl:block">
                   Luyện phát âm chuẩn thanh điệu · HSK 1–3
                 </span>
               </span>
@@ -230,7 +230,7 @@ export default function App() {
           </div>
 
           <nav aria-label="Điều hướng chính" className="hidden lg:block">
-            <ul className="flex items-center gap-1">
+            <ul className="flex items-center gap-0.5 xl:gap-1">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
@@ -240,18 +240,18 @@ export default function App() {
                       type="button"
                       aria-current={isActive ? "page" : undefined}
                       onClick={() => setActiveTab(item.id)}
-                      className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition xl:text-sm ${
+                      className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
                         isActive
                           ? "bg-[#181A1F] text-white shadow-sm"
                           : "text-[#464D59] hover:bg-black/5 hover:text-[#181A1F]"
                       }`}
                     >
-                      <Icon className="h-4 w-4" aria-hidden="true" />
+                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>{item.label}</span>
                       {isActive && (
                         <span
                           aria-hidden="true"
-                          className="absolute inset-x-3 -bottom-3 h-0.5 rounded-full bg-[#D93829]"
+                          className="absolute inset-x-2.5 -bottom-2.5 h-0.5 rounded-full bg-[#D93829]"
                         />
                       )}
                     </button>
