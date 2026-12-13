@@ -26,6 +26,7 @@ interface UserRow {
   target_hsk: number;
   daily_goal_minutes: number;
   avatar_color: string;
+  role?: string;
   created_at: string;
   last_login_at: string;
 }
@@ -121,6 +122,7 @@ function isValidEmail(email: string): boolean {
 
 function toAuthUser(row: UserRow): AuthUser {
   const hsk = row.target_hsk === 2 || row.target_hsk === 3 ? row.target_hsk : 1;
+  const role: "learner" | "admin" = row.role === "admin" ? "admin" : "learner";
   return {
     id: row.id,
     email: row.email,
@@ -128,6 +130,7 @@ function toAuthUser(row: UserRow): AuthUser {
     targetHsk: hsk,
     dailyGoalMinutes: row.daily_goal_minutes || 15,
     avatarColor: row.avatar_color || "#D93829",
+    role,
     createdAt: row.created_at,
     lastLoginAt: row.last_login_at,
   };
@@ -906,6 +909,177 @@ export function registerMultiUserRoutes(app: Hono<{ Bindings: Env }>): void {
     } catch (err) {
       console.error(JSON.stringify({ event: "user_progress_save_error", error: String(err) }));
       return c.json({ ok: false, error: "Không thể lưu tiến độ vào D1." }, 500);
+    }
+  });
+
+  // 7. POST /api/auth/change-password
+  app.post("/api/auth/change-password", async (c) => {
+    const auth = await getAuthenticatedUser(c);
+    if (!auth) {
+      return c.json({ ok: false, error: "Vui lòng đăng nhập trước khi đổi mật khẩu." }, 401);
+    }
+
+    let body: { currentPassword?: string; newPassword?: string } = {};
+    try {
+      body = (await c.req.json()) as { currentPassword?: string; newPassword?: string };
+    } catch {
+      return c.json({ ok: false, error: "Dữ liệu không hợp lệ." }, 400);
+    }
+
+    const currentPassword = String(body.currentPassword ?? "");
+    const newPassword = String(body.newPassword ?? "");
+    if (!currentPassword || newPassword.length < 6 || newPassword.length > 128) {
+      return c.json(
+        { ok: false, error: "Mật khẩu mới cần tối thiểu 6 ký tự." },
+        400
+      );
+    }
+
+    try {
+      const currentHash = await derivePasswordHash(currentPassword, auth.user.password_salt);
+      if (!timingSafeEqual(currentHash, auth.user.password_hash)) {
+        return c.json({ ok: false, error: "Mật khẩu hiện tại không chính xác." }, 401);
+      }
+
+      const newSalt = randomHex(16);
+      const newHash = await derivePasswordHash(newPassword, newSalt);
+      await c.env.DB.prepare(
+        "UPDATE users SET password_hash = ?1, password_salt = ?2 WHERE id = ?3"
+      )
+        .bind(newHash, newSalt, auth.user.id)
+        .run();
+
+      return c.json({ ok: true, message: "Đổi mật khẩu thành công!" });
+    } catch (err) {
+      console.error(JSON.stringify({ event: "change_password_error", error: String(err) }));
+      return c.json({ ok: false, error: "Không thể đổi mật khẩu lúc này." }, 500);
+    }
+  });
+
+  // 8. POST /api/auth/claim-admin (allows first owner to activate Admin role when 0 admins exist, or owner email)
+  app.post("/api/auth/claim-admin", async (c) => {
+    const auth = await getAuthenticatedUser(c);
+    if (!auth) {
+      return c.json({ ok: false, error: "Vui lòng đăng nhập trước." }, 401);
+    }
+
+    try {
+      const adminCountRow = await c.env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM users WHERE role = 'admin'"
+      ).first<{ count: number }>();
+      const existingAdmins = Number(adminCountRow?.count ?? 0);
+      const isOwnerEmail = auth.user.email === "phamhuynh1308@gmail.com";
+
+      if (existingAdmins > 0 && auth.user.role !== "admin" && !isOwnerEmail) {
+        return c.json(
+          { ok: false, error: "Hệ thống đã có Quản trị viên. Liên hệ chủ hệ thống để được cấp quyền." },
+          403
+        );
+      }
+
+      await c.env.DB.prepare("UPDATE users SET role = 'admin' WHERE id = ?1")
+        .bind(auth.user.id)
+        .run();
+
+      const updatedUser: AuthUser = {
+        ...toAuthUser(auth.user),
+        role: "admin",
+      };
+      return c.json({ ok: true, user: updatedUser });
+    } catch (err) {
+      console.error(JSON.stringify({ event: "claim_admin_error", error: String(err) }));
+      return c.json({ ok: false, error: "Không thể kích hoạt quyền quản trị." }, 500);
+    }
+  });
+
+  // 9. GET /api/admin/overview (Admin-only platform analytics)
+  app.get("/api/admin/overview", async (c) => {
+    const auth = await getAuthenticatedUser(c);
+    if (!auth) {
+      return c.json({ ok: false, error: "Vui lòng đăng nhập." }, 401);
+    }
+    if (auth.user.role !== "admin") {
+      return c.json({ ok: false, error: "Chỉ Quản trị viên mới có quyền xem bảng này." }, 403);
+    }
+
+    try {
+      const sevenDaysAgo = new Date(Date.now() - 7 * 86400_000).toISOString();
+      const [usersRes, actCountRow, active7Row] = await Promise.all([
+        c.env.DB.prepare(
+          `SELECT u.id, u.email, u.display_name, u.target_hsk, u.role, u.created_at, u.last_login_at,
+                  COALESCE(p.xp, 0) AS xp,
+                  COALESCE(p.streak, 1) AS streak,
+                  COALESCE(p.avg_elsa, 0) AS avg_elsa,
+                  COALESCE(p.completed_lessons, 0) AS completed_lessons,
+                  COALESCE(p.mastered_vocab, 0) AS mastered_vocab
+           FROM users u
+           LEFT JOIN user_progress_state p ON p.user_id = u.id
+           ORDER BY xp DESC, u.created_at DESC
+           LIMIT 100`
+        ).all<{
+          id: string;
+          email: string;
+          display_name: string;
+          target_hsk: number;
+          role: string;
+          created_at: string;
+          last_login_at: string;
+          xp: number;
+          streak: number;
+          avg_elsa: number;
+          completed_lessons: number;
+          mastered_vocab: number;
+        }>(),
+        c.env.DB.prepare("SELECT COUNT(*) AS count FROM learning_activities").first<{
+          count: number;
+        }>(),
+        c.env.DB.prepare(
+          "SELECT COUNT(DISTINCT user_id) AS count FROM learning_activities WHERE created_at >= ?1"
+        )
+          .bind(sevenDaysAgo)
+          .first<{ count: number }>(),
+      ]);
+
+      const learners = (usersRes.results ?? []).map((r) => ({
+        id: r.id,
+        email: r.email,
+        displayName: r.display_name,
+        targetHsk: (r.target_hsk === 2 || r.target_hsk === 3 ? r.target_hsk : 1) as 1 | 2 | 3,
+        role: (r.role === "admin" ? "admin" : "learner") as "admin" | "learner",
+        xp: Number(r.xp ?? 0),
+        streak: Number(r.streak ?? 1),
+        avgElsa: Number(r.avg_elsa ?? 0),
+        completedLessons: Number(r.completed_lessons ?? 0),
+        masteredVocab: Number(r.mastered_vocab ?? 0),
+        createdAt: r.created_at,
+        lastLoginAt: r.last_login_at,
+      }));
+
+      const totalUsers = learners.length;
+      const avgXp =
+        totalUsers > 0
+          ? Math.round(learners.reduce((sum, u) => sum + u.xp, 0) / totalUsers)
+          : 0;
+      const scoredElsa = learners.filter((u) => u.avgElsa > 0);
+      const avgElsa =
+        scoredElsa.length > 0
+          ? Math.round(scoredElsa.reduce((sum, u) => sum + u.avgElsa, 0) / scoredElsa.length)
+          : 0;
+
+      return c.json({
+        ok: true,
+        overview: {
+          totalUsers,
+          activeLast7Days: Number(active7Row?.count ?? 0),
+          totalActivities: Number(actCountRow?.count ?? 0),
+          avgXp,
+          avgElsa,
+          learners,
+        },
+      });
+    } catch (err) {
+      console.error(JSON.stringify({ event: "admin_overview_error", error: String(err) }));
+      return c.json({ ok: false, error: "Không thể tải dữ liệu quản trị." }, 500);
     }
   });
 }

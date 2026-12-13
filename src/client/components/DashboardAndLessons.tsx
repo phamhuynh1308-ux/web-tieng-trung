@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState } from "react";
 import {
+  AlertCircle,
   ArrowRight,
   Award,
   BookOpen,
   CheckCircle2,
   Cloud,
+  Compass,
   Download,
   Flame,
   GraduationCap,
@@ -45,6 +47,9 @@ interface DashboardAndLessonsProps {
   onCompleteLesson: (lessonId: string, xpReward: number, lessonTitle?: string) => void;
   onImportProgress: (imported: UserProgress) => void;
   onNavigate: (tab: AppTab) => void;
+  onOpenPlacementTest: () => void;
+  onOpenWeakSpots: () => void;
+  onOpenAccountSettings: () => void;
 }
 
 const TONE_LABELS: Record<ToneNumber, string> = {
@@ -70,6 +75,9 @@ export default function DashboardAndLessons({
   onCompleteLesson,
   onImportProgress,
   onNavigate,
+  onOpenPlacementTest,
+  onOpenWeakSpots,
+  onOpenAccountSettings,
 }: DashboardAndLessonsProps) {
   const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
   const [activeLesson, setActiveLesson] = useState<LessonUnit | null>(null);
@@ -249,6 +257,26 @@ export default function DashboardAndLessons({
                 </span>
                 <ArrowRight className="h-4 w-4 text-[#5A616E]" aria-hidden="true" />
               </button>
+              <div className="grid grid-cols-2 gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={onOpenPlacementTest}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#1E3A5F]/20 bg-[#F4F7FA] px-3 py-2.5 text-[11px] font-bold text-[#1E3A5F] transition hover:bg-[#e7eff7]"
+                >
+                  <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {progress.placedLevel !== undefined
+                    ? `Xếp lớp: ${progress.placedLevel === 0 ? "GĐ 0" : `HSK ${progress.placedLevel}`}`
+                    : "Test đầu vào"}
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenWeakSpots}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D93829]/25 bg-[#FDECEB]/75 px-3 py-2.5 text-[11px] font-bold text-[#A12317] transition hover:bg-[#FDECEB]"
+                >
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  Sổ lỗi sai ({progress.weakSpots?.length ?? 0})
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -265,6 +293,7 @@ export default function DashboardAndLessons({
         onLogout={onLogout}
         onUpdateGoal={onUpdateGoal}
         onNavigate={onNavigate}
+        onOpenAccountSettings={onOpenAccountSettings}
       />
 
       {/* 5-Stage Zero-to-HSK 3 Self-Learner Roadmap */}

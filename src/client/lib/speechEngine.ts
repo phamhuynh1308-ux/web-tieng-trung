@@ -4,6 +4,76 @@ import type {
   SyllableScore,
   ToneNumber,
 } from "../../shared/types";
+import { NEURAL_AUDIO_KEYS } from "../../shared/audioManifest";
+
+export type VoiceGender = "female" | "male";
+
+const VOICE_PREF_KEY = "hanngu_voice_gender_v1";
+let activeHtmlAudio: HTMLAudioElement | null = null;
+let sequenceAbortController: AbortController | null = null;
+
+export function getPreferredVoiceGender(): VoiceGender {
+  try {
+    const saved = localStorage.getItem(VOICE_PREF_KEY);
+    if (saved === "male" || saved === "female") return saved;
+  } catch {
+    // Ignore storage error
+  }
+  return "female";
+}
+
+export function setPreferredVoiceGender(gender: VoiceGender): void {
+  try {
+    localStorage.setItem(VOICE_PREF_KEY, gender);
+  } catch {
+    // Ignore storage error
+  }
+}
+
+export function computeAudioKey(text: string, gender: VoiceGender = "female"): string {
+  const normalized = text.trim().replace(/\s+/g, " ");
+  const bytes = new TextEncoder().encode(`${gender}:${normalized}`);
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    h1 = Math.imul(h1 ^ b, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ b, 0x85ebca6b) >>> 0;
+  }
+  const prefix = gender === "male" ? "m_" : "f_";
+  return `${prefix}${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0").slice(0, 4)}`;
+}
+
+export function hasNeuralAudio(text: string, gender?: VoiceGender): boolean {
+  const g = gender ?? getPreferredVoiceGender();
+  return (
+    NEURAL_AUDIO_KEYS.has(computeAudioKey(text, g)) ||
+    NEURAL_AUDIO_KEYS.has(computeAudioKey(text, g === "female" ? "male" : "female"))
+  );
+}
+
+export function stopSpeaking(): void {
+  if (sequenceAbortController) {
+    sequenceAbortController.abort();
+    sequenceAbortController = null;
+  }
+  if (activeHtmlAudio) {
+    try {
+      activeHtmlAudio.pause();
+      activeHtmlAudio.currentTime = 0;
+    } catch {
+      // Ignore audio pause errors
+    }
+    activeHtmlAudio = null;
+  }
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore cancel errors
+    }
+  }
+}
 
 /**
  * Lõi xử lý giọng nói, tách cao độ F0 (Autocorrelation) & chấm điểm phát âm kiểu ELSA Speak
@@ -410,30 +480,127 @@ export function evaluatePronunciationLocal(
   };
 }
 
-/**
- * Phát âm tiếng Trung bản xứ qua Web Speech Synthesis API (hỗ trợ chế độ chậm 0.7x / chuẩn 1.0x).
- */
-export function speakChinese(text: string, rate = 1.0): Promise<void> {
+function scoreBrowserChineseVoice(v: SpeechSynthesisVoice, gender: VoiceGender): number {
+  const lang = v.lang.toLowerCase();
+  if (!lang.startsWith("zh")) return -1;
+  const name = v.name.toLowerCase();
+  let score = lang === "zh-cn" || lang === "zh_cn" ? 30 : 15;
+
+  // Strongly prefer neural / natural / online / enhanced voices over old compact voices
+  if (name.includes("xiaoxiao") || name.includes("yunxi") || name.includes("xiaoyi")) score += 100;
+  if (name.includes("natural") || name.includes("neural") || name.includes("online")) score += 85;
+  if (name.includes("google") && (lang.includes("cn") || name.includes("普通话"))) score += 75;
+  if (name.includes("enhanced") || name.includes("premium") || name.includes("siri")) score += 65;
+  if (name.includes("meijia") || name.includes("sinji")) score += 30;
+  if (name.includes("compact")) score -= 25;
+
+  if (gender === "male" && (name.includes("yunxi") || name.includes("yunyang") || name.includes("male") || name.includes("kangkang"))) {
+    score += 20;
+  }
+  if (gender === "female" && (name.includes("xiaoxiao") || name.includes("xiaoyi") || name.includes("yaoyao") || name.includes("female") || name.includes("tingting"))) {
+    score += 15;
+  }
+  return score;
+}
+
+async function getLoadedVoices(): Promise<SpeechSynthesisVoice[]> {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
+  const immediate = window.speechSynthesis.getVoices();
+  if (immediate.length > 0) return immediate;
   return new Promise((resolve) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      resolve();
-      return;
-    }
+    const timer = window.setTimeout(() => resolve(window.speechSynthesis.getVoices()), 450);
+    window.speechSynthesis.onvoiceschanged = () => {
+      window.clearTimeout(timer);
+      resolve(window.speechSynthesis.getVoices());
+    };
+  });
+}
 
-    window.speechSynthesis.cancel();
+function playNeuralAudioFile(key: string, rate: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const audio = new Audio(`/audio/${key}.mp3`);
+    audio.preload = "auto";
+    audio.playbackRate = Math.max(0.6, Math.min(1.4, rate));
+    // Keep natural human vocal pitch when slowing down to 0.7x-0.8x
+    const pitchAudio = audio as HTMLAudioElement & {
+      preservesPitch?: boolean;
+      webkitPreservesPitch?: boolean;
+    };
+    if ("preservesPitch" in pitchAudio) pitchAudio.preservesPitch = true;
+    if ("webkitPreservesPitch" in pitchAudio) pitchAudio.webkitPreservesPitch = true;
+
+    activeHtmlAudio = audio;
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (activeHtmlAudio === audio) activeHtmlAudio = null;
+      resolve(ok);
+    };
+
+    const maxWait = window.setTimeout(() => finish(true), 25_000);
+    audio.onended = () => {
+      window.clearTimeout(maxWait);
+      finish(true);
+    };
+    audio.onerror = () => {
+      window.clearTimeout(maxWait);
+      finish(false);
+    };
+    audio.play().catch(() => {
+      window.clearTimeout(maxWait);
+      finish(false);
+    });
+  });
+}
+
+/**
+ * Phát âm tiếng Trung bản xứ chất lượng phòng thu:
+ * - Tầng 1: Audio Neural MP3 (Xiaoxiao Nữ / Yunxi Nam) phục vụ từ Cloudflare Edge CDN (mượt, không máy móc).
+ * - Tầng 2: Smart Natural Browser Voice Fallback cho câu chat tự do không nằm trong manifest.
+ */
+export async function speakChinese(
+  text: string,
+  rate = 1.0,
+  genderOverride?: VoiceGender
+): Promise<void> {
+  if (typeof window === "undefined" || !text.trim()) return;
+  stopSpeaking();
+
+  const gender = genderOverride ?? getPreferredVoiceGender();
+  const primaryKey = computeAudioKey(text, gender);
+  const altKey = computeAudioKey(text, gender === "female" ? "male" : "female");
+
+  const matchedKey = NEURAL_AUDIO_KEYS.has(primaryKey)
+    ? primaryKey
+    : NEURAL_AUDIO_KEYS.has(altKey)
+      ? altKey
+      : null;
+
+  if (matchedKey) {
+    const played = await playNeuralAudioFile(matchedKey, rate);
+    if (played) return;
+  }
+
+  // Fallback: smart ranked Web Speech Synthesis (preferring Natural / Neural / Google / Enhanced)
+  if (!("speechSynthesis" in window)) return;
+  const voices = await getLoadedVoices();
+  const ranked = voices
+    .map((v) => ({ v, s: scoreBrowserChineseVoice(v, gender) }))
+    .filter((x) => x.s >= 0)
+    .sort((a, b) => b.s - a.s);
+
+  return new Promise((resolve) => {
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = Math.max(0.5, Math.min(1.5, rate));
+    utterance.rate = Math.max(0.65, Math.min(1.4, rate));
+    utterance.pitch = gender === "male" ? 0.92 : 1.02;
     utterance.lang = "zh-CN";
-
-    const voices = window.speechSynthesis.getVoices();
-    const preferredVoice =
-      voices.find((v) => v.lang === "zh-CN") ??
-      voices.find((v) => v.lang.startsWith("zh"));
-    if (preferredVoice) {
-      utterance.voice = preferredVoice;
+    if (ranked[0]) {
+      utterance.voice = ranked[0].v;
     }
 
-    const timeoutId = window.setTimeout(() => resolve(), 6000);
+    const dynamicTimeout = Math.max(7000, Math.min(28_000, text.length * 520));
+    const timeoutId = window.setTimeout(() => resolve(), dynamicTimeout);
     utterance.onend = () => {
       window.clearTimeout(timeoutId);
       resolve();
@@ -442,7 +609,35 @@ export function speakChinese(text: string, rate = 1.0): Promise<void> {
       window.clearTimeout(timeoutId);
       resolve();
     };
-
     window.speechSynthesis.speak(utterance);
   });
+}
+
+/**
+ * Phát liên tiếp đoạn hội thoại 2 chiều (giọng Nữ Xiaoxiao ↔ giọng Nam Yunxi) phục vụ chế độ Shadowing.
+ */
+export async function speakDialogueSequence(
+  lines: { text: string; gender: VoiceGender }[],
+  rate = 0.95,
+  onLineIndex?: (idx: number) => void
+): Promise<void> {
+  stopSpeaking();
+  const controller = new AbortController();
+  sequenceAbortController = controller;
+
+  for (let i = 0; i < lines.length; i++) {
+    if (controller.signal.aborted) break;
+    onLineIndex?.(i);
+    await speakChinese(lines[i].text, rate, lines[i].gender);
+    if (controller.signal.aborted) break;
+    // Natural conversational pause between speaker turns
+    await new Promise<void>((res) => {
+      const t = window.setTimeout(res, 380);
+      controller.signal.addEventListener("abort", () => {
+        window.clearTimeout(t);
+        res();
+      });
+    });
+  }
+  onLineIndex?.(-1);
 }

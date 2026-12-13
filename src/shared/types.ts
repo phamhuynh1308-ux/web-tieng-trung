@@ -159,6 +159,33 @@ export interface SRSCardState {
   lastRating?: SRSRating;
 }
 
+export interface WeakSpotItem {
+  id: string;
+  kind: "grammar" | "tone" | "exam" | "vocab" | "dictation";
+  title: string;
+  hanzi?: string;
+  pinyin?: string;
+  correctAnswer: string;
+  note: string;
+  tab: AppTab;
+  wrongCount: number;
+  updatedAt: string;
+}
+
+export interface ChengyuItem {
+  id: string;
+  hsk: 2 | 3;
+  hanzi: string;
+  pinyin: string;
+  hanViet: string;
+  literal: string;
+  meaningVi: string;
+  originStory: string;
+  exampleHanzi: string;
+  examplePinyin: string;
+  exampleVi: string;
+}
+
 export interface UserProgress {
   xp: number;
   streak: number;
@@ -170,6 +197,8 @@ export interface UserProgress {
   pronunciationHistory: { date: string; score: number; sentenceId: string }[];
   toneAccuracy: Record<ToneNumber, { correct: number; total: number }>;
   srs: Record<string, SRSCardState>;
+  weakSpots?: WeakSpotItem[];
+  placedLevel?: 0 | 1 | 2 | 3;
 }
 
 export type GrammarCategory =
@@ -289,6 +318,7 @@ export interface AuthUser {
   targetHsk: 1 | 2 | 3;
   dailyGoalMinutes: number;
   avatarColor: string;
+  role?: "learner" | "admin";
   createdAt: string;
   lastLoginAt: string;
 }

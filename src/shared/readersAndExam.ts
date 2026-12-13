@@ -1,10 +1,15 @@
 import type { HSKMockQuestion, ReadingPassage } from "./types";
+import {
+  CHENGYU_LIST,
+  EXTRA_HSK_MOCK_EXAM,
+  EXTRA_READING_PASSAGES,
+} from "./readersAndExamExtra";
+export { CHENGYU_LIST };
 
 /**
- * Kho bài Đọc Hiểu chạm từng từ (Graded Readers HSK 1–3) & Đề thi thử HSK Mini
- * (Bản nháp khởi tạo bởi Qwen 3.5 9B, đã hiệu đính toàn bộ Pinyin, Hán-Việt và đáp án đề thi)
+ * Kho 12 bài Đọc Hiểu chạm từng từ (Graded Readers HSK 1–3), 10 Thành ngữ 成语 & 36 câu Thi Thử HSK
  */
-export const READING_PASSAGES: ReadingPassage[] = [
+const BASE_READING_PASSAGES: ReadingPassage[] = [
   {
     id: "passage-hsk1-01",
     hsk: 1,
@@ -541,7 +546,12 @@ export const READING_PASSAGES: ReadingPassage[] = [
   },
 ];
 
-export const HSK_MOCK_EXAM: HSKMockQuestion[] = [
+export const READING_PASSAGES: ReadingPassage[] = [
+  ...BASE_READING_PASSAGES,
+  ...EXTRA_READING_PASSAGES,
+].sort((a, b) => a.hsk - b.hsk);
+
+const BASE_HSK_MOCK_EXAM: HSKMockQuestion[] = [
   // --- NGHE HIỂU (3 câu) ---
   {
     id: "mock-listen-01",
@@ -793,3 +803,10 @@ export const HSK_MOCK_EXAM: HSKMockQuestion[] = [
     explanation: "Cấu trúc '一边 V1，一边 V2' diễn tả vừa làm việc này vừa làm việc kia cùng lúc.",
   },
 ];
+
+export const HSK_MOCK_EXAM: HSKMockQuestion[] = [
+  ...BASE_HSK_MOCK_EXAM,
+  ...EXTRA_HSK_MOCK_EXAM,
+];
+
+export const CHENGYU_COUNT = CHENGYU_LIST.length;

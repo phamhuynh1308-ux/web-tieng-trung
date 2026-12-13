@@ -7,6 +7,7 @@ import {
   Flame,
   LogIn,
   LogOut,
+  ShieldCheck,
   Sparkles,
   Target,
   Trophy,
@@ -30,6 +31,7 @@ interface UserRoadmapTrackerProps {
   onLogout: () => void;
   onUpdateGoal: (targetHsk: 1 | 2 | 3, dailyGoalMinutes: number) => void;
   onNavigate: (tab: AppTab) => void;
+  onOpenAccountSettings?: () => void;
 }
 
 const STAGE_BADGE_STYLES: Record<number, string> = {
@@ -50,6 +52,7 @@ export default function UserRoadmapTracker({
   onLogout,
   onUpdateGoal,
   onNavigate,
+  onOpenAccountSettings,
 }: UserRoadmapTrackerProps) {
   const leaderboard = analytics?.leaderboard ?? guestLeaderboard;
   const totalUsers = analytics?.totalRegisteredUsers ?? totalRegisteredUsers;
@@ -225,6 +228,17 @@ export default function UserRoadmapTracker({
                 </button>
               ))}
             </div>
+
+            {onOpenAccountSettings && (
+              <button
+                type="button"
+                onClick={onOpenAccountSettings}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#1E3A5F]/20 bg-[#F4F7FA] px-3 py-1.5 text-xs font-bold text-[#1E3A5F] transition hover:bg-[#e7eff7]"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                {user.role === "admin" ? "Quản trị Admin" : "Bảo mật & Admin"}
+              </button>
+            )}
 
             <button
               type="button"

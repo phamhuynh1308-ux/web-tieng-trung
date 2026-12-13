@@ -6,6 +6,9 @@ import type {
   VocabCard,
 } from "./types";
 import { HSK1_EXTRA_VOCAB } from "./hsk1Vocab";
+import { HSK2_EXTRA_VOCAB } from "./hsk2Vocab";
+import { HSK3_EXTRA_VOCAB } from "./hsk3Vocab";
+import { EXTRA_LESSON_UNITS } from "./lessonsExtra";
 
 /**
  * Giáo trình tiếng Trung HSK 1–3 chuẩn hóa cho người Việt
@@ -894,6 +897,8 @@ export const VOCAB_CARDS: VocabCard[] = [
     exampleVi: "Chúc bạn công việc thuận lợi!",
   },
   ...HSK1_EXTRA_VOCAB,
+  ...HSK2_EXTRA_VOCAB,
+  ...HSK3_EXTRA_VOCAB,
 ];
 
 export const TONE_PAIR_DRILLS: TonePairDrill[] = [
@@ -947,7 +952,7 @@ export const TONE_PAIR_DRILLS: TonePairDrill[] = [
   },
 ];
 
-export const LESSON_UNITS: LessonUnit[] = [
+const BASE_LESSON_UNITS: LessonUnit[] = [
   {
     id: "unit-1",
     hsk: 1,
@@ -1239,6 +1244,11 @@ export const LESSON_UNITS: LessonUnit[] = [
     ],
   },
 ];
+
+export const LESSON_UNITS: LessonUnit[] = [
+  ...BASE_LESSON_UNITS,
+  ...EXTRA_LESSON_UNITS,
+].sort((a, b) => (a.hsk !== b.hsk ? a.hsk - b.hsk : a.order - b.order));
 
 export const ROLEPLAY_SCENARIOS: RoleplayScenario[] = [
   {

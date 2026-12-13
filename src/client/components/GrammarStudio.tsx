@@ -6,16 +6,18 @@ import {
   GraduationCap,
   Layers,
   RotateCcw,
+  Scale,
   Sparkles,
   Volume2,
   XCircle,
 } from "lucide-react";
-import { GRAMMAR_POINTS } from "../../shared/grammar";
-import type { GrammarCategory, GrammarPoint } from "../../shared/types";
+import { CONFUSING_WORDS, GRAMMAR_POINTS } from "../../shared/grammar";
+import type { GrammarCategory, GrammarPoint, WeakSpotItem } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
 
 interface GrammarStudioProps {
   onExerciseCorrect: (grammarId: string, xpGain: number) => void;
+  onRecordMistake?: (item: Omit<WeakSpotItem, "wrongCount" | "updatedAt">) => void;
 }
 
 const CATEGORY_OPTIONS: ("Tất cả" | GrammarCategory)[] = [
@@ -28,7 +30,11 @@ const CATEGORY_OPTIONS: ("Tất cả" | GrammarCategory)[] = [
 
 const HSK_OPTIONS: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
 
-export default function GrammarStudio({ onExerciseCorrect }: GrammarStudioProps) {
+export default function GrammarStudio({
+  onExerciseCorrect,
+  onRecordMistake,
+}: GrammarStudioProps) {
+  const [studioMode, setStudioMode] = useState<"grammar" | "confusing">("grammar");
   const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
   const [categoryFilter, setCategoryFilter] = useState<"Tất cả" | GrammarCategory>("Tất cả");
   const [activeId, setActiveId] = useState<string>(GRAMMAR_POINTS[0].id);
@@ -41,6 +47,9 @@ export default function GrammarStudio({ onExerciseCorrect }: GrammarStudioProps)
 
   // Fill-in-the-blank exercise state
   const [pickedFill, setPickedFill] = useState<string | null>(null);
+
+  // Confusing-words quiz state: pairId -> picked option
+  const [confusingAnswers, setConfusingAnswers] = useState<Record<string, string>>({});
 
   const filteredPoints = useMemo<GrammarPoint[]>(() => {
     return GRAMMAR_POINTS.filter((p) => {
@@ -103,6 +112,17 @@ export default function GrammarStudio({ onExerciseCorrect }: GrammarStudioProps)
     setReorderResult(isRight ? "correct" : "wrong");
     if (isRight) {
       markPracticed(activePoint.id);
+    } else {
+      onRecordMistake?.({
+        id: `gram-${activePoint.id}-${currentExercise.id}`,
+        kind: "grammar",
+        title: activePoint.title,
+        hanzi: expected.join(""),
+        pinyin: currentExercise.answerPinyin,
+        correctAnswer: expected.join(""),
+        note: currentExercise.explanation,
+        tab: "grammar",
+      });
     }
   };
 
@@ -111,6 +131,40 @@ export default function GrammarStudio({ onExerciseCorrect }: GrammarStudioProps)
     setPickedFill(option);
     if (option === currentExercise.correctOption) {
       markPracticed(activePoint.id);
+    } else {
+      onRecordMistake?.({
+        id: `gram-${activePoint.id}-${currentExercise.id}`,
+        kind: "grammar",
+        title: activePoint.title,
+        hanzi: (currentExercise.sentenceWithBlank ?? "").replace(
+          "___",
+          currentExercise.correctOption ?? ""
+        ),
+        pinyin: currentExercise.answerPinyin,
+        correctAnswer: currentExercise.correctOption ?? "",
+        note: currentExercise.explanation,
+        tab: "grammar",
+      });
+    }
+  };
+
+  const handlePickConfusing = (pairId: string, option: string) => {
+    if (confusingAnswers[pairId]) return;
+    setConfusingAnswers((prev) => ({ ...prev, [pairId]: option }));
+    const pair = CONFUSING_WORDS.find((c) => c.id === pairId);
+    if (!pair) return;
+    if (option === pair.quiz.correct) {
+      onExerciseCorrect(pairId, 12);
+    } else {
+      onRecordMistake?.({
+        id: `cw-${pair.id}`,
+        kind: "grammar",
+        title: `Từ dễ nhầm: ${pair.title}`,
+        hanzi: pair.quiz.sentence.replace("___", pair.quiz.correct),
+        correctAnswer: pair.quiz.correct,
+        note: pair.quiz.explanation,
+        tab: "grammar",
+      });
     }
   };
 
@@ -138,27 +192,174 @@ export default function GrammarStudio({ onExerciseCorrect }: GrammarStudioProps)
         </div>
       </div>
 
+      {/* Mode Switcher */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setStudioMode("grammar")}
+          className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition ${
+            studioMode === "grammar"
+              ? "bg-[#181A1F] text-white shadow-sm"
+              : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
+          }`}
+        >
+          <BookMarked className="h-4 w-4" aria-hidden="true" />
+          Ngữ pháp HSK 1–3 ({GRAMMAR_POINTS.length} điểm)
+        </button>
+        <button
+          type="button"
+          onClick={() => setStudioMode("confusing")}
+          className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition ${
+            studioMode === "confusing"
+              ? "bg-[#D93829] text-white shadow-sm"
+              : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
+          }`}
+        >
+          <Scale className="h-4 w-4" aria-hidden="true" />
+          Phân biệt Từ Dễ Nhầm ({CONFUSING_WORDS.length} cặp)
+        </button>
+      </div>
+
+      {studioMode === "confusing" ? (
+        <div className="grid gap-5 md:grid-cols-2">
+          {CONFUSING_WORDS.map((pair) => {
+            const picked = confusingAnswers[pair.id];
+            const isCorrect = picked === pair.quiz.correct;
+            return (
+              <article
+                key={pair.id}
+                className="studio-card flex flex-col justify-between space-y-4 rounded-3xl p-5"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded-full bg-[#1E3A5F]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#1E3A5F]">
+                      HSK {pair.hsk}
+                    </span>
+                    <span className="text-[11px] font-bold text-[#9A5511]">
+                      Bẫy người Việt hay nhầm
+                    </span>
+                  </div>
+                  <h2 className="text-base font-extrabold text-[#181A1F]">{pair.title}</h2>
+
+                  <div className="space-y-2">
+                    {pair.words.map((w) => (
+                      <div
+                        key={w.hanzi}
+                        className="rounded-2xl border border-black/8 bg-[#FAF8F4] p-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-baseline gap-2">
+                            <span lang="zh-Hans" className="font-hanzi text-xl font-extrabold text-[#D93829]">
+                              {w.hanzi}
+                            </span>
+                            <span className="font-mono-code text-xs font-bold text-[#1E3A5F]">
+                              {w.pinyin}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void speakChinese(w.exampleHanzi.split("·")[0].trim(), 0.9)}
+                            className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#181A1F] ring-1 ring-black/10 hover:bg-[#F3EEE5]"
+                          >
+                            <Volume2 className="h-3 w-3 text-[#D93829]" aria-hidden="true" />
+                            Nghe
+                          </button>
+                        </div>
+                        <p className="mt-1 text-xs font-semibold text-[#181A1F]">{w.coreRule}</p>
+                        <p lang="zh-Hans" className="mt-1 font-hanzi text-sm font-bold text-[#0F8B6D]">
+                          {w.exampleHanzi}
+                        </p>
+                        <p className="text-[11px] text-[#5A616E]">
+                          {w.examplePinyin} — {w.exampleVi}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="rounded-xl bg-[#FDF3E3] px-3.5 py-2.5 text-xs font-semibold text-[#9A5511]">
+                    💡 Mẹo nhớ nhanh: {pair.quickTip}
+                  </div>
+                </div>
+
+                {/* Mini Quiz */}
+                <div className="rounded-2xl border border-black/8 bg-white p-3.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#5A616E]">
+                    Kiểm tra nhanh (+12 XP)
+                  </p>
+                  <p lang="zh-Hans" className="mt-1 font-hanzi text-base font-bold text-[#181A1F]">
+                    {pair.quiz.sentence}
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {pair.quiz.options.map((opt) => {
+                      let cls =
+                        "border-black/12 bg-[#FAF8F4] text-[#181A1F] hover:border-[#D93829]";
+                      if (picked) {
+                        if (opt === pair.quiz.correct) {
+                          cls = "border-[#0F8B6D] bg-[#E6F5F0] text-[#0B6650]";
+                        } else if (opt === picked) {
+                          cls = "border-[#D93829] bg-[#FDECEB] text-[#A12317]";
+                        } else {
+                          cls = "border-black/8 bg-[#FAF8F4] opacity-50";
+                        }
+                      }
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          disabled={Boolean(picked)}
+                          onClick={() => handlePickConfusing(pair.id, opt)}
+                          lang="zh-Hans"
+                          className={`rounded-xl border-2 px-4 py-1.5 font-hanzi text-base font-bold transition ${cls}`}
+                        >
+                          {opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {picked && (
+                    <p
+                      className={`mt-2 text-xs font-semibold ${
+                        isCorrect ? "text-[#0B6650]" : "text-[#A12317]"
+                      }`}
+                    >
+                      {isCorrect ? "✓ Chuẩn xác! " : `✗ Đáp án đúng là ${pair.quiz.correct}. `}
+                      {pair.quiz.explanation}
+                    </p>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <>
       {/* Filters */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc ngữ pháp theo HSK">
-          {HSK_OPTIONS.map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              aria-pressed={hskFilter === lvl}
-              onClick={() => {
-                setHskFilter(lvl);
-                resetExerciseState();
-              }}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                hskFilter === lvl
-                  ? "bg-[#181A1F] text-white"
-                  : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
-              }`}
-            >
-              {lvl === 0 ? "Tất cả HSK" : `HSK ${lvl}`}
-            </button>
-          ))}
+          {HSK_OPTIONS.map((lvl) => {
+            const count =
+              lvl === 0
+                ? GRAMMAR_POINTS.length
+                : GRAMMAR_POINTS.filter((p) => p.hsk === lvl).length;
+            return (
+              <button
+                key={lvl}
+                type="button"
+                aria-pressed={hskFilter === lvl}
+                onClick={() => {
+                  setHskFilter(lvl);
+                  resetExerciseState();
+                }}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  hskFilter === lvl
+                    ? "bg-[#181A1F] text-white"
+                    : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
+                }`}
+              >
+                {lvl === 0 ? `Tất cả (${count})` : `HSK ${lvl} (${count})`}
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo nhóm ngữ pháp">
@@ -585,6 +786,8 @@ export default function GrammarStudio({ onExerciseCorrect }: GrammarStudioProps)
           </div>
         </section>
       </div>
+        </>
+      )}
     </div>
   );
 }

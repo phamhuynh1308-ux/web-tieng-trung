@@ -1,10 +1,12 @@
 import type { GrammarPoint } from "./types";
+import { EXTRA_GRAMMAR_POINTS, CONFUSING_WORDS } from "./grammarExtra";
+export { CONFUSING_WORDS, type ConfusingWordPair } from "./grammarExtra";
 
 /**
- * Thư viện 10 chủ điểm Ngữ pháp HSK 1–3 cho người Việt
- * (Khung giáo trình khởi tạo bởi Qwen 3.5 9B, đã hiệu đính toàn bộ quy tắc tiếng Trung, Pinyin & bẫy lỗi người Việt)
+ * Thư viện 28 chủ điểm Ngữ pháp HSK 1–3 cho người Việt + 8 cặp từ dễ nhầm (Confusing Words)
+ * (Khung giáo trình mở rộng v5.0, đã hiệu đính toàn bộ quy tắc tiếng Trung, Pinyin & bẫy lỗi người Việt)
  */
-export const GRAMMAR_POINTS: GrammarPoint[] = [
+const BASE_GRAMMAR_POINTS: GrammarPoint[] = [
   {
     id: "hsk1-hen-adj",
     hsk: 1,
@@ -529,3 +531,11 @@ export const GRAMMAR_POINTS: GrammarPoint[] = [
     ],
   },
 ];
+
+export const GRAMMAR_POINTS: GrammarPoint[] = [
+  ...BASE_GRAMMAR_POINTS,
+  ...EXTRA_GRAMMAR_POINTS,
+].sort((a, b) => a.hsk - b.hsk);
+
+export const GRAMMAR_TOTAL_COUNT = GRAMMAR_POINTS.length;
+export const CONFUSING_WORDS_COUNT = CONFUSING_WORDS.length;

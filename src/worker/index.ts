@@ -6,8 +6,11 @@ import {
   TONE_PAIR_DRILLS,
   VOCAB_CARDS,
 } from "../shared/curriculum";
-import { GRAMMAR_POINTS } from "../shared/grammar";
-import { HSK_MOCK_EXAM, READING_PASSAGES } from "../shared/readersAndExam";
+import { GRAMMAR_POINTS, CONFUSING_WORDS } from "../shared/grammar";
+import { CHENGYU_LIST, HSK_MOCK_EXAM, READING_PASSAGES } from "../shared/readersAndExam";
+import { INTERACTIVE_DIALOGUES, EXTRA_PRONUNCIATION_SENTENCES } from "../shared/pronunciationDialogues";
+import { THEMATIC_VOCAB_PACKS } from "../shared/thematicVocab";
+import { NEURAL_AUDIO_KEYS } from "../shared/audioManifest";
 import { registerMultiUserRoutes } from "./auth";
 
 const app = new Hono<{ Bindings: Env }>();
@@ -73,22 +76,29 @@ app.get("/api/health", async (c) => {
   return c.json({
     ok: true,
     app: "HánNgữ Speak (汉语说)",
-    version: "4.0",
+    version: "5.0",
     runtime: "cloudflare-workers",
     d1Connected,
     cloudProfiles,
     registeredUsers,
     timestamp: new Date().toISOString(),
     counts: {
-      sentences: PRONUNCIATION_SENTENCES.length,
+      sentences: PRONUNCIATION_SENTENCES.length + EXTRA_PRONUNCIATION_SENTENCES.length,
+      dialogues: INTERACTIVE_DIALOGUES.length,
       vocab: VOCAB_CARDS.length,
       hsk1Vocab: VOCAB_CARDS.filter((v) => v.hsk === 1).length,
+      hsk2Vocab: VOCAB_CARDS.filter((v) => v.hsk === 2).length,
+      hsk3Vocab: VOCAB_CARDS.filter((v) => v.hsk === 3).length,
+      thematicVocab: THEMATIC_VOCAB_PACKS.reduce((s, p) => s + p.cards.length, 0),
       lessons: LESSON_UNITS.length,
       scenarios: ROLEPLAY_SCENARIOS.length,
       toneDrills: TONE_PAIR_DRILLS.length,
       grammarPoints: GRAMMAR_POINTS.length,
+      confusingWords: CONFUSING_WORDS.length,
       readingPassages: READING_PASSAGES.length,
+      chengyu: CHENGYU_LIST.length,
       mockExamQuestions: HSK_MOCK_EXAM.length,
+      neuralAudioFiles: NEURAL_AUDIO_KEYS.size,
     },
   });
 });

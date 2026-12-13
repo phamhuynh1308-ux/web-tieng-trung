@@ -10,16 +10,23 @@ import {
   Headphones,
   PenTool,
   RotateCcw,
+  ScrollText,
   Volume2,
   XCircle,
 } from "lucide-react";
-import { HSK_MOCK_EXAM, READING_PASSAGES } from "../../shared/readersAndExam";
-import type { HSKMockQuestion, ReadingPassage, ReadingToken } from "../../shared/types";
+import { CHENGYU_LIST, HSK_MOCK_EXAM, READING_PASSAGES } from "../../shared/readersAndExam";
+import type {
+  HSKMockQuestion,
+  ReadingPassage,
+  ReadingToken,
+  WeakSpotItem,
+} from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
 
 interface ReadingAndExamProps {
   onEarnXp: (xp: number, message: string) => void;
   onPracticeWrite: (char: string) => void;
+  onRecordMistake?: (item: Omit<WeakSpotItem, "wrongCount" | "updatedAt">) => void;
 }
 
 const SKILL_META = {
@@ -28,11 +35,14 @@ const SKILL_META = {
   grammar: { label: "Ngữ pháp", color: "text-[#0B6650]", bg: "bg-[#E6F5F0]" },
 } as const;
 
+type ExamPreset = "quick" | "hsk1" | "hsk2" | "hsk3" | "full";
+
 export default function ReadingAndExam({
   onEarnXp,
   onPracticeWrite,
+  onRecordMistake,
 }: ReadingAndExamProps) {
-  const [mode, setMode] = useState<"reader" | "exam">("reader");
+  const [mode, setMode] = useState<"reader" | "chengyu" | "exam">("reader");
   const [readerHskFilter, setReaderHskFilter] = useState<0 | 1 | 2 | 3>(0);
 
   // --- Mode A: Graded Reader state ---
@@ -47,7 +57,7 @@ export default function ReadingAndExam({
   const [readerAnswers, setReaderAnswers] = useState<Record<string, number>>({});
 
   // --- Mode B: Timed HSK Mock Exam state ---
-  const [examSize, setExamSize] = useState<"quick" | "full">("full");
+  const [examSize, setExamSize] = useState<ExamPreset>("quick");
   const [examQuestions, setExamQuestions] = useState<HSKMockQuestion[]>(HSK_MOCK_EXAM);
   const [examPhase, setExamPhase] = useState<"start" | "active" | "finished">("start");
   const [qIndex, setQIndex] = useState(0);
@@ -64,13 +74,17 @@ export default function ReadingAndExam({
 
   const previewQuestionSet = useMemo<HSKMockQuestion[]>(() => {
     if (examSize === "full") return HSK_MOCK_EXAM;
+    if (examSize === "hsk1") return HSK_MOCK_EXAM.filter((q) => q.hsk === 1);
+    if (examSize === "hsk2") return HSK_MOCK_EXAM.filter((q) => q.hsk === 2);
+    if (examSize === "hsk3") return HSK_MOCK_EXAM.filter((q) => q.hsk === 3);
     const listening = HSK_MOCK_EXAM.filter((q) => q.skill === "listening").slice(0, 3);
     const reading = HSK_MOCK_EXAM.filter((q) => q.skill === "reading").slice(0, 3);
     const grammar = HSK_MOCK_EXAM.filter((q) => q.skill === "grammar").slice(0, 3);
     return [...listening, ...reading, ...grammar];
   }, [examSize]);
 
-  const previewDurationSec = examSize === "quick" ? 300 : 600;
+  const previewDurationSec =
+    examSize === "quick" ? 300 : examSize === "full" ? 1080 : 420;
 
   useEffect(() => {
     if (examPhase !== "active") return;
@@ -113,11 +127,25 @@ export default function ReadingAndExam({
 
   const finishExam = (finalAnswers: Record<number, number>) => {
     setExamPhase("finished");
-    const rightCount = examQuestions.filter(
-      (q, idx) => finalAnswers[idx] === q.correctIndex
-    ).length;
+    let rightCount = 0;
+    examQuestions.forEach((q, idx) => {
+      if (finalAnswers[idx] === q.correctIndex) {
+        rightCount += 1;
+      } else {
+        onRecordMistake?.({
+          id: `exam-${q.id}`,
+          kind: "exam",
+          title: `Thi thử HSK ${q.hsk} (${SKILL_META[q.skill].label})`,
+          hanzi: q.passageHanzi ?? q.audioText,
+          pinyin: q.passagePinyin,
+          correctAnswer: q.options[q.correctIndex],
+          note: q.explanation,
+          tab: "read",
+        });
+      }
+    });
     const passCount = Math.ceil(examQuestions.length * 0.6);
-    const xpGain = rightCount >= passCount ? (examQuestions.length >= 15 ? 120 : 80) : 30;
+    const xpGain = rightCount >= passCount ? (examQuestions.length >= 24 ? 150 : 90) : 35;
     onEarnXp(
       xpGain,
       `Hoàn thành thi thử HSK (${rightCount}/${examQuestions.length}) · +${xpGain} XP!`
@@ -186,25 +214,38 @@ export default function ReadingAndExam({
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 rounded-2xl border border-black/10 bg-white p-1">
+        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-black/10 bg-white p-1">
           <button
             type="button"
             aria-pressed={mode === "reader"}
             onClick={() => setMode("reader")}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               mode === "reader"
                 ? "bg-[#181A1F] text-white"
                 : "text-[#5A616E] hover:text-[#181A1F]"
             }`}
           >
             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            Đọc hiểu ({READING_PASSAGES.length} bài)
+            Truyện đọc ({READING_PASSAGES.length})
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === "chengyu"}
+            onClick={() => setMode("chengyu")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              mode === "chengyu"
+                ? "bg-[#9A5511] text-white"
+                : "text-[#5A616E] hover:text-[#181A1F]"
+            }`}
+          >
+            <ScrollText className="h-3.5 w-3.5" aria-hidden="true" />
+            Thành ngữ 成语 ({CHENGYU_LIST.length})
           </button>
           <button
             type="button"
             aria-pressed={mode === "exam"}
             onClick={() => setMode("exam")}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
               mode === "exam"
                 ? "bg-[#D93829] text-white"
                 : "text-[#5A616E] hover:text-[#181A1F]"
@@ -513,8 +554,88 @@ export default function ReadingAndExam({
             </aside>
           </div>
         </div>
+      ) : mode === "chengyu" ? (
+        /* MODE B: CHENGYU 4-CHARACTER IDIOMS */
+        <div className="space-y-5">
+          <div className="rounded-3xl border border-[#C97B1A]/25 bg-[#FDF3E3]/70 p-5 text-sm text-[#464D59]">
+            <p className="font-extrabold text-[#9A5511]">
+              Kho 10 Thành Ngữ 4 Chữ (成语 — Chéngyǔ) Phổ Biến Nhất Cho Người Việt
+            </p>
+            <p className="mt-1 text-xs leading-relaxed">
+              Nhờ âm Hán-Việt gần gũi (như <strong>一举两得 — Nhất cử lưỡng đắc</strong> hay{" "}
+              <strong>入乡随俗 — Nhập hương tùy tục</strong>), người Việt học thành ngữ tiếng Trung nhanh gấp 3 lần người Âu-Mỹ. Bấm nút nghe để luyện phát âm bản xứ!
+            </p>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            {CHENGYU_LIST.map((cy) => (
+              <article key={cy.id} className="studio-card space-y-3 rounded-3xl p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-[#1E3A5F]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#1E3A5F]">
+                        HSK {cy.hsk}
+                      </span>
+                      <span className="rounded-full bg-[#FDF3E3] px-2.5 py-0.5 text-[11px] font-bold text-[#9A5511]">
+                        {cy.hanViet}
+                      </span>
+                    </div>
+                    <h2 lang="zh-Hans" className="mt-2 font-hanzi text-2xl font-extrabold text-[#181A1F]">
+                      {cy.hanzi}
+                    </h2>
+                    <p className="font-mono-code text-xs font-bold text-[#D93829]">{cy.pinyin}</p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void speakChinese(cy.hanzi, 0.9)}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#D93829] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#B42619]"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Nghe
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onPracticeWrite(cy.hanzi[0])}
+                      className="rounded-full border border-black/10 bg-white p-1.5 text-[#5A616E] hover:text-[#181A1F]"
+                      title={`Tập viết chữ ${cy.hanzi[0]}`}
+                    >
+                      <PenTool className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-[#FAF8F4] p-3.5 text-xs">
+                  <p className="font-extrabold text-[#181A1F]">{cy.meaningVi}</p>
+                  <p className="mt-0.5 text-[#5A616E]">Nghĩa đen: {cy.literal}</p>
+                  <p className="mt-1.5 leading-relaxed text-[#464D59]">
+                    <strong className="text-[#181A1F]">Điển tích: </strong>
+                    {cy.originStory}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#0F8B6D]/20 bg-[#E6F5F0]/55 px-3.5 py-2.5">
+                  <div>
+                    <p lang="zh-Hans" className="font-hanzi text-sm font-bold text-[#181A1F]">
+                      {cy.exampleHanzi}
+                    </p>
+                    <p className="font-mono-code text-[11px] text-[#1E3A5F]">{cy.examplePinyin}</p>
+                    <p className="text-[11px] text-[#464D59]">{cy.exampleVi}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void speakChinese(cy.exampleHanzi, 0.92)}
+                    className="shrink-0 rounded-full bg-white p-2 text-[#0F8B6D] ring-1 ring-black/10 hover:bg-[#FAF8F4]"
+                    aria-label={`Nghe ví dụ ${cy.hanzi}`}
+                  >
+                    <Volume2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
       ) : (
-        /* MODE B: TIMED HSK MOCK EXAM */
+        /* MODE C: TIMED HSK MOCK EXAM */
         <div className="mx-auto max-w-2xl">
           {examPhase === "start" && (
             <section className="studio-card space-y-6 rounded-3xl p-8 text-center">
@@ -542,32 +663,33 @@ export default function ReadingAndExam({
                 </p>
               </div>
 
-              {/* Exam Length Selector */}
-              <div className="mx-auto flex max-w-sm items-center gap-1.5 rounded-2xl border border-black/10 bg-[#FAF8F4] p-1">
-                <button
-                  type="button"
-                  aria-pressed={examSize === "quick"}
-                  onClick={() => setExamSize("quick")}
-                  className={`flex-1 rounded-xl py-2 text-xs font-bold transition ${
-                    examSize === "quick"
-                      ? "bg-[#181A1F] text-white"
-                      : "text-[#5A616E] hover:text-[#181A1F]"
-                  }`}
-                >
-                  Đề nhanh 9 câu (5p)
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={examSize === "full"}
-                  onClick={() => setExamSize("full")}
-                  className={`flex-1 rounded-xl py-2 text-xs font-bold transition ${
-                    examSize === "full"
-                      ? "bg-[#D93829] text-white"
-                      : "text-[#5A616E] hover:text-[#181A1F]"
-                  }`}
-                >
-                  Đề đầy đủ {HSK_MOCK_EXAM.length} câu (10p)
-                </button>
+              {/* Exam Mode & Level Selector */}
+              <div className="flex flex-wrap justify-center gap-1.5 rounded-2xl border border-black/10 bg-[#FAF8F4] p-1.5">
+                {(
+                  [
+                    { id: "quick", label: "Nhanh 9 câu (5p)" },
+                    { id: "hsk1", label: "Đề HSK 1 (12 câu)" },
+                    { id: "hsk2", label: "Đề HSK 2 (12 câu)" },
+                    { id: "hsk3", label: "Đề HSK 3 (12 câu)" },
+                    { id: "full", label: `Tổng hợp ${HSK_MOCK_EXAM.length} câu (18p)` },
+                  ] as const
+                ).map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={examSize === preset.id}
+                    onClick={() => setExamSize(preset.id)}
+                    className={`rounded-xl px-3 py-2 text-xs font-bold transition ${
+                      examSize === preset.id
+                        ? preset.id === "full"
+                          ? "bg-[#D93829] text-white"
+                          : "bg-[#181A1F] text-white"
+                        : "text-[#5A616E] hover:text-[#181A1F]"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
               </div>
 
               <div className="grid grid-cols-3 gap-3 text-xs font-bold">

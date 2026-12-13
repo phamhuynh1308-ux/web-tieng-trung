@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   AudioLines,
   BookOpen,
@@ -24,6 +24,7 @@ import type {
   ToneNumber,
   UserProgress,
   UserRoadmapAnalytics,
+  WeakSpotItem,
 } from "../shared/types";
 import {
   calculateNextSRS,
@@ -42,15 +43,21 @@ import {
   type ActivityPayload,
 } from "./lib/authApi";
 import DashboardAndLessons from "./components/DashboardAndLessons";
-import PronunciationCoach from "./components/PronunciationCoach";
-import ToneTrainer from "./components/ToneTrainer";
-import GrammarStudio from "./components/GrammarStudio";
-import ReadingAndExam from "./components/ReadingAndExam";
-import HanziWriterStudio from "./components/HanziWriterStudio";
-import FlashcardsSRS from "./components/FlashcardsSRS";
-import RoleplayTutor from "./components/RoleplayTutor";
-import CloudSyncModal from "./components/CloudSyncModal";
-import AuthModal from "./components/AuthModal";
+
+const PronunciationCoach = lazy(() => import("./components/PronunciationCoach"));
+const ToneTrainer = lazy(() => import("./components/ToneTrainer"));
+const GrammarStudio = lazy(() => import("./components/GrammarStudio"));
+const ReadingAndExam = lazy(() => import("./components/ReadingAndExam"));
+const HanziWriterStudio = lazy(() => import("./components/HanziWriterStudio"));
+const FlashcardsSRS = lazy(() => import("./components/FlashcardsSRS"));
+const RoleplayTutor = lazy(() => import("./components/RoleplayTutor"));
+const CloudSyncModal = lazy(() => import("./components/CloudSyncModal"));
+const AuthModal = lazy(() => import("./components/AuthModal"));
+const PlacementTestModal = lazy(() => import("./components/PlacementTestModal"));
+const WeakSpotModal = lazy(() => import("./components/WeakSpotModal"));
+const AccountSettingsAndAdminModal = lazy(
+  () => import("./components/AccountSettingsAndAdminModal")
+);
 
 interface NavItem {
   id: AppTab;
@@ -134,6 +141,9 @@ export default function App() {
     loadCloudAccount()
   );
   const [showCloudModal, setShowCloudModal] = useState(false);
+  const [showPlacementModal, setShowPlacementModal] = useState(false);
+  const [showWeakSpotModal, setShowWeakSpotModal] = useState(false);
+  const [showAccountSettingsModal, setShowAccountSettingsModal] = useState(false);
   const [writeChar, setWriteChar] = useState<string>("好");
   const [toastMessage, setToastMessage] = useState<string>("");
   const [darkMode, setDarkMode] = useState<boolean>(() => {
@@ -417,6 +427,55 @@ export default function App() {
     );
   };
 
+  const handleRecordMistake = (item: Omit<WeakSpotItem, "wrongCount" | "updatedAt">) => {
+    const nowIso = new Date().toISOString();
+    updateProgress((prev) => {
+      const existing = prev.weakSpots ?? [];
+      const found = existing.find((w) => w.id === item.id);
+      const nextList: WeakSpotItem[] = found
+        ? existing.map((w) =>
+            w.id === item.id ? { ...w, wrongCount: w.wrongCount + 1, updatedAt: nowIso } : w
+          )
+        : [{ ...item, wrongCount: 1, updatedAt: nowIso }, ...existing].slice(0, 50);
+      return { ...prev, weakSpots: nextList };
+    });
+  };
+
+  const handleResolveWeakSpot = (id: string) => {
+    updateProgress(
+      (prev) => ({
+        ...prev,
+        weakSpots: (prev.weakSpots ?? []).filter((w) => w.id !== id),
+      }),
+      "Đã đánh dấu nắm chắc điểm yếu này!"
+    );
+  };
+
+  const handlePlacementComplete = (
+    placedLevel: 0 | 1 | 2 | 3,
+    scorePct: number,
+    recommendedTab: AppTab
+  ) => {
+    const label = placedLevel === 0 ? "GĐ 0 (Pinyin)" : `HSK ${placedLevel}`;
+    updateProgress(
+      (prev) => ({
+        ...prev,
+        xp: prev.xp + 40,
+        placedLevel,
+      }),
+      `Đã xếp lớp đầu vào: ${label} (${scorePct}%) · +40 XP!`,
+      {
+        activityType: "reading_exam",
+        stage: placedLevel === 0 ? 0 : placedLevel === 1 ? 2 : 4,
+        title: `Kiểm tra đầu vào (${label} · ${scorePct}%)`,
+        score: scorePct,
+        xpEarned: 40,
+        durationSec: 120,
+      }
+    );
+    setActiveTab(recommendedTab);
+  };
+
   const handleImportProgress = (imported: UserProgress) => {
     setProgress(imported);
     saveProgress(imported, authUser?.id);
@@ -595,89 +654,138 @@ export default function App() {
 
       {/* Main Content Landmark */}
       <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-24 sm:px-6 lg:pb-12">
-        {activeTab === "dashboard" && (
-          <DashboardAndLessons
-            progress={progress}
-            authUser={authUser}
-            roadmapAnalytics={roadmapAnalytics}
-            guestLeaderboard={guestLeaderboard}
-            totalRegisteredUsers={totalRegisteredUsers}
-            authLoading={authLoading}
-            cloudAccount={cloudAccount}
-            onOpenAuth={(mode = "login") => setAuthModalMode(mode)}
-            onLogout={() => void handleLogout()}
-            onUpdateGoal={(hsk, mins) => void handleUpdateGoal(hsk, mins)}
-            onOpenCloudSync={() => setShowCloudModal(true)}
-            onCompleteLesson={handleCompleteLesson}
-            onImportProgress={handleImportProgress}
-            onNavigate={setActiveTab}
-          />
-        )}
-        {activeTab === "speak" && (
-          <PronunciationCoach onSessionComplete={handlePronunciationComplete} />
-        )}
-        {activeTab === "tones" && (
-          <ToneTrainer
-            toneAccuracy={progress.toneAccuracy}
-            onRecordTone={handleRecordTone}
-          />
-        )}
-        {activeTab === "grammar" && (
-          <GrammarStudio onExerciseCorrect={handleGrammarCorrect} />
-        )}
-        {activeTab === "read" && (
-          <ReadingAndExam
-            onEarnXp={handleEarnXp}
-            onPracticeWrite={handlePracticeWrite}
-          />
-        )}
-        {activeTab === "write" && (
-          <HanziWriterStudio
-            initialChar={writeChar}
-            onPracticeComplete={handleWriteComplete}
-          />
-        )}
-        {activeTab === "flashcards" && (
-          <FlashcardsSRS
-            srsState={progress.srs}
-            onRateCard={handleRateCard}
-            onPracticeWrite={handlePracticeWrite}
-          />
-        )}
-        {activeTab === "roleplay" && (
-          <RoleplayTutor onTurnCompleted={handleRoleplayTurn} />
-        )}
+        <Suspense
+          fallback={
+            <div className="studio-card rounded-3xl p-10 text-center text-sm font-semibold text-[#5A616E]">
+              Đang tải phòng học…
+            </div>
+          }
+        >
+          {activeTab === "dashboard" && (
+            <DashboardAndLessons
+              progress={progress}
+              authUser={authUser}
+              roadmapAnalytics={roadmapAnalytics}
+              guestLeaderboard={guestLeaderboard}
+              totalRegisteredUsers={totalRegisteredUsers}
+              authLoading={authLoading}
+              cloudAccount={cloudAccount}
+              onOpenAuth={(mode = "login") => setAuthModalMode(mode)}
+              onLogout={() => void handleLogout()}
+              onUpdateGoal={(hsk, mins) => void handleUpdateGoal(hsk, mins)}
+              onOpenCloudSync={() => setShowCloudModal(true)}
+              onCompleteLesson={handleCompleteLesson}
+              onImportProgress={handleImportProgress}
+              onNavigate={setActiveTab}
+              onOpenPlacementTest={() => setShowPlacementModal(true)}
+              onOpenWeakSpots={() => setShowWeakSpotModal(true)}
+              onOpenAccountSettings={() => setShowAccountSettingsModal(true)}
+            />
+          )}
+          {activeTab === "speak" && (
+            <PronunciationCoach onSessionComplete={handlePronunciationComplete} />
+          )}
+          {activeTab === "tones" && (
+            <ToneTrainer
+              toneAccuracy={progress.toneAccuracy}
+              onRecordTone={handleRecordTone}
+            />
+          )}
+          {activeTab === "grammar" && (
+            <GrammarStudio
+              onExerciseCorrect={handleGrammarCorrect}
+              onRecordMistake={handleRecordMistake}
+            />
+          )}
+          {activeTab === "read" && (
+            <ReadingAndExam
+              onEarnXp={handleEarnXp}
+              onPracticeWrite={handlePracticeWrite}
+              onRecordMistake={handleRecordMistake}
+            />
+          )}
+          {activeTab === "write" && (
+            <HanziWriterStudio
+              initialChar={writeChar}
+              onPracticeComplete={handleWriteComplete}
+              onEarnXp={handleEarnXp}
+              onRecordMistake={handleRecordMistake}
+            />
+          )}
+          {activeTab === "flashcards" && (
+            <FlashcardsSRS
+              srsState={progress.srs}
+              onRateCard={handleRateCard}
+              onPracticeWrite={handlePracticeWrite}
+            />
+          )}
+          {activeTab === "roleplay" && (
+            <RoleplayTutor onTurnCompleted={handleRoleplayTurn} />
+          )}
+        </Suspense>
       </main>
 
-      {authModalMode && (
-        <AuthModal
-          defaultMode={authModalMode}
-          guestProgress={progress}
-          onClose={() => setAuthModalMode(null)}
-          onAuthenticated={handleAuthenticated}
-        />
-      )}
+      <Suspense fallback={null}>
+        {authModalMode && (
+          <AuthModal
+            defaultMode={authModalMode}
+            guestProgress={progress}
+            onClose={() => setAuthModalMode(null)}
+            onAuthenticated={handleAuthenticated}
+          />
+        )}
 
-      {showCloudModal && (
-        <CloudSyncModal
-          account={cloudAccount}
-          progress={progress}
-          onClose={() => setShowCloudModal(false)}
-          onAccountLinked={(acct, pulledProgress) => {
-            setCloudAccount(acct);
-            if (pulledProgress) {
-              setProgress(pulledProgress);
-              setToastMessage(`Đã đồng bộ tiến độ tài khoản ${acct.syncCode} từ Cloudflare D1!`);
-            } else {
-              setToastMessage(`Đã kết nối Cloud D1: ${acct.syncCode}`);
-            }
-          }}
-          onAccountDisconnected={() => {
-            setCloudAccount(null);
-            setToastMessage("Đã ngắt đồng bộ Cloud D1 trên thiết bị này.");
-          }}
-        />
-      )}
+        {showCloudModal && (
+          <CloudSyncModal
+            account={cloudAccount}
+            progress={progress}
+            onClose={() => setShowCloudModal(false)}
+            onAccountLinked={(acct, pulledProgress) => {
+              setCloudAccount(acct);
+              if (pulledProgress) {
+                setProgress(pulledProgress);
+                setToastMessage(`Đã đồng bộ tiến độ tài khoản ${acct.syncCode} từ Cloudflare D1!`);
+              } else {
+                setToastMessage(`Đã kết nối Cloud D1: ${acct.syncCode}`);
+              }
+            }}
+            onAccountDisconnected={() => {
+              setCloudAccount(null);
+              setToastMessage("Đã ngắt đồng bộ Cloud D1 trên thiết bị này.");
+            }}
+          />
+        )}
+
+        {showPlacementModal && (
+          <PlacementTestModal
+            open={showPlacementModal}
+            onClose={() => setShowPlacementModal(false)}
+            onComplete={handlePlacementComplete}
+          />
+        )}
+
+        {showWeakSpotModal && (
+          <WeakSpotModal
+            open={showWeakSpotModal}
+            progress={progress}
+            onClose={() => setShowWeakSpotModal(false)}
+            onResolveWeakSpot={handleResolveWeakSpot}
+            onNavigateTab={setActiveTab}
+          />
+        )}
+
+        {showAccountSettingsModal && (
+          <AccountSettingsAndAdminModal
+            open={showAccountSettingsModal}
+            user={authUser}
+            onClose={() => setShowAccountSettingsModal(false)}
+            onUserUpdated={(updated) => {
+              setAuthUser(updated);
+              setToastMessage("Đã cập nhật quyền tài khoản thành công!");
+            }}
+          />
+        )}
+      </Suspense>
 
       {/* Footer */}
       <footer className="hidden border-t border-black/8 bg-[#F3EEE5]/60 py-5 lg:block">

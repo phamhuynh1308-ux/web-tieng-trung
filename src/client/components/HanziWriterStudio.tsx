@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Headphones,
+  Keyboard,
   PenTool,
   Play,
   RotateCcw,
@@ -11,11 +13,15 @@ import {
   Volume2,
 } from "lucide-react";
 import { VOCAB_CARDS } from "../../shared/curriculum";
+import type { WeakSpotItem } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import DictationAndTyping from "./DictationAndTyping";
 
 interface HanziWriterStudioProps {
   initialChar?: string;
   onPracticeComplete?: (char: string) => void;
+  onEarnXp?: (xp: number, message: string) => void;
+  onRecordMistake?: (item: Omit<WeakSpotItem, "wrongCount" | "updatedAt">) => void;
 }
 
 const HANZI_CHARS: string[] = (() => {
@@ -41,7 +47,10 @@ const HANZI_CHARS: string[] = (() => {
 export default function HanziWriterStudio({
   initialChar = "好",
   onPracticeComplete,
+  onEarnXp,
+  onRecordMistake,
 }: HanziWriterStudioProps) {
+  const [studioTab, setStudioTab] = useState<"stroke" | "typing" | "dictation">("stroke");
   const [activeChar, setActiveChar] = useState<string>(initialChar || "好");
   const [customInput, setCustomInput] = useState<string>("");
   const [mode, setMode] = useState<"demo" | "quiz">("demo");
@@ -72,6 +81,7 @@ export default function HanziWriterStudio({
   }, [activeChar]);
 
   useEffect(() => {
+    if (studioTab !== "stroke") return;
     const container = writerContainerRef.current;
     if (!container) return;
 
@@ -110,7 +120,7 @@ export default function HanziWriterStudio({
       container.innerHTML = "";
       writerInstanceRef.current = null;
     };
-  }, [activeChar]);
+  }, [activeChar, studioTab]);
 
   useEffect(() => {
     const writer = writerInstanceRef.current;
@@ -180,19 +190,70 @@ export default function HanziWriterStudio({
 
   return (
     <div className="space-y-6">
-      <div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D93829]/10 px-3 py-1 text-xs font-bold text-[#B42619]">
-          <PenTool className="h-3.5 w-3.5" aria-hidden="true" />
-          Tập Viết &amp; Chiết Tự Bộ Thủ (Skritter × Pleco)
-        </span>
-        <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
-          Phòng Tập Viết Chữ Hán Ô Mễ Tự Cách (米字格)
-        </h1>
-        <p className="mt-1 text-sm text-[#5A616E]">
-          Xem thứ tự nét chuẩn (bộ thủ tô đỏ), tự viết bằng chuột/cảm ứng có chấm nét tức thì và nhớ chữ sâu bằng chiết tự + âm Hán-Việt.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D93829]/10 px-3 py-1 text-xs font-bold text-[#B42619]">
+            <PenTool className="h-3.5 w-3.5" aria-hidden="true" />
+            Tập Viết · Gõ Pinyin Đồng Âm · Nghe Chép Chính Tả
+          </span>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
+            Phòng Luyện Viết Chữ Hán &amp; Chính Tả (米字格)
+          </h1>
+          <p className="mt-1 text-sm text-[#5A616E]">
+            Luyện thứ tự nét chuẩn, luyện gõ Pinyin phân biệt chữ đồng âm (在/再, 的/得/地) và nghe chép chính tả giọng Neural.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-black/10 bg-white p-1">
+          <button
+            type="button"
+            aria-pressed={studioTab === "stroke"}
+            onClick={() => setStudioTab("stroke")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              studioTab === "stroke"
+                ? "bg-[#181A1F] text-white"
+                : "text-[#5A616E] hover:text-[#181A1F]"
+            }`}
+          >
+            <PenTool className="h-3.5 w-3.5" aria-hidden="true" />
+            Viết nét 米字格
+          </button>
+          <button
+            type="button"
+            aria-pressed={studioTab === "typing"}
+            onClick={() => setStudioTab("typing")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              studioTab === "typing"
+                ? "bg-[#1E3A5F] text-white"
+                : "text-[#5A616E] hover:text-[#181A1F]"
+            }`}
+          >
+            <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+            Gõ Pinyin &amp; Đồng âm (12)
+          </button>
+          <button
+            type="button"
+            aria-pressed={studioTab === "dictation"}
+            onClick={() => setStudioTab("dictation")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+              studioTab === "dictation"
+                ? "bg-[#D93829] text-white"
+                : "text-[#5A616E] hover:text-[#181A1F]"
+            }`}
+          >
+            <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
+            Nghe chép chính tả (12)
+          </button>
+        </div>
       </div>
 
+      {studioTab !== "stroke" ? (
+        <DictationAndTyping
+          mode={studioTab}
+          onEarnXp={onEarnXp}
+          onRecordMistake={onRecordMistake}
+        />
+      ) : (
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Character Picker + Chiết tự */}
         <aside className="space-y-4 lg:col-span-5">
@@ -400,6 +461,7 @@ export default function HanziWriterStudio({
           </div>
         </section>
       </div>
+      )}
     </div>
   );
 }
