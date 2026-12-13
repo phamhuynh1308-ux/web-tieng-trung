@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AudioLines,
   BookOpen,
@@ -122,6 +122,7 @@ const NAV_ITEMS: NavItem[] = [
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>("dashboard");
   const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
+  const progressRef = useRef<UserProgress>(progress);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [roadmapAnalytics, setRoadmapAnalytics] = useState<UserRoadmapAnalytics | null>(null);
@@ -146,6 +147,10 @@ export default function App() {
     }
   });
 
+  useEffect(() => {
+    progressRef.current = progress;
+  }, [progress]);
+
   // Restore authenticated D1 session on boot (or load community preview for guests)
   useEffect(() => {
     let cancelled = false;
@@ -153,6 +158,7 @@ export default function App() {
       if (cancelled) return;
       if (res?.authenticated && res.user && res.progress) {
         setAuthUser(res.user);
+        progressRef.current = res.progress;
         setProgress(res.progress);
         saveProgress(res.progress, res.user.id);
         setRoadmapAnalytics(res.analytics ?? null);
@@ -200,20 +206,17 @@ export default function App() {
     toast?: string,
     activity?: ActivityPayload
   ) => {
-    let nextProgressSnapshot: UserProgress | null = null;
-    setProgress((prev) => {
-      const next = updater(prev);
-      nextProgressSnapshot = next;
-      saveProgress(next, authUser?.id);
-      return next;
-    });
+    const next = updater(progressRef.current);
+    progressRef.current = next;
+    setProgress(next);
+    saveProgress(next, authUser?.id);
 
     if (toast) {
       setToastMessage(toast);
     }
 
-    if (authUser && nextProgressSnapshot) {
-      void syncAuthenticatedProgress(nextProgressSnapshot, activity).then((freshAnalytics) => {
+    if (authUser) {
+      void syncAuthenticatedProgress(next, activity).then((freshAnalytics) => {
         if (freshAnalytics) {
           setRoadmapAnalytics(freshAnalytics);
           setGuestLeaderboard(freshAnalytics.leaderboard);
@@ -229,6 +232,7 @@ export default function App() {
     analytics: UserRoadmapAnalytics
   ) => {
     setAuthUser(user);
+    progressRef.current = userProgress;
     setProgress(userProgress);
     saveProgress(userProgress, user.id);
     setRoadmapAnalytics(analytics);
@@ -239,9 +243,11 @@ export default function App() {
 
   const handleLogout = async () => {
     await logoutUserAccount();
+    const guestProg = loadProgress(null);
     setAuthUser(null);
     setRoadmapAnalytics(null);
-    setProgress(loadProgress(null));
+    progressRef.current = guestProg;
+    setProgress(guestProg);
     setToastMessage("Đã đăng xuất — quay lại chế độ Học thử (Khách).");
   };
 
