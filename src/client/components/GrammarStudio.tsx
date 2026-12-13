@@ -174,26 +174,24 @@ export default function GrammarStudio({
   const cleanTrapRightForAudio = activePoint.vnTrap.right.split("/")[0].trim();
 
   return (
-    <div className="space-y-3.5 sm:space-y-6">
-      {/* Header (Compact 1-row on mobile so Grammar Formula starts above the fold!) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 sm:items-end sm:gap-4">
+    <div className="space-y-3 sm:space-y-6">
+      {/* Header (Desktop only — mobile starts straight with compact Mode Switcher so Grammar Formula sits at y < 250px!) */}
+      <div className="hidden flex-wrap items-end justify-between gap-4 sm:flex">
         <div className="min-w-0">
-          <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#D93829]/10 px-3 py-1 text-xs font-bold text-[#B42619]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D93829]/10 px-3 py-1 text-xs font-bold text-[#B42619]">
             <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
             Ngữ Pháp HSK 1–3 &amp; Luyện Ghép Câu
           </span>
-          <h1 className="text-lg font-extrabold tracking-tight text-[#181A1F] sm:mt-2 sm:text-3xl">
-            <span className="sm:hidden">Ngữ pháp HSK 1–3</span>
-            <span className="hidden sm:inline">Phòng Học Ngữ Pháp &amp; Bẫy Lỗi Người Việt</span>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
+            Phòng Học Ngữ Pháp &amp; Bẫy Lỗi Người Việt
           </h1>
-          <p className="mt-1 hidden text-sm text-[#5A616E] sm:block">
+          <p className="mt-1 text-sm text-[#5A616E]">
             Hiểu nhanh công thức, tránh bẫy dịch từng chữ từ tiếng Việt và thực hành ghép câu chuẩn trật tự tiếng Trung.
           </p>
         </div>
 
-        <div className="shrink-0 rounded-full border border-[#0F8B6D]/25 bg-[#E6F5F0] px-3 py-1 text-xs font-bold text-[#0B6650] sm:rounded-2xl sm:px-4 sm:py-2">
-          <span className="sm:hidden">✓ {completedIds.length}/{GRAMMAR_POINTS.length}</span>
-          <span className="hidden sm:inline">Đã thực hành: {completedIds.length}/{GRAMMAR_POINTS.length} chủ điểm</span>
+        <div className="shrink-0 rounded-2xl border border-[#0F8B6D]/25 bg-[#E6F5F0] px-4 py-2 text-xs font-bold text-[#0B6650]">
+          Đã thực hành: {completedIds.length}/{GRAMMAR_POINTS.length} chủ điểm
         </div>
       </div>
 

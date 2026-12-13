@@ -228,58 +228,43 @@ export default function FlashcardsSRS({
         </div>
       </div>
 
-      {/* Compact 1-Row HSK Filter + Collapsible Topic Filter (keeps 3D Flashcard at y < 180px on Mobile!) */}
+      {/* Compact 1-Row HSK Filter + Collapsible Topic Filter (Fits 100% unclipped on 390px!) */}
       {(mode === "srs" || mode === "dict") && (
         <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              {HSK_FILTERS.map((lvl) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  aria-pressed={hskFilter === lvl}
-                  onClick={() => {
-                    setHskFilter(lvl);
-                    setTopicFilter("all");
-                    setDictPage(1);
-                    setFlipped(false);
-                  }}
-                  className={`min-h-[36px] shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                    hskFilter === lvl
-                      ? "bg-[#D93829] text-white"
-                      : "border border-black/10 bg-white text-[#5A616E]"
-                  }`}
-                >
-                  {lvl === 0 ? "Tất cả" : `HSK ${lvl}`}
-                </button>
-              ))}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {HSK_FILTERS.map((lvl) => (
               <button
+                key={lvl}
                 type="button"
-                aria-expanded={showMobileTopics}
-                onClick={() => setShowMobileTopics((v) => !v)}
-                className={`inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                  topicFilter !== "all" || showMobileTopics
-                    ? "bg-[#1E3A5F] text-white"
+                aria-pressed={hskFilter === lvl}
+                onClick={() => {
+                  setHskFilter(lvl);
+                  setTopicFilter("all");
+                  setDictPage(1);
+                  setFlipped(false);
+                }}
+                className={`min-h-[36px] shrink-0 rounded-full px-2.5 py-1.5 text-xs font-bold transition sm:px-3.5 ${
+                  hskFilter === lvl
+                    ? "bg-[#D93829] text-white"
                     : "border border-black/10 bg-white text-[#5A616E]"
                 }`}
               >
-                <Filter className="h-3.5 w-3.5" aria-hidden="true" />
-                {topicFilter === "all" ? "Chủ đề" : topicFilter}
+                {lvl === 0 ? "Tất cả" : `HSK ${lvl}`}
               </button>
-            </div>
-
-            {mode === "srs" && (
-              <button
-                type="button"
-                aria-pressed={showPinyinFront}
-                onClick={() => setShowPinyinFront((v) => !v)}
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border border-black/12 bg-white px-2.5 py-1.5 text-xs font-bold text-[#464D59]"
-                aria-label={showPinyinFront ? "Ẩn Pinyin mặt trước" : "Hiện Pinyin mặt trước"}
-              >
-                {showPinyinFront ? <Eye className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> : <EyeOff className="h-4 w-4 sm:h-3.5 sm:w-3.5" />}
-                <span className="hidden sm:inline">{showPinyinFront ? "Hiện Pinyin" : "Ẩn Pinyin"}</span>
-              </button>
-            )}
+            ))}
+            <button
+              type="button"
+              aria-expanded={showMobileTopics}
+              onClick={() => setShowMobileTopics((v) => !v)}
+              className={`ml-auto inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition sm:ml-0 sm:px-3.5 ${
+                topicFilter !== "all" || showMobileTopics
+                  ? "bg-[#1E3A5F] text-white"
+                  : "border border-black/10 bg-white text-[#5A616E]"
+              }`}
+            >
+              <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{topicFilter === "all" ? "Chủ đề" : topicFilter}</span>
+            </button>
           </div>
 
           {showMobileTopics && (
@@ -341,17 +326,32 @@ export default function FlashcardsSRS({
                   <div className="backface-hidden studio-card relative flex min-h-[385px] flex-col items-center justify-between gap-4 rounded-3xl p-5 text-center sm:min-h-[420px] sm:p-7">
                     {/* Card Top Strip */}
                     <div className="flex w-full items-center justify-between gap-2 text-xs font-bold">
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded-full bg-[#EEF2FF] px-2.5 py-1 text-[#4338CA]">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span className="shrink-0 rounded-full bg-[#EEF2FF] px-2.5 py-1 text-[#4338CA]">
                           HSK {activeCard.hsk}
                         </span>
                         <span className="truncate rounded-full bg-[#F3EEE5] px-2.5 py-1 text-[#5A616E]">
                           {activeCard.topic}
                         </span>
                       </div>
-                      <span className="shrink-0 text-[11px] font-bold text-[#0F8B6D]">
-                        {isDueMode ? `Còn ${dueDeck.length} thẻ` : "Ôn tự do"}
-                      </span>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="text-[11px] font-bold text-[#0F8B6D]">
+                          {isDueMode ? `Còn ${dueDeck.length}` : "Ôn tự do"}
+                        </span>
+                        <button
+                          type="button"
+                          aria-pressed={showPinyinFront}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowPinyinFront((v) => !v);
+                          }}
+                          className="inline-flex h-8 items-center gap-1 rounded-full border border-black/10 bg-[#FAF8F4] px-2 text-[11px] font-bold text-[#464D59] transition hover:text-[#181A1F]"
+                          aria-label={showPinyinFront ? "Ẩn Pinyin mặt trước" : "Hiện Pinyin mặt trước"}
+                        >
+                          {showPinyinFront ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                          <span>Pinyin</span>
+                        </button>
+                      </div>
                     </div>
 
                     {/* Hero Hanzi + Pinyin */}
@@ -490,7 +490,9 @@ export default function FlashcardsSRS({
                 </div>
               ) : (
                 <div className="flex items-center justify-between gap-2 px-1 text-xs text-[#5A616E]">
-                  <span>Chạm vào thẻ (hoặc Space) để xem nghĩa &amp; đánh giá SM-2</span>
+                  <span>
+                    Chạm vào thẻ<span className="hidden sm:inline"> (hoặc Space)</span> để xem nghĩa &amp; đánh giá SM-2
+                  </span>
                   {!isDueMode && (
                     <button
                       type="button"
