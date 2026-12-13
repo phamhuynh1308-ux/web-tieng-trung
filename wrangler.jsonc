@@ -9,6 +9,14 @@
     "run_worker_first": ["/api/*"],
     "binding": "ASSETS"
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "web-tieng-trung-db",
+      "database_id": "a9909146-63ee-4cfc-9037-8fe51743804e",
+      "migrations_dir": "migrations"
+    }
+  ],
   "observability": {
     "enabled": true,
     "logs": {

@@ -26,15 +26,58 @@ app.use("/api/*", async (c, next) => {
   );
 });
 
-app.get("/api/health", (c) => {
+async function hashSyncPin(syncCode: string, pin: string): Promise<string> {
+  const data = new TextEncoder().encode(`hanngu-d1-v1:${syncCode.toUpperCase()}:${pin}`);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function normalizeSyncCode(raw: string): string {
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, "")
+    .slice(0, 24);
+}
+
+function generateSyncCode(): string {
+  const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const bytes = new Uint8Array(5);
+  crypto.getRandomValues(bytes);
+  let suffix = "";
+  for (const b of bytes) {
+    suffix += alphabet[b % alphabet.length];
+  }
+  return `HAN-${suffix}`;
+}
+
+app.get("/api/health", async (c) => {
+  let d1Connected = false;
+  let cloudProfiles = 0;
+  try {
+    const row = await c.env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM user_profiles"
+    ).first<{ count: number }>();
+    d1Connected = true;
+    cloudProfiles = Number(row?.count ?? 0);
+  } catch {
+    d1Connected = false;
+  }
+
   return c.json({
     ok: true,
     app: "HánNgữ Speak (汉语说)",
+    version: "3.0",
     runtime: "cloudflare-workers",
+    d1Connected,
+    cloudProfiles,
     timestamp: new Date().toISOString(),
     counts: {
       sentences: PRONUNCIATION_SENTENCES.length,
       vocab: VOCAB_CARDS.length,
+      hsk1Vocab: VOCAB_CARDS.filter((v) => v.hsk === 1).length,
       lessons: LESSON_UNITS.length,
       scenarios: ROLEPLAY_SCENARIOS.length,
       toneDrills: TONE_PAIR_DRILLS.length,
@@ -303,6 +346,224 @@ app.post("/api/roleplay", async (c) => {
     turnCount: replyIndex + 1,
     evaluatedAt: new Date().toISOString(),
   });
+});
+
+interface D1UserProfileRow {
+  sync_code: string;
+  display_name: string;
+  pin_hash: string;
+  progress_json: string;
+  updated_at: string;
+}
+
+app.post("/api/sync/register", async (c) => {
+  let body: Record<string, unknown>;
+  try {
+    const raw: unknown = await c.req.json();
+    if (!raw || typeof raw !== "object") {
+      return c.json({ ok: false, error: "Dữ liệu không hợp lệ." }, 400);
+    }
+    body = raw as Record<string, unknown>;
+  } catch {
+    return c.json({ ok: false, error: "JSON không hợp lệ." }, 400);
+  }
+
+  const pin = typeof body.pin === "string" ? body.pin.trim() : "";
+  if (pin.length < 4 || pin.length > 16) {
+    return c.json({ ok: false, error: "Mã PIN cần từ 4 đến 16 ký tự." }, 400);
+  }
+
+  const displayName =
+    typeof body.displayName === "string" && body.displayName.trim()
+      ? body.displayName.trim().slice(0, 40)
+      : "Học viên HánNgữ";
+
+  const progress = body.progress;
+  if (!progress || typeof progress !== "object") {
+    return c.json({ ok: false, error: "Thiếu dữ liệu tiến độ học tập." }, 400);
+  }
+  const progressObj = progress as Record<string, unknown>;
+  const progressJson = JSON.stringify(progress);
+  if (progressJson.length > 250_000) {
+    return c.json({ ok: false, error: "Dữ liệu tiến độ vượt quá giới hạn." }, 413);
+  }
+
+  const requestedCode =
+    typeof body.customCode === "string" && body.customCode.trim()
+      ? normalizeSyncCode(body.customCode)
+      : "";
+  if (requestedCode && requestedCode.length < 4) {
+    return c.json({ ok: false, error: "Mã đồng bộ tùy chọn phải từ 4 ký tự trở lên." }, 400);
+  }
+
+  let syncCode = requestedCode || generateSyncCode();
+  const now = new Date().toISOString();
+
+  try {
+    if (requestedCode) {
+      const exists = await c.env.DB.prepare(
+        "SELECT sync_code FROM user_profiles WHERE sync_code = ?1"
+      )
+        .bind(syncCode)
+        .first<{ sync_code: string }>();
+      if (exists) {
+        return c.json(
+          { ok: false, error: `Mã đồng bộ ${syncCode} đã có người dùng. Hãy chọn mã khác hoặc đăng nhập.` },
+          409
+        );
+      }
+    } else {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const exists = await c.env.DB.prepare(
+          "SELECT sync_code FROM user_profiles WHERE sync_code = ?1"
+        )
+          .bind(syncCode)
+          .first<{ sync_code: string }>();
+        if (!exists) break;
+        syncCode = generateSyncCode();
+      }
+    }
+
+    const pinHash = await hashSyncPin(syncCode, pin);
+    const xp = typeof progressObj.xp === "number" ? Math.round(progressObj.xp) : 0;
+    const streak = typeof progressObj.streak === "number" ? Math.round(progressObj.streak) : 1;
+    const avgElsa =
+      typeof progressObj.avgPronunciationScore === "number"
+        ? Math.round(progressObj.avgPronunciationScore)
+        : 0;
+
+    await c.env.DB.prepare(
+      `INSERT INTO user_profiles (sync_code, display_name, pin_hash, progress_json, xp, streak, avg_elsa, updated_at, created_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`
+    )
+      .bind(syncCode, displayName, pinHash, progressJson, xp, streak, avgElsa, now, now)
+      .run();
+
+    console.log(JSON.stringify({ event: "d1_sync_register", syncCode, xp, streak }));
+    return c.json({ ok: true, syncCode, displayName, updatedAt: now }, 201);
+  } catch (err) {
+    console.error(JSON.stringify({ event: "d1_sync_register_error", error: String(err) }));
+    return c.json({ ok: false, error: "Không thể lưu tài khoản vào Cloudflare D1." }, 500);
+  }
+});
+
+app.post("/api/sync/login", async (c) => {
+  let body: Record<string, unknown>;
+  try {
+    const raw: unknown = await c.req.json();
+    if (!raw || typeof raw !== "object") {
+      return c.json({ ok: false, error: "Dữ liệu không hợp lệ." }, 400);
+    }
+    body = raw as Record<string, unknown>;
+  } catch {
+    return c.json({ ok: false, error: "JSON không hợp lệ." }, 400);
+  }
+
+  const syncCode = typeof body.syncCode === "string" ? normalizeSyncCode(body.syncCode) : "";
+  const pin = typeof body.pin === "string" ? body.pin.trim() : "";
+  if (syncCode.length < 4 || pin.length < 4) {
+    return c.json({ ok: false, error: "Vui lòng nhập đầy đủ Mã đồng bộ và mã PIN." }, 400);
+  }
+
+  try {
+    const row = await c.env.DB.prepare(
+      "SELECT sync_code, display_name, pin_hash, progress_json, updated_at FROM user_profiles WHERE sync_code = ?1"
+    )
+      .bind(syncCode)
+      .first<D1UserProfileRow>();
+
+    if (!row) {
+      return c.json({ ok: false, error: `Không tìm thấy mã đồng bộ "${syncCode}".` }, 404);
+    }
+
+    const expectedHash = await hashSyncPin(syncCode, pin);
+    if (expectedHash !== row.pin_hash) {
+      return c.json({ ok: false, error: "Mã PIN không chính xác." }, 401);
+    }
+
+    const progress: unknown = JSON.parse(row.progress_json);
+    console.log(JSON.stringify({ event: "d1_sync_login", syncCode }));
+    return c.json({
+      ok: true,
+      syncCode: row.sync_code,
+      displayName: row.display_name,
+      progress,
+      updatedAt: row.updated_at,
+    });
+  } catch (err) {
+    console.error(JSON.stringify({ event: "d1_sync_login_error", error: String(err) }));
+    return c.json({ ok: false, error: "Lỗi đọc dữ liệu từ Cloudflare D1." }, 500);
+  }
+});
+
+app.post("/api/sync/push", async (c) => {
+  let body: Record<string, unknown>;
+  try {
+    const raw: unknown = await c.req.json();
+    if (!raw || typeof raw !== "object") {
+      return c.json({ ok: false, error: "Dữ liệu không hợp lệ." }, 400);
+    }
+    body = raw as Record<string, unknown>;
+  } catch {
+    return c.json({ ok: false, error: "JSON không hợp lệ." }, 400);
+  }
+
+  const syncCode = typeof body.syncCode === "string" ? normalizeSyncCode(body.syncCode) : "";
+  const pin = typeof body.pin === "string" ? body.pin.trim() : "";
+  const progress = body.progress;
+
+  if (syncCode.length < 4 || pin.length < 4 || !progress || typeof progress !== "object") {
+    return c.json({ ok: false, error: "Thiếu thông tin đồng bộ." }, 400);
+  }
+
+  const progressJson = JSON.stringify(progress);
+  if (progressJson.length > 250_000) {
+    return c.json({ ok: false, error: "Dữ liệu tiến độ quá lớn." }, 413);
+  }
+
+  try {
+    const row = await c.env.DB.prepare(
+      "SELECT sync_code, display_name, pin_hash FROM user_profiles WHERE sync_code = ?1"
+    )
+      .bind(syncCode)
+      .first<{ sync_code: string; display_name: string; pin_hash: string }>();
+
+    if (!row) {
+      return c.json({ ok: false, error: "Tài khoản đồng bộ không tồn tại." }, 404);
+    }
+
+    const expectedHash = await hashSyncPin(syncCode, pin);
+    if (expectedHash !== row.pin_hash) {
+      return c.json({ ok: false, error: "Mã PIN xác thực không hợp lệ." }, 401);
+    }
+
+    const progressObj = progress as Record<string, unknown>;
+    const xp = typeof progressObj.xp === "number" ? Math.round(progressObj.xp) : 0;
+    const streak = typeof progressObj.streak === "number" ? Math.round(progressObj.streak) : 1;
+    const avgElsa =
+      typeof progressObj.avgPronunciationScore === "number"
+        ? Math.round(progressObj.avgPronunciationScore)
+        : 0;
+    const displayName =
+      typeof body.displayName === "string" && body.displayName.trim()
+        ? body.displayName.trim().slice(0, 40)
+        : row.display_name;
+    const now = new Date().toISOString();
+
+    await c.env.DB.prepare(
+      `UPDATE user_profiles
+       SET display_name = ?1, progress_json = ?2, xp = ?3, streak = ?4, avg_elsa = ?5, updated_at = ?6
+       WHERE sync_code = ?7`
+    )
+      .bind(displayName, progressJson, xp, streak, avgElsa, now, syncCode)
+      .run();
+
+    console.log(JSON.stringify({ event: "d1_sync_push", syncCode, xp, streak }));
+    return c.json({ ok: true, syncCode, displayName, updatedAt: now });
+  } catch (err) {
+    console.error(JSON.stringify({ event: "d1_sync_push_error", error: String(err) }));
+    return c.json({ ok: false, error: "Không thể đồng bộ lên Cloudflare D1." }, 500);
+  }
 });
 
 app.get("/api/progress/:userId", (c) => {

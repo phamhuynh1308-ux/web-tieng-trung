@@ -275,6 +275,13 @@ export interface AIConfig {
   byokModel: string;
 }
 
+export interface CloudSyncAccount {
+  syncCode: string;
+  displayName: string;
+  pin: string;
+  lastSyncedAt: string;
+}
+
 export type AppTab =
   | "dashboard"
   | "speak"

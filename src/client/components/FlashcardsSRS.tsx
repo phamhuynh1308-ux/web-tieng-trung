@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
+  ChevronLeft,
+  ChevronRight,
   Eye,
   EyeOff,
   Layers,
@@ -20,6 +22,16 @@ interface FlashcardsSRSProps {
 }
 
 const HSK_FILTERS: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
+const PAGE_SIZE = 24;
+
+function stripDiacritics(str: string): string {
+  return str
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase();
+}
 
 export default function FlashcardsSRS({
   srsState,
@@ -28,11 +40,23 @@ export default function FlashcardsSRS({
 }: FlashcardsSRSProps) {
   const [mode, setMode] = useState<"srs" | "dict">("srs");
   const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
+  const [topicFilter, setTopicFilter] = useState<string>("all");
   const [showPinyinFront, setShowPinyinFront] = useState(false);
   const [flipped, setFlipped] = useState(false);
   const [freeIndex, setFreeIndex] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
+  const [dictPage, setDictPage] = useState(1);
   const [nowTs, setNowTs] = useState(() => Date.now());
+
+  const hskCounts = useMemo(
+    () => ({
+      0: VOCAB_CARDS.length,
+      1: VOCAB_CARDS.filter((c) => c.hsk === 1).length,
+      2: VOCAB_CARDS.filter((c) => c.hsk === 2).length,
+      3: VOCAB_CARDS.filter((c) => c.hsk === 3).length,
+    }),
+    []
+  );
 
   const hskFilteredCards = useMemo<VocabCard[]>(() => {
     return hskFilter === 0
@@ -40,32 +64,60 @@ export default function FlashcardsSRS({
       : VOCAB_CARDS.filter((c) => c.hsk === hskFilter);
   }, [hskFilter]);
 
+  const availableTopics = useMemo<string[]>(() => {
+    const set = new Set<string>();
+    for (const c of hskFilteredCards) set.add(c.topic);
+    return Array.from(set);
+  }, [hskFilteredCards]);
+
+  const scopedCards = useMemo<VocabCard[]>(() => {
+    if (topicFilter === "all") return hskFilteredCards;
+    return hskFilteredCards.filter((c) => c.topic === topicFilter);
+  }, [hskFilteredCards, topicFilter]);
+
   const dueDeck = useMemo<VocabCard[]>(() => {
-    return hskFilteredCards.filter((card) => {
+    return scopedCards.filter((card) => {
       const state = srsState[card.id];
       return !state || state.nextReview <= nowTs;
     });
-  }, [hskFilteredCards, srsState, nowTs]);
+  }, [scopedCards, srsState, nowTs]);
+
+  const hsk1Mastered = useMemo(() => {
+    return VOCAB_CARDS.filter(
+      (c) => c.hsk === 1 && (srsState[c.id]?.repetitions ?? 0) >= 1
+    ).length;
+  }, [srsState]);
 
   const isDueMode = dueDeck.length > 0;
   const activeCard: VocabCard | null = isDueMode
     ? dueDeck[0]
-    : hskFilteredCards.length > 0
-      ? hskFilteredCards[freeIndex % hskFilteredCards.length]
+    : scopedCards.length > 0
+      ? scopedCards[freeIndex % scopedCards.length]
       : null;
 
   const dictionaryResults = useMemo<VocabCard[]>(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return hskFilteredCards;
-    return hskFilteredCards.filter(
+    const rawQ = searchQuery.trim().toLowerCase();
+    if (!rawQ) return scopedCards;
+    const plainQ = stripDiacritics(rawQ);
+    return scopedCards.filter(
       (c) =>
-        c.hanzi.includes(q) ||
-        c.pinyin.toLowerCase().includes(q) ||
-        c.hanViet.toLowerCase().includes(q) ||
-        c.vietnamese.toLowerCase().includes(q) ||
-        c.topic.toLowerCase().includes(q)
+        c.hanzi.includes(rawQ) ||
+        c.pinyin.toLowerCase().includes(rawQ) ||
+        stripDiacritics(c.pinyin).includes(plainQ) ||
+        c.hanViet.toLowerCase().includes(rawQ) ||
+        stripDiacritics(c.hanViet).includes(plainQ) ||
+        c.vietnamese.toLowerCase().includes(rawQ) ||
+        stripDiacritics(c.vietnamese).includes(plainQ) ||
+        c.topic.toLowerCase().includes(rawQ)
     );
-  }, [hskFilteredCards, searchQuery]);
+  }, [scopedCards, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(dictionaryResults.length / PAGE_SIZE));
+  const safePage = Math.min(dictPage, totalPages);
+  const pagedResults = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return dictionaryResults.slice(start, start + PAGE_SIZE);
+  }, [dictionaryResults, safePage]);
 
   // Keyboard shortcut Space to flip card when in SRS mode
   useEffect(() => {
@@ -94,6 +146,8 @@ export default function FlashcardsSRS({
     }
   };
 
+  const hsk1Pct = Math.round((hsk1Mastered / Math.max(1, hskCounts[1])) * 100);
+
   return (
     <div className="space-y-6">
       {/* Header & Mode Switcher */}
@@ -101,13 +155,13 @@ export default function FlashcardsSRS({
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0F8B6D]/12 px-3 py-1 text-xs font-bold text-[#0B6650]">
             <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-            Ghi Nhớ Ngắt Quãng SM-2 &amp; Từ Điển HSK
+            Trọn Bộ {hskCounts[1]} Từ HSK 1 + HSK 2–3 · Ghi Nhớ SM-2
           </span>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
-            Flashcard SRS &amp; Tra Nhanh Từ Vựng HSK 1–3
+            Flashcard SRS &amp; Từ Điển HSK ({VOCAB_CARDS.length} từ)
           </h1>
           <p className="mt-1 text-sm text-[#5A616E]">
-            Ôn từ đúng thời điểm sắp quên (chuẩn Anki/HackChinese) kết hợp âm Hán-Việt, chiết tự bộ thủ và câu ví dụ có giọng đọc.
+            Ôn từ đúng thời điểm sắp quên kết hợp âm Hán-Việt, chiết tự bộ thủ, lọc theo chủ đề và tìm kiếm không cần dấu Pinyin.
           </p>
         </div>
 
@@ -141,8 +195,22 @@ export default function FlashcardsSRS({
         </div>
       </div>
 
-      {/* HSK Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* HSK 1 Full Deck Mastery Progress */}
+      <div className="studio-card flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-3.5">
+        <div className="flex-1 min-w-[220px]">
+          <div className="flex items-center justify-between text-xs font-bold">
+            <span className="text-[#181A1F]">Tiến độ chinh phục trọn bộ HSK 1</span>
+            <span className="text-[#0F8B6D]">
+              {hsk1Mastered}/{hskCounts[1]} từ ({hsk1Pct}%)
+            </span>
+          </div>
+          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-black/8">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#D93829] to-[#0F8B6D] transition-all duration-500"
+              style={{ width: `${hsk1Pct}%` }}
+            />
+          </div>
+        </div>
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo cấp HSK">
           {HSK_FILTERS.map((lvl) => (
             <button
@@ -151,16 +219,59 @@ export default function FlashcardsSRS({
               aria-pressed={hskFilter === lvl}
               onClick={() => {
                 setHskFilter(lvl);
+                setTopicFilter("all");
+                setDictPage(1);
                 setFlipped(false);
                 setFreeIndex(0);
               }}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+              className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
                 hskFilter === lvl
                   ? "bg-[#D93829] text-white"
                   : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
               }`}
             >
-              {lvl === 0 ? "Tất cả HSK" : `HSK ${lvl}`}
+              {lvl === 0 ? `Tất cả (${hskCounts[0]})` : `HSK ${lvl} (${hskCounts[lvl]})`}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Topic Filter Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo chủ đề từ vựng">
+          <button
+            type="button"
+            aria-pressed={topicFilter === "all"}
+            onClick={() => {
+              setTopicFilter("all");
+              setDictPage(1);
+              setFlipped(false);
+            }}
+            className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+              topicFilter === "all"
+                ? "bg-[#181A1F] text-white"
+                : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
+            }`}
+          >
+            Tất cả chủ đề ({hskFilteredCards.length})
+          </button>
+          {availableTopics.map((topic) => (
+            <button
+              key={topic}
+              type="button"
+              aria-pressed={topicFilter === topic}
+              onClick={() => {
+                setTopicFilter(topic);
+                setDictPage(1);
+                setFlipped(false);
+              }}
+              className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                topicFilter === topic
+                  ? "bg-[#1E3A5F] text-white"
+                  : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
+              }`}
+            >
+              {topic}
             </button>
           ))}
         </div>
@@ -188,8 +299,8 @@ export default function FlashcardsSRS({
           <div className="flex items-center justify-between rounded-2xl border border-black/8 bg-white px-4 py-3 text-xs font-bold">
             <span className="text-[#464D59]">
               {isDueMode
-                ? `Còn ${dueDeck.length} thẻ cần ôn hôm nay`
-                : "Bạn đã ôn hết thẻ đến hạn hôm nay! Đang ôn tự do:"}
+                ? `Còn ${dueDeck.length} thẻ cần ôn trong bộ lọc này`
+                : "Bạn đã ôn hết thẻ đến hạn! Đang ôn tự do:"}
             </span>
             <span className="text-[#0F8B6D]">
               Đã lưu SRS: {Object.keys(srsState).length}/{VOCAB_CARDS.length} từ
@@ -373,94 +484,130 @@ export default function FlashcardsSRS({
           )}
         </div>
       ) : (
-        /* MODE B: SEARCHABLE HSK DICTIONARY */
+        /* MODE B: SEARCHABLE & PAGINATED HSK DICTIONARY */
         <div className="space-y-5">
-          <div>
-            <label htmlFor="hsk-dict-search" className="visually-hidden">
-              Tìm kiếm từ vựng theo chữ Hán, Pinyin, Hán-Việt hoặc nghĩa tiếng Việt
-            </label>
-            <div className="studio-card flex items-center gap-2.5 rounded-2xl px-4 py-3">
-              <Search className="h-4 w-4 text-[#5A616E]" aria-hidden="true" />
-              <input
-                id="hsk-dict-search"
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm theo chữ Hán (好), Pinyin (nǎichá), Hán-Việt (TRÀ) hoặc nghĩa tiếng Việt..."
-                className="w-full bg-transparent text-sm text-[#181A1F] outline-none placeholder:text-[#5A616E]"
-              />
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex-1 min-w-[260px]">
+              <label htmlFor="hsk-dict-search" className="visually-hidden">
+                Tìm kiếm từ vựng theo chữ Hán, Pinyin, Hán-Việt hoặc nghĩa tiếng Việt
+              </label>
+              <div className="studio-card flex items-center gap-2.5 rounded-2xl px-4 py-3">
+                <Search className="h-4 w-4 text-[#5A616E]" aria-hidden="true" />
+                <input
+                  id="hsk-dict-search"
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setDictPage(1);
+                  }}
+                  placeholder="Tìm theo chữ Hán (苹果), Pinyin không dấu (pingguo), Hán-Việt hoặc nghĩa tiếng Việt..."
+                  className="w-full bg-transparent text-sm text-[#181A1F] outline-none placeholder:text-[#5A616E]"
+                />
+              </div>
             </div>
+            <span className="text-xs font-bold text-[#5A616E]">
+              Tìm thấy {dictionaryResults.length} từ · Trang {safePage}/{totalPages}
+            </span>
           </div>
 
-          {dictionaryResults.length === 0 ? (
+          {pagedResults.length === 0 ? (
             <div className="studio-card rounded-3xl p-10 text-center text-sm text-[#5A616E]">
               Không tìm thấy từ phù hợp với “{searchQuery}”.
             </div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {dictionaryResults.map((card) => (
-                <article
-                  key={card.id}
-                  className="studio-card flex flex-col justify-between rounded-3xl p-5"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="rounded-full bg-[#F3EEE5] px-2.5 py-0.5 text-[11px] font-bold text-[#1E3A5F]">
-                        HSK {card.hsk} · {card.topic}
-                      </span>
+            <>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {pagedResults.map((card) => (
+                  <article
+                    key={card.id}
+                    className="studio-card flex flex-col justify-between rounded-3xl p-5"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="rounded-full bg-[#F3EEE5] px-2.5 py-0.5 text-[11px] font-bold text-[#1E3A5F]">
+                          HSK {card.hsk} · {card.topic}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void speakChinese(card.hanzi, 0.85)}
+                          className="rounded-full bg-[#FAF8F4] p-2 text-[#D93829] ring-1 ring-black/8 hover:bg-[#F3EEE5]"
+                          aria-label={`Nghe phát âm ${card.hanzi}`}
+                        >
+                          <Volume2 className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      <div className="mt-3 flex items-baseline gap-2.5">
+                        <h2 lang="zh-Hans" className="font-hanzi text-3xl font-bold text-[#181A1F]">
+                          {card.hanzi}
+                        </h2>
+                        <span className="font-mono-code text-sm font-semibold text-[#1E3A5F]">
+                          {card.pinyin}
+                        </span>
+                      </div>
+
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <span className="rounded-md bg-[#FDF3E3] px-2 py-0.5 text-[11px] font-extrabold text-[#9A5511]">
+                          {card.hanViet}
+                        </span>
+                        <span className="text-sm font-bold text-[#0F8B6D]">{card.vietnamese}</span>
+                      </div>
+
+                      <p className="mt-2.5 text-xs text-[#5A616E]">
+                        <strong className="font-semibold text-[#181A1F]">Bộ thủ:</strong>{" "}
+                        <span lang="zh-Hans" className="font-hanzi">{card.radical}</span> — {card.mnemonic}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 flex items-center justify-between gap-2 border-t border-black/8 pt-3">
                       <button
                         type="button"
-                        onClick={() => void speakChinese(card.hanzi, 0.85)}
-                        className="rounded-full bg-[#FAF8F4] p-2 text-[#D93829] ring-1 ring-black/8 hover:bg-[#F3EEE5]"
-                        aria-label={`Nghe phát âm ${card.hanzi}`}
+                        onClick={() => void speakChinese(card.exampleHanzi, 0.9)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#464D59] hover:text-[#D93829]"
                       >
-                        <Volume2 className="h-4 w-4" aria-hidden="true" />
+                        <Volume2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span lang="zh-Hans" className="font-hanzi text-left">{card.exampleHanzi}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onPracticeWrite(card.hanzi[0])}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#181A1F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#D93829]"
+                      >
+                        <PenTool className="h-3 w-3" aria-hidden="true" />
+                        Tập viết
                       </button>
                     </div>
+                  </article>
+                ))}
+              </div>
 
-                    <div className="mt-3 flex items-baseline gap-2.5">
-                      <h2 lang="zh-Hans" className="font-hanzi text-3xl font-bold text-[#181A1F]">
-                        {card.hanzi}
-                      </h2>
-                      <span className="font-mono-code text-sm font-semibold text-[#1E3A5F]">
-                        {card.pinyin}
-                      </span>
-                    </div>
-
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-[#FDF3E3] px-2 py-0.5 text-[11px] font-extrabold text-[#9A5511]">
-                        {card.hanViet}
-                      </span>
-                      <span className="text-sm font-bold text-[#0F8B6D]">{card.vietnamese}</span>
-                    </div>
-
-                    <p className="mt-2.5 text-xs text-[#5A616E]">
-                      <strong className="font-semibold text-[#181A1F]">Bộ thủ:</strong>{" "}
-                      <span lang="zh-Hans" className="font-hanzi">{card.radical}</span> — {card.mnemonic}
-                    </p>
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-black/8 pt-3">
-                    <button
-                      type="button"
-                      onClick={() => void speakChinese(card.exampleHanzi, 0.9)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#464D59] hover:text-[#D93829]"
-                    >
-                      <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span lang="zh-Hans" className="font-hanzi">{card.exampleHanzi}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onPracticeWrite(card.hanzi[0])}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#181A1F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#D93829]"
-                    >
-                      <PenTool className="h-3 w-3" aria-hidden="true" />
-                      Tập viết
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
+              {totalPages > 1 && (
+                <div className="flex items-center justify-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => setDictPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex items-center gap-1 rounded-full border border-black/12 bg-white px-4 py-2 text-xs font-bold text-[#181A1F] hover:bg-[#F3EEE5] disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    Trang trước
+                  </button>
+                  <span className="px-3 text-xs font-bold text-[#5A616E]">
+                    Trang {safePage} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setDictPage((p) => Math.min(totalPages, p + 1))}
+                    className="inline-flex items-center gap-1 rounded-full border border-black/12 bg-white px-4 py-2 text-xs font-bold text-[#181A1F] hover:bg-[#F3EEE5] disabled:opacity-40"
+                  >
+                    Trang sau
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

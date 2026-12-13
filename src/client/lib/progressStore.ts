@@ -1,4 +1,5 @@
 import type {
+  CloudSyncAccount,
   SRSCardState,
   SRSRating,
   ToneNumber,
@@ -6,7 +7,171 @@ import type {
 } from "../../shared/types";
 
 const STORAGE_KEY = "hanngu_speak_progress_v1";
+const CLOUD_ACCOUNT_KEY = "hanngu_speak_cloud_account_v1";
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function loadCloudAccount(): CloudSyncAccount | null {
+  try {
+    const raw = localStorage.getItem(CLOUD_ACCOUNT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CloudSyncAccount>;
+    if (
+      typeof parsed.syncCode === "string" &&
+      typeof parsed.pin === "string" &&
+      parsed.syncCode.length >= 4
+    ) {
+      return {
+        syncCode: parsed.syncCode,
+        displayName: parsed.displayName || "Học viên HánNgữ",
+        pin: parsed.pin,
+        lastSyncedAt: parsed.lastSyncedAt || new Date().toISOString(),
+      };
+    }
+  } catch {
+    // Ignore storage error
+  }
+  return null;
+}
+
+export function saveCloudAccount(account: CloudSyncAccount): void {
+  try {
+    localStorage.setItem(CLOUD_ACCOUNT_KEY, JSON.stringify(account));
+  } catch {
+    // Ignore storage error
+  }
+}
+
+export function clearCloudAccount(): void {
+  try {
+    localStorage.removeItem(CLOUD_ACCOUNT_KEY);
+  } catch {
+    // Ignore storage error
+  }
+}
+
+export function mergeWithDefaults(raw: Partial<UserProgress>): UserProgress {
+  const defaults = getDefaultProgress();
+  return {
+    ...defaults,
+    ...raw,
+    toneAccuracy: {
+      ...defaults.toneAccuracy,
+      ...(raw.toneAccuracy ?? {}),
+    },
+    srs: raw.srs ?? {},
+    completedLessonIds: Array.isArray(raw.completedLessonIds)
+      ? raw.completedLessonIds
+      : [],
+    pronunciationHistory: Array.isArray(raw.pronunciationHistory)
+      ? raw.pronunciationHistory
+      : [],
+  };
+}
+
+export async function registerCloudAccount(params: {
+  displayName: string;
+  pin: string;
+  customCode?: string;
+  progress: UserProgress;
+}): Promise<{ ok: true; account: CloudSyncAccount } | { ok: false; error: string }> {
+  try {
+    const resp = await fetch("/api/sync/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+    const data = (await resp.json()) as {
+      ok?: boolean;
+      syncCode?: string;
+      displayName?: string;
+      updatedAt?: string;
+      error?: string;
+    };
+    if (!resp.ok || !data.ok || !data.syncCode) {
+      return { ok: false, error: data.error || "Không thể tạo tài khoản đồng bộ." };
+    }
+    const account: CloudSyncAccount = {
+      syncCode: data.syncCode,
+      displayName: data.displayName || params.displayName || "Học viên HánNgữ",
+      pin: params.pin.trim(),
+      lastSyncedAt: data.updatedAt || new Date().toISOString(),
+    };
+    saveCloudAccount(account);
+    return { ok: true, account };
+  } catch {
+    return { ok: false, error: "Không thể kết nối máy chủ Cloudflare D1." };
+  }
+}
+
+export async function loginCloudAccount(params: {
+  syncCode: string;
+  pin: string;
+}): Promise<
+  | { ok: true; account: CloudSyncAccount; progress: UserProgress }
+  | { ok: false; error: string }
+> {
+  try {
+    const resp = await fetch("/api/sync/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+    const data = (await resp.json()) as {
+      ok?: boolean;
+      syncCode?: string;
+      displayName?: string;
+      progress?: Partial<UserProgress>;
+      updatedAt?: string;
+      error?: string;
+    };
+    if (!resp.ok || !data.ok || !data.syncCode || !data.progress) {
+      return { ok: false, error: data.error || "Đăng nhập đồng bộ thất bại." };
+    }
+    const account: CloudSyncAccount = {
+      syncCode: data.syncCode,
+      displayName: data.displayName || "Học viên HánNgữ",
+      pin: params.pin.trim(),
+      lastSyncedAt: data.updatedAt || new Date().toISOString(),
+    };
+    const merged = mergeWithDefaults(data.progress);
+    saveCloudAccount(account);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+    return { ok: true, account, progress: merged };
+  } catch {
+    return { ok: false, error: "Không thể kết nối máy chủ Cloudflare D1." };
+  }
+}
+
+export async function pushCloudProgress(
+  account: CloudSyncAccount,
+  progress: UserProgress
+): Promise<{ ok: true; updatedAt: string } | { ok: false; error: string }> {
+  try {
+    const resp = await fetch("/api/sync/push", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        syncCode: account.syncCode,
+        pin: account.pin,
+        displayName: account.displayName,
+        progress,
+      }),
+    });
+    const data = (await resp.json()) as {
+      ok?: boolean;
+      updatedAt?: string;
+      error?: string;
+    };
+    if (!resp.ok || !data.ok) {
+      return { ok: false, error: data.error || "Đồng bộ lên D1 thất bại." };
+    }
+    const updatedAt = data.updatedAt || new Date().toISOString();
+    saveCloudAccount({ ...account, lastSyncedAt: updatedAt });
+    return { ok: true, updatedAt };
+  } catch {
+    return { ok: false, error: "Không thể kết nối Cloudflare D1." };
+  }
+}
 
 export function getTodayISO(): string {
   const today = new Date();
@@ -64,14 +229,29 @@ export function saveProgress(progress: UserProgress): void {
     const json = JSON.stringify(progress);
     localStorage.setItem(STORAGE_KEY, json);
 
-    fetch("/api/progress/local-learner", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: json,
-      keepalive: true,
-    }).catch(() => {
-      // Ignore offline/network sync failures silently
-    });
+    const cloudAccount = loadCloudAccount();
+    if (cloudAccount) {
+      fetch("/api/sync/push", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          syncCode: cloudAccount.syncCode,
+          pin: cloudAccount.pin,
+          displayName: cloudAccount.displayName,
+          progress,
+        }),
+        keepalive: true,
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { updatedAt?: string } | null) => {
+          if (data?.updatedAt) {
+            saveCloudAccount({ ...cloudAccount, lastSyncedAt: data.updatedAt });
+          }
+        })
+        .catch(() => {
+          // Ignore offline sync failures silently; local progress is already safe
+        });
+    }
   } catch {
     // Ignore storage quota errors
   }

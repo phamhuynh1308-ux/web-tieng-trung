@@ -5,6 +5,7 @@ import type {
   TonePairDrill,
   VocabCard,
 } from "./types";
+import { HSK1_EXTRA_VOCAB } from "./hsk1Vocab";
 
 /**
  * Giáo trình tiếng Trung HSK 1–3 chuẩn hóa cho người Việt
@@ -892,6 +893,7 @@ export const VOCAB_CARDS: VocabCard[] = [
     examplePinyin: "zhù nǐ gōngzuò shùnlì!",
     exampleVi: "Chúc bạn công việc thuận lợi!",
   },
+  ...HSK1_EXTRA_VOCAB,
 ];
 
 export const TONE_PAIR_DRILLS: TonePairDrill[] = [

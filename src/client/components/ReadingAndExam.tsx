@@ -14,15 +14,13 @@ import {
   XCircle,
 } from "lucide-react";
 import { HSK_MOCK_EXAM, READING_PASSAGES } from "../../shared/readersAndExam";
-import type { ReadingPassage, ReadingToken } from "../../shared/types";
+import type { HSKMockQuestion, ReadingPassage, ReadingToken } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
 
 interface ReadingAndExamProps {
   onEarnXp: (xp: number, message: string) => void;
   onPracticeWrite: (char: string) => void;
 }
-
-const EXAM_DURATION_SEC = 300; // 5 phút
 
 const SKILL_META = {
   listening: { label: "Nghe hiểu", color: "text-[#D93829]", bg: "bg-[#FDECEB]" },
@@ -35,6 +33,7 @@ export default function ReadingAndExam({
   onPracticeWrite,
 }: ReadingAndExamProps) {
   const [mode, setMode] = useState<"reader" | "exam">("reader");
+  const [readerHskFilter, setReaderHskFilter] = useState<0 | 1 | 2 | 3>(0);
 
   // --- Mode A: Graded Reader state ---
   const [activePassage, setActivePassage] = useState<ReadingPassage>(
@@ -47,11 +46,31 @@ export default function ReadingAndExam({
   );
   const [readerAnswers, setReaderAnswers] = useState<Record<string, number>>({});
 
-  // --- Mode B: Timed HSK Mini Mock Exam state ---
+  // --- Mode B: Timed HSK Mock Exam state ---
+  const [examSize, setExamSize] = useState<"quick" | "full">("full");
+  const [examQuestions, setExamQuestions] = useState<HSKMockQuestion[]>(HSK_MOCK_EXAM);
   const [examPhase, setExamPhase] = useState<"start" | "active" | "finished">("start");
   const [qIndex, setQIndex] = useState(0);
   const [examAnswers, setExamAnswers] = useState<Record<number, number>>({});
-  const [timeLeft, setTimeLeft] = useState(EXAM_DURATION_SEC);
+  const [timeLeft, setTimeLeft] = useState(600);
+
+  const filteredPassages = useMemo(
+    () =>
+      readerHskFilter === 0
+        ? READING_PASSAGES
+        : READING_PASSAGES.filter((p) => p.hsk === readerHskFilter),
+    [readerHskFilter]
+  );
+
+  const previewQuestionSet = useMemo<HSKMockQuestion[]>(() => {
+    if (examSize === "full") return HSK_MOCK_EXAM;
+    const listening = HSK_MOCK_EXAM.filter((q) => q.skill === "listening").slice(0, 3);
+    const reading = HSK_MOCK_EXAM.filter((q) => q.skill === "reading").slice(0, 3);
+    const grammar = HSK_MOCK_EXAM.filter((q) => q.skill === "grammar").slice(0, 3);
+    return [...listening, ...reading, ...grammar];
+  }, [examSize]);
+
+  const previewDurationSec = examSize === "quick" ? 300 : 600;
 
   useEffect(() => {
     if (examPhase !== "active") return;
@@ -85,21 +104,23 @@ export default function ReadingAndExam({
   };
 
   const startExam = () => {
+    setExamQuestions(previewQuestionSet);
     setExamPhase("active");
     setQIndex(0);
     setExamAnswers({});
-    setTimeLeft(EXAM_DURATION_SEC);
+    setTimeLeft(previewDurationSec);
   };
 
   const finishExam = (finalAnswers: Record<number, number>) => {
     setExamPhase("finished");
-    const rightCount = HSK_MOCK_EXAM.filter(
+    const rightCount = examQuestions.filter(
       (q, idx) => finalAnswers[idx] === q.correctIndex
     ).length;
-    const xpGain = rightCount >= 6 ? 80 : 30;
+    const passCount = Math.ceil(examQuestions.length * 0.6);
+    const xpGain = rightCount >= passCount ? (examQuestions.length >= 15 ? 120 : 80) : 30;
     onEarnXp(
       xpGain,
-      `Hoàn thành thi thử HSK (${rightCount}/${HSK_MOCK_EXAM.length}) · +${xpGain} XP!`
+      `Hoàn thành thi thử HSK (${rightCount}/${examQuestions.length}) · +${xpGain} XP!`
     );
   };
 
@@ -108,15 +129,23 @@ export default function ReadingAndExam({
   };
 
   const handleExamNext = () => {
-    if (qIndex + 1 < HSK_MOCK_EXAM.length) {
+    if (qIndex + 1 < examQuestions.length) {
       setQIndex((i) => i + 1);
     } else {
       finishExam(examAnswers);
     }
   };
 
+  const previewSkillCounts = useMemo(() => {
+    return {
+      listening: previewQuestionSet.filter((q) => q.skill === "listening").length,
+      reading: previewQuestionSet.filter((q) => q.skill === "reading").length,
+      grammar: previewQuestionSet.filter((q) => q.skill === "grammar").length,
+    };
+  }, [previewQuestionSet]);
+
   const examSummary = useMemo(() => {
-    const total = HSK_MOCK_EXAM.length;
+    const total = examQuestions.length;
     let correct = 0;
     const bySkill = {
       listening: { correct: 0, total: 0 },
@@ -124,7 +153,7 @@ export default function ReadingAndExam({
       grammar: { correct: 0, total: 0 },
     };
 
-    HSK_MOCK_EXAM.forEach((q, idx) => {
+    examQuestions.forEach((q, idx) => {
       bySkill[q.skill].total += 1;
       if (examAnswers[idx] === q.correctIndex) {
         correct += 1;
@@ -134,9 +163,9 @@ export default function ReadingAndExam({
 
     const pct = Math.round((correct / Math.max(1, total)) * 100);
     return { correct, total, pct, passed: pct >= 60, bySkill };
-  }, [examAnswers]);
+  }, [examAnswers, examQuestions]);
 
-  const currentExamQ = HSK_MOCK_EXAM[qIndex];
+  const currentExamQ = examQuestions[qIndex];
   const minutesStr = String(Math.floor(timeLeft / 60)).padStart(2, "0");
   const secondsStr = String(timeLeft % 60).padStart(2, "0");
 
@@ -147,7 +176,7 @@ export default function ReadingAndExam({
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1E3A5F]/10 px-3 py-1 text-xs font-bold text-[#1E3A5F]">
             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            Graded Readers (Du Chinese) &amp; Thi Thử HSK
+            Graded Readers (Du Chinese) &amp; Thi Thử HSK 1–3
           </span>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
             Luyện Đọc Chạm Từ &amp; Kiểm Tra Năng Lực HSK
@@ -182,7 +211,7 @@ export default function ReadingAndExam({
             }`}
           >
             <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Thi thử HSK Mini ({HSK_MOCK_EXAM.length} câu)
+            Thi thử HSK ({HSK_MOCK_EXAM.length} câu)
           </button>
         </div>
       </div>
@@ -190,9 +219,37 @@ export default function ReadingAndExam({
       {/* MODE A: TAP-TO-TRANSLATE GRADED READERS */}
       {mode === "reader" ? (
         <div className="space-y-6">
+          {/* HSK Filter for Passages */}
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc bài đọc theo cấp HSK">
+            {([0, 1, 2, 3] as const).map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                aria-pressed={readerHskFilter === lvl}
+                onClick={() => {
+                  setReaderHskFilter(lvl);
+                  const nextList =
+                    lvl === 0
+                      ? READING_PASSAGES
+                      : READING_PASSAGES.filter((p) => p.hsk === lvl);
+                  if (nextList.length > 0 && !nextList.some((p) => p.id === activePassage.id)) {
+                    handleSelectPassage(nextList[0]);
+                  }
+                }}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  readerHskFilter === lvl
+                    ? "bg-[#D93829] text-white"
+                    : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
+                }`}
+              >
+                {lvl === 0 ? `Tất cả (${READING_PASSAGES.length} bài)` : `HSK ${lvl}`}
+              </button>
+            ))}
+          </div>
+
           {/* Passage Picker */}
           <div className="grid gap-3 md:grid-cols-3">
-            {READING_PASSAGES.map((p) => {
+            {filteredPassages.map((p) => {
               const isSelected = p.id === activePassage.id;
               return (
                 <button
@@ -457,7 +514,7 @@ export default function ReadingAndExam({
           </div>
         </div>
       ) : (
-        /* MODE B: TIMED HSK MINI MOCK EXAM */
+        /* MODE B: TIMED HSK MOCK EXAM */
         <div className="mx-auto max-w-2xl">
           {examPhase === "start" && (
             <section className="studio-card space-y-6 rounded-3xl p-8 text-center">
@@ -475,22 +532,53 @@ export default function ReadingAndExam({
 
               <div>
                 <h2 className="text-2xl font-extrabold text-[#181A1F]">
-                  Đề Thi Thử HSK 1–2 Mini (Có Bấm Giờ)
+                  Đề Thi Thử HSK 1–3 (Có Bấm Giờ)
                 </h2>
                 <p className="mt-1.5 text-sm text-[#5A616E]">
-                  9 câu tổng hợp 3 kỹ năng trong 5 phút. Đạt từ <strong>60% (6/9 câu)</strong> trở lên đạt chuẩn HSK!
+                  {previewQuestionSet.length} câu tổng hợp 3 kỹ năng trong{" "}
+                  <strong>{previewDurationSec / 60} phút</strong>. Đạt từ{" "}
+                  <strong>60% ({Math.ceil(previewQuestionSet.length * 0.6)}/{previewQuestionSet.length} câu)</strong>{" "}
+                  trở lên đạt chuẩn HSK!
                 </p>
+              </div>
+
+              {/* Exam Length Selector */}
+              <div className="mx-auto flex max-w-sm items-center gap-1.5 rounded-2xl border border-black/10 bg-[#FAF8F4] p-1">
+                <button
+                  type="button"
+                  aria-pressed={examSize === "quick"}
+                  onClick={() => setExamSize("quick")}
+                  className={`flex-1 rounded-xl py-2 text-xs font-bold transition ${
+                    examSize === "quick"
+                      ? "bg-[#181A1F] text-white"
+                      : "text-[#5A616E] hover:text-[#181A1F]"
+                  }`}
+                >
+                  Đề nhanh 9 câu (5p)
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={examSize === "full"}
+                  onClick={() => setExamSize("full")}
+                  className={`flex-1 rounded-xl py-2 text-xs font-bold transition ${
+                    examSize === "full"
+                      ? "bg-[#D93829] text-white"
+                      : "text-[#5A616E] hover:text-[#181A1F]"
+                  }`}
+                >
+                  Đề đầy đủ {HSK_MOCK_EXAM.length} câu (10p)
+                </button>
               </div>
 
               <div className="grid grid-cols-3 gap-3 text-xs font-bold">
                 <div className="rounded-2xl bg-[#FDECEB] p-3.5 text-[#A12317]">
-                  Nghe hiểu · 3 câu
+                  Nghe hiểu · {previewSkillCounts.listening} câu
                 </div>
                 <div className="rounded-2xl bg-[#F4F7FA] p-3.5 text-[#1E3A5F]">
-                  Đọc hiểu · 3 câu
+                  Đọc hiểu · {previewSkillCounts.reading} câu
                 </div>
                 <div className="rounded-2xl bg-[#E6F5F0] p-3.5 text-[#0B6650]">
-                  Ngữ pháp · 3 câu
+                  Ngữ pháp · {previewSkillCounts.grammar} câu
                 </div>
               </div>
 
@@ -499,7 +587,7 @@ export default function ReadingAndExam({
                 onClick={startExam}
                 className="w-full rounded-full bg-[#D93829] px-6 py-3.5 text-sm font-bold text-white shadow-md shadow-[#D93829]/25 hover:bg-[#B42619]"
               >
-                Bắt đầu làm bài thi thử (5:00)
+                Bắt đầu làm bài thi thử ({previewDurationSec / 60}:00)
               </button>
             </section>
           )}
@@ -514,7 +602,7 @@ export default function ReadingAndExam({
                     {SKILL_META[currentExamQ.skill].label} · HSK {currentExamQ.hsk}
                   </span>
                   <span className="text-xs font-bold text-[#5A616E]">
-                    Câu {qIndex + 1}/{HSK_MOCK_EXAM.length}
+                    Câu {qIndex + 1}/{examQuestions.length}
                   </span>
                 </div>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDF3E3] px-3 py-1 font-mono-code text-xs font-extrabold text-[#9A5511]">
@@ -526,7 +614,7 @@ export default function ReadingAndExam({
               <div className="h-2 overflow-hidden rounded-full bg-black/8">
                 <div
                   className="h-full rounded-full bg-[#0F8B6D] transition-all duration-300"
-                  style={{ width: `${((qIndex + 1) / HSK_MOCK_EXAM.length) * 100}%` }}
+                  style={{ width: `${((qIndex + 1) / examQuestions.length) * 100}%` }}
                 />
               </div>
 
@@ -593,7 +681,7 @@ export default function ReadingAndExam({
                   onClick={handleExamNext}
                   className="rounded-full bg-[#0F8B6D] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#0B6F57] disabled:opacity-45"
                 >
-                  {qIndex + 1 === HSK_MOCK_EXAM.length ? "Nộp bài & Chấm điểm" : "Câu tiếp theo →"}
+                  {qIndex + 1 === examQuestions.length ? "Nộp bài & Chấm điểm" : "Câu tiếp theo →"}
                 </button>
               </div>
             </section>
@@ -622,7 +710,7 @@ export default function ReadingAndExam({
                   }`}
                 >
                   {examSummary.passed
-                    ? "CHÚC MỪNG! BẠN ĐẠT CHUẨN HSK MINI (≥60%)"
+                    ? "CHÚC MỪNG! BẠN ĐẠT CHUẨN HSK (≥60%)"
                     : "CHƯA ĐẠT (DƯỚI 60%) — HÃY XEM LỜI GIẢI & ÔN LẠI CÁC CÂU SAI!"}
                 </p>
 
@@ -641,22 +729,31 @@ export default function ReadingAndExam({
                   })}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={startExam}
-                  className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#181A1F] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#D93829]"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  Làm lại đề thi
-                </button>
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={startExam}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#181A1F] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#D93829]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Làm lại đề này
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExamPhase("start")}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-black/12 bg-white px-5 py-2.5 text-xs font-bold text-[#181A1F] hover:bg-[#F3EEE5]"
+                  >
+                    Đổi độ dài đề thi
+                  </button>
+                </div>
               </div>
 
               {/* Detailed Solutions */}
               <div className="studio-card space-y-3 rounded-3xl p-6">
                 <h3 className="text-sm font-extrabold text-[#181A1F]">
-                  Đáp án &amp; Giải thích chi tiết
+                  Đáp án &amp; Giải thích chi tiết ({examQuestions.length} câu)
                 </h3>
-                {HSK_MOCK_EXAM.map((q, idx) => {
+                {examQuestions.map((q, idx) => {
                   const isRight = examAnswers[idx] === q.correctIndex;
                   return (
                     <div
@@ -669,7 +766,7 @@ export default function ReadingAndExam({
                     >
                       <div className="flex items-center justify-between gap-2 font-bold">
                         <span>
-                          Câu {idx + 1} · {SKILL_META[q.skill].label}
+                          Câu {idx + 1} · {SKILL_META[q.skill].label} · HSK {q.hsk}
                         </span>
                         <span className={isRight ? "text-[#0B6650]" : "text-[#A12317]"}>
                           {isRight ? "✓ Đúng" : "✗ Sai"}

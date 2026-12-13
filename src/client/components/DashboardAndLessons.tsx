@@ -4,6 +4,7 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
+  Cloud,
   Download,
   Flame,
   GraduationCap,
@@ -18,6 +19,7 @@ import {
 import { LESSON_UNITS, VOCAB_CARDS } from "../../shared/curriculum";
 import type {
   AppTab,
+  CloudSyncAccount,
   LessonUnit,
   ToneNumber,
   UserProgress,
@@ -26,6 +28,8 @@ import { speakChinese } from "../lib/speechEngine";
 
 interface DashboardAndLessonsProps {
   progress: UserProgress;
+  cloudAccount: CloudSyncAccount | null;
+  onOpenCloudSync: () => void;
   onCompleteLesson: (lessonId: string, xpReward: number) => void;
   onImportProgress: (imported: UserProgress) => void;
   onNavigate: (tab: AppTab) => void;
@@ -41,6 +45,8 @@ const TONE_LABELS: Record<ToneNumber, string> = {
 
 export default function DashboardAndLessons({
   progress,
+  cloudAccount,
+  onOpenCloudSync,
   onCompleteLesson,
   onImportProgress,
   onNavigate,
@@ -240,7 +246,21 @@ export default function DashboardAndLessons({
               Đi đúng thứ tự từng giai đoạn để phát âm chuẩn ngay từ đầu và không bị hổng ngữ pháp khi tự học.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenCloudSync}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] font-bold transition ${
+                cloudAccount
+                  ? "border border-[#0F8B6D]/35 bg-[#E6F5F0] text-[#0B6650] hover:bg-[#d7efe7]"
+                  : "bg-[#0F8B6D] text-white shadow-xs hover:bg-[#0B6F57]"
+              }`}
+            >
+              <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
+              {cloudAccount
+                ? `Cloud D1 · ${cloudAccount.syncCode}`
+                : "Đồng bộ Cloud D1"}
+            </button>
             <button
               type="button"
               onClick={handleExportBackup}

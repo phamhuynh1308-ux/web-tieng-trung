@@ -14,9 +14,16 @@ import {
   Sparkles,
   Sun,
 } from "lucide-react";
-import type { AppTab, SRSRating, ToneNumber, UserProgress } from "../shared/types";
+import type {
+  AppTab,
+  CloudSyncAccount,
+  SRSRating,
+  ToneNumber,
+  UserProgress,
+} from "../shared/types";
 import {
   calculateNextSRS,
+  loadCloudAccount,
   loadProgress,
   recordLessonCompleted,
   recordPronunciationSession,
@@ -31,6 +38,7 @@ import ReadingAndExam from "./components/ReadingAndExam";
 import HanziWriterStudio from "./components/HanziWriterStudio";
 import FlashcardsSRS from "./components/FlashcardsSRS";
 import RoleplayTutor from "./components/RoleplayTutor";
+import CloudSyncModal from "./components/CloudSyncModal";
 
 interface NavItem {
   id: AppTab;
@@ -102,6 +110,10 @@ const NAV_ITEMS: NavItem[] = [
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>("dashboard");
   const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
+  const [cloudAccount, setCloudAccount] = useState<CloudSyncAccount | null>(() =>
+    loadCloudAccount()
+  );
+  const [showCloudModal, setShowCloudModal] = useState(false);
   const [writeChar, setWriteChar] = useState<string>("好");
   const [toastMessage, setToastMessage] = useState<string>("");
   const [darkMode, setDarkMode] = useState<boolean>(() => {
@@ -366,6 +378,8 @@ export default function App() {
         {activeTab === "dashboard" && (
           <DashboardAndLessons
             progress={progress}
+            cloudAccount={cloudAccount}
+            onOpenCloudSync={() => setShowCloudModal(true)}
             onCompleteLesson={handleCompleteLesson}
             onImportProgress={handleImportProgress}
             onNavigate={setActiveTab}
@@ -406,6 +420,27 @@ export default function App() {
           <RoleplayTutor onTurnCompleted={handleRoleplayTurn} />
         )}
       </main>
+
+      {showCloudModal && (
+        <CloudSyncModal
+          account={cloudAccount}
+          progress={progress}
+          onClose={() => setShowCloudModal(false)}
+          onAccountLinked={(acct, pulledProgress) => {
+            setCloudAccount(acct);
+            if (pulledProgress) {
+              setProgress(pulledProgress);
+              setToastMessage(`Đã đồng bộ tiến độ tài khoản ${acct.syncCode} từ Cloudflare D1!`);
+            } else {
+              setToastMessage(`Đã kết nối Cloud D1: ${acct.syncCode}`);
+            }
+          }}
+          onAccountDisconnected={() => {
+            setCloudAccount(null);
+            setToastMessage("Đã ngắt đồng bộ Cloud D1 trên thiết bị này.");
+          }}
+        />
+      )}
 
       {/* Footer */}
       <footer className="hidden border-t border-black/8 bg-[#F3EEE5]/60 py-5 lg:block">
