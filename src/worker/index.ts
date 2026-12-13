@@ -6,6 +6,7 @@ import {
   TONE_PAIR_DRILLS,
   VOCAB_CARDS,
 } from "../shared/curriculum";
+import { GRAMMAR_POINTS } from "../shared/grammar";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -36,6 +37,7 @@ app.get("/api/health", (c) => {
       lessons: LESSON_UNITS.length,
       scenarios: ROLEPLAY_SCENARIOS.length,
       toneDrills: TONE_PAIR_DRILLS.length,
+      grammarPoints: GRAMMAR_POINTS.length,
     },
   });
 });
@@ -47,6 +49,7 @@ app.get("/api/curriculum", (c) => {
     toneDrills: TONE_PAIR_DRILLS,
     lessons: LESSON_UNITS,
     scenarios: ROLEPLAY_SCENARIOS,
+    grammar: GRAMMAR_POINTS,
   });
 });
 

@@ -1,0 +1,590 @@
+import { useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  BookMarked,
+  CheckCircle2,
+  GraduationCap,
+  Layers,
+  RotateCcw,
+  Sparkles,
+  Volume2,
+  XCircle,
+} from "lucide-react";
+import { GRAMMAR_POINTS } from "../../shared/grammar";
+import type { GrammarCategory, GrammarPoint } from "../../shared/types";
+import { speakChinese } from "../lib/speechEngine";
+
+interface GrammarStudioProps {
+  onExerciseCorrect: (grammarId: string, xpGain: number) => void;
+}
+
+const CATEGORY_OPTIONS: ("Tất cả" | GrammarCategory)[] = [
+  "Tất cả",
+  "Cấu trúc cơ bản",
+  "Trợ từ",
+  "Lượng từ & Phó từ",
+  "Câu so sánh & Đặc biệt",
+];
+
+const HSK_OPTIONS: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
+
+export default function GrammarStudio({ onExerciseCorrect }: GrammarStudioProps) {
+  const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
+  const [categoryFilter, setCategoryFilter] = useState<"Tất cả" | GrammarCategory>("Tất cả");
+  const [activeId, setActiveId] = useState<string>(GRAMMAR_POINTS[0].id);
+  const [completedIds, setCompletedIds] = useState<string[]>([]);
+  const [exerciseIdx, setExerciseIdx] = useState<number>(0);
+
+  // Reorder exercise state (indices into currentExercise.tokens)
+  const [pickedTokenIndices, setPickedTokenIndices] = useState<number[]>([]);
+  const [reorderResult, setReorderResult] = useState<"correct" | "wrong" | null>(null);
+
+  // Fill-in-the-blank exercise state
+  const [pickedFill, setPickedFill] = useState<string | null>(null);
+
+  const filteredPoints = useMemo<GrammarPoint[]>(() => {
+    return GRAMMAR_POINTS.filter((p) => {
+      const matchHsk = hskFilter === 0 || p.hsk === hskFilter;
+      const matchCat = categoryFilter === "Tất cả" || p.category === categoryFilter;
+      return matchHsk && matchCat;
+    });
+  }, [hskFilter, categoryFilter]);
+
+  const activePoint: GrammarPoint = useMemo(() => {
+    return (
+      filteredPoints.find((p) => p.id === activeId) ??
+      filteredPoints[0] ??
+      GRAMMAR_POINTS[0]
+    );
+  }, [filteredPoints, activeId]);
+
+  const currentExercise = activePoint.exercises[exerciseIdx] ?? activePoint.exercises[0];
+
+  const resetExerciseState = () => {
+    setPickedTokenIndices([]);
+    setReorderResult(null);
+    setPickedFill(null);
+  };
+
+  const handleSelectPoint = (id: string) => {
+    setActiveId(id);
+    setExerciseIdx(0);
+    resetExerciseState();
+  };
+
+  const handleSwitchExercise = (idx: number) => {
+    setExerciseIdx(idx);
+    resetExerciseState();
+  };
+
+  const markPracticed = (grammarId: string) => {
+    if (!completedIds.includes(grammarId)) {
+      setCompletedIds((prev) => [...prev, grammarId]);
+    }
+    onExerciseCorrect(grammarId, 15);
+  };
+
+  const handlePickToken = (tokenIndex: number) => {
+    if (reorderResult !== null) return;
+    if (pickedTokenIndices.includes(tokenIndex)) return;
+    setPickedTokenIndices((prev) => [...prev, tokenIndex]);
+  };
+
+  const handleUnpickToken = (posInTray: number) => {
+    if (reorderResult !== null) return;
+    setPickedTokenIndices((prev) => prev.filter((_, i) => i !== posInTray));
+  };
+
+  const handleCheckReorder = () => {
+    const tokens = currentExercise.tokens ?? [];
+    const expected = currentExercise.correctOrder ?? [];
+    const userWords = pickedTokenIndices.map((idx) => tokens[idx]);
+    const isRight = userWords.join("") === expected.join("");
+    setReorderResult(isRight ? "correct" : "wrong");
+    if (isRight) {
+      markPracticed(activePoint.id);
+    }
+  };
+
+  const handlePickFill = (option: string) => {
+    if (pickedFill !== null) return;
+    setPickedFill(option);
+    if (option === currentExercise.correctOption) {
+      markPracticed(activePoint.id);
+    }
+  };
+
+  const cleanTrapRightForAudio = activePoint.vnTrap.right.split("/")[0].trim();
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D93829]/10 px-3 py-1 text-xs font-bold text-[#B42619]">
+            <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
+            Ngữ Pháp HSK 1–3 &amp; Luyện Ghép Câu
+          </span>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
+            Phòng Học Ngữ Pháp &amp; Bẫy Lỗi Người Việt
+          </h1>
+          <p className="mt-1 text-sm text-[#5A616E]">
+            Hiểu nhanh công thức, tránh bẫy dịch từng chữ từ tiếng Việt và thực hành ghép câu chuẩn trật tự tiếng Trung.
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[#0F8B6D]/25 bg-[#E6F5F0] px-4 py-2 text-xs font-bold text-[#0B6650]">
+          Đã thực hành: {completedIds.length}/{GRAMMAR_POINTS.length} chủ điểm
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc ngữ pháp theo HSK">
+          {HSK_OPTIONS.map((lvl) => (
+            <button
+              key={lvl}
+              type="button"
+              aria-pressed={hskFilter === lvl}
+              onClick={() => {
+                setHskFilter(lvl);
+                resetExerciseState();
+              }}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                hskFilter === lvl
+                  ? "bg-[#181A1F] text-white"
+                  : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
+              }`}
+            >
+              {lvl === 0 ? "Tất cả HSK" : `HSK ${lvl}`}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo nhóm ngữ pháp">
+          {CATEGORY_OPTIONS.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              aria-pressed={categoryFilter === cat}
+              onClick={() => {
+                setCategoryFilter(cat);
+                resetExerciseState();
+              }}
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                categoryFilter === cat
+                  ? "bg-[#0F8B6D] text-white"
+                  : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Two-Column Studio */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Left List */}
+        <aside className="space-y-2.5 lg:col-span-4">
+          <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#5A616E]">
+            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+            Danh sách chủ điểm ({filteredPoints.length})
+          </h2>
+          {filteredPoints.length === 0 ? (
+            <div className="studio-card rounded-2xl p-6 text-center text-xs text-[#5A616E]">
+              Không có chủ điểm nào khớp bộ lọc.
+            </div>
+          ) : (
+            <ul className="space-y-2">
+              {filteredPoints.map((point) => {
+                const isSelected = point.id === activePoint.id;
+                const done = completedIds.includes(point.id);
+                return (
+                  <li key={point.id}>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectPoint(point.id)}
+                      aria-current={isSelected ? "true" : undefined}
+                      className={`w-full rounded-2xl border p-3.5 text-left transition ${
+                        isSelected
+                          ? "border-[#D93829] bg-white shadow-sm ring-1 ring-[#D93829]/20"
+                          : "border-black/8 bg-white/75 hover:border-black/20 hover:bg-white"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="rounded-md bg-[#F3EEE5] px-2 py-0.5 text-[10px] font-bold text-[#1E3A5F]">
+                          HSK {point.hsk} · {point.category}
+                        </span>
+                        {done && (
+                          <CheckCircle2
+                            className="h-4 w-4 shrink-0 text-[#0F8B6D]"
+                            aria-label="Đã thực hành"
+                          />
+                        )}
+                      </div>
+                      <p className="mt-1.5 text-sm font-extrabold text-[#181A1F]">
+                        {point.title}
+                      </p>
+                      <p className="mt-0.5 truncate font-mono-code text-[11px] text-[#5A616E]">
+                        {point.pattern}
+                      </p>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </aside>
+
+        {/* Right Lesson + Practice */}
+        <section className="space-y-5 lg:col-span-8">
+          {/* A & B: Formula + Vietnamese Trap */}
+          <div className="studio-card space-y-5 rounded-3xl p-6 sm:p-7">
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                <span className="rounded-full bg-[#1E3A5F]/10 px-3 py-1 text-[#1E3A5F]">
+                  HSK {activePoint.hsk}
+                </span>
+                <span className="rounded-full bg-[#F3EEE5] px-3 py-1 text-[#5A616E]">
+                  {activePoint.category}
+                </span>
+              </div>
+              <h2 className="mt-2.5 text-xl font-extrabold text-[#181A1F]">
+                {activePoint.title}
+              </h2>
+              <div className="mt-3 rounded-2xl bg-[#FDF3E3] px-4 py-3 font-mono-code text-sm font-bold text-[#9A5511]">
+                {activePoint.pattern}
+              </div>
+              <p className="mt-3 text-sm leading-relaxed text-[#464D59]">
+                {activePoint.summary}
+              </p>
+            </div>
+
+            {/* Bẫy lỗi người Việt */}
+            <div className="rounded-2xl border border-[#D93829]/20 bg-[#FAF8F4] p-4 sm:p-5">
+              <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#B42619]">
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                Bẫy Lỗi Người Việt Hay Mắc
+              </h3>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-[#D93829]/25 bg-[#FDECEB] p-3.5">
+                  <span className="text-[11px] font-extrabold text-[#A12317]">✗ Hay nói sai</span>
+                  <p lang="zh-Hans" className="mt-1 font-hanzi text-lg font-bold text-[#A12317] line-through">
+                    {activePoint.vnTrap.wrong}
+                  </p>
+                </div>
+                <div className="flex items-start justify-between gap-2 rounded-xl border border-[#0F8B6D]/25 bg-[#E6F5F0] p-3.5">
+                  <div>
+                    <span className="text-[11px] font-extrabold text-[#0B6650]">✓ Nói chuẩn</span>
+                    <p lang="zh-Hans" className="mt-1 font-hanzi text-lg font-bold text-[#0B6650]">
+                      {activePoint.vnTrap.right}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void speakChinese(cleanTrapRightForAudio, 0.9)}
+                    className="rounded-full bg-white p-2 text-[#0F8B6D] shadow-xs ring-1 ring-black/8 hover:bg-[#FAF8F4]"
+                    aria-label={`Nghe câu chuẩn ${cleanTrapRightForAudio}`}
+                  >
+                    <Volume2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+              <p className="mt-3 text-xs leading-relaxed text-[#464D59]">
+                <strong className="font-bold text-[#181A1F]">Giải thích: </strong>
+                {activePoint.vnTrap.reason}
+              </p>
+            </div>
+
+            {/* C: Real Examples */}
+            <div>
+              <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#5A616E]">
+                <BookMarked className="h-4 w-4 text-[#0F8B6D]" aria-hidden="true" />
+                Ví dụ thực tế
+              </h3>
+              <div className="mt-2.5 space-y-2.5">
+                {activePoint.examples.map((ex, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-black/8 bg-[#FAF8F4] px-4 py-3"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p lang="zh-Hans" className="font-hanzi text-lg font-bold text-[#181A1F]">
+                          {ex.hanzi}
+                        </p>
+                        {ex.highlight && (
+                          <span className="rounded-md bg-[#FDF3E3] px-2 py-0.5 font-hanzi text-xs font-bold text-[#9A5511]">
+                            {ex.highlight}
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-mono-code text-xs text-[#1E3A5F]">{ex.pinyin}</p>
+                      <p className="text-xs text-[#5A616E]">{ex.vi}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void speakChinese(ex.hanzi, 0.9)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[#181A1F] ring-1 ring-black/10 hover:bg-[#F3EEE5]"
+                    >
+                      <Volume2 className="h-3.5 w-3.5 text-[#D93829]" aria-hidden="true" />
+                      Nghe
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* D: Interactive Practice (Word-Order Sentence Builder + Fill-in-Blank) */}
+          <div className="studio-card space-y-5 rounded-3xl p-6 sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="flex items-center gap-1.5 text-base font-extrabold text-[#181A1F]">
+                  <Sparkles className="h-4 w-4 text-[#D93829]" aria-hidden="true" />
+                  Thực Hành Ngữ Pháp Tương Tác
+                </h3>
+                <p className="text-xs text-[#5A616E]">
+                  Trả lời đúng để nhận +15 XP và đánh dấu hoàn thành chủ điểm.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {activePoint.exercises.map((ex, idx) => (
+                  <button
+                    key={ex.id}
+                    type="button"
+                    aria-pressed={exerciseIdx === idx}
+                    onClick={() => handleSwitchExercise(idx)}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                      exerciseIdx === idx
+                        ? "bg-[#181A1F] text-white"
+                        : "border border-black/10 bg-[#FAF8F4] text-[#5A616E] hover:text-[#181A1F]"
+                    }`}
+                  >
+                    {ex.type === "reorder" ? "Bài 1 · Ghép câu" : "Bài 2 · Điền từ"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Exercise Type 1: Word-Order Sentence Builder */}
+            {currentExercise.type === "reorder" && (
+              <div className="space-y-4">
+                <p className="text-sm font-bold text-[#181A1F]">{currentExercise.prompt}</p>
+
+                {/* Answer Tray */}
+                <div
+                  aria-label="Khung ghép câu của bạn"
+                  className="flex min-h-[68px] flex-wrap items-center gap-2 rounded-2xl border-2 border-dashed border-black/15 bg-[#FAF8F4] p-3.5"
+                >
+                  {pickedTokenIndices.length === 0 ? (
+                    <span className="text-xs text-[#5A616E]">
+                      Bấm các thẻ từ bên dưới theo đúng trật tự tiếng Trung...
+                    </span>
+                  ) : (
+                    pickedTokenIndices.map((tokenIdx, pos) => {
+                      const word = currentExercise.tokens?.[tokenIdx] ?? "";
+                      return (
+                        <button
+                          key={`${tokenIdx}-${pos}`}
+                          type="button"
+                          onClick={() => handleUnpickToken(pos)}
+                          lang="zh-Hans"
+                          className="rounded-xl bg-[#181A1F] px-3.5 py-2 font-hanzi text-base font-bold text-white shadow-xs transition hover:bg-[#D93829]"
+                        >
+                          {word}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Word Bank */}
+                <div className="flex flex-wrap gap-2">
+                  {(currentExercise.tokens ?? []).map((token, idx) => {
+                    const isUsed = pickedTokenIndices.includes(idx);
+                    return (
+                      <button
+                        key={`${token}-${idx}`}
+                        type="button"
+                        disabled={isUsed || reorderResult !== null}
+                        onClick={() => handlePickToken(idx)}
+                        lang="zh-Hans"
+                        className={`rounded-xl border-2 px-4 py-2 font-hanzi text-base font-bold transition ${
+                          isUsed
+                            ? "border-dashed border-black/10 bg-black/5 text-transparent"
+                            : "border-black/12 bg-white text-[#181A1F] hover:border-[#D93829] hover:bg-[#FDECEB]/40"
+                        }`}
+                      >
+                        {token}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={
+                      pickedTokenIndices.length !== (currentExercise.tokens?.length ?? 0) ||
+                      reorderResult !== null
+                    }
+                    onClick={handleCheckReorder}
+                    className="rounded-full bg-[#D93829] px-6 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#B42619] disabled:opacity-45"
+                  >
+                    Kiểm tra câu
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetExerciseState}
+                    className="inline-flex items-center gap-1 rounded-full border border-black/12 bg-[#FAF8F4] px-4 py-2.5 text-xs font-bold text-[#464D59] hover:bg-[#F3EEE5]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Xếp lại
+                  </button>
+                </div>
+
+                {reorderResult && (
+                  <div className="space-y-2.5" aria-live="polite">
+                    <div
+                      className={`flex items-start gap-2.5 rounded-2xl border p-4 text-xs font-semibold ${
+                        reorderResult === "correct"
+                          ? "border-[#0F8B6D]/30 bg-[#E6F5F0] text-[#0B6650]"
+                          : "border-[#D93829]/30 bg-[#FDECEB] text-[#A12317]"
+                      }`}
+                    >
+                      {reorderResult === "correct" ? (
+                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <XCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                      )}
+                      <div className="flex-1 space-y-1">
+                        <p className="text-sm font-extrabold">
+                          {reorderResult === "correct"
+                            ? "Chính xác! +15 XP"
+                            : "Chưa đúng trật tự tiếng Trung — xem câu chuẩn:"}
+                        </p>
+                        <p lang="zh-Hans" className="font-hanzi text-lg font-bold text-[#181A1F]">
+                          {(currentExercise.correctOrder ?? []).join("")}
+                        </p>
+                        <p className="font-mono-code text-[#1E3A5F]">
+                          {currentExercise.answerPinyin} · {currentExercise.answerVi}
+                        </p>
+                        <p className="text-[#464D59]">{currentExercise.explanation}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void speakChinese((currentExercise.correctOrder ?? []).join(""), 0.9)
+                        }
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[#181A1F] ring-1 ring-black/10 hover:bg-[#FAF8F4]"
+                      >
+                        <Volume2 className="h-3.5 w-3.5 text-[#D93829]" aria-hidden="true" />
+                        Nghe
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Exercise Type 2: Fill in the Blank */}
+            {currentExercise.type === "fill" && (
+              <div className="space-y-4">
+                <p className="text-sm font-bold text-[#181A1F]">{currentExercise.prompt}</p>
+
+                <div className="rounded-2xl bg-[#FAF8F4] p-5 text-center">
+                  <p lang="zh-Hans" className="font-hanzi text-2xl font-bold text-[#181A1F] sm:text-3xl">
+                    {pickedFill
+                      ? currentExercise.sentenceWithBlank?.replace("___", pickedFill)
+                      : currentExercise.sentenceWithBlank}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {(currentExercise.options ?? []).map((opt) => {
+                    const isPicked = pickedFill === opt;
+                    const isRight = opt === currentExercise.correctOption;
+                    let cls =
+                      "border-black/12 bg-white text-[#181A1F] hover:border-[#D93829]";
+                    if (pickedFill !== null) {
+                      if (isRight) cls = "border-[#0F8B6D] bg-[#E6F5F0] text-[#0B6650]";
+                      else if (isPicked) cls = "border-[#D93829] bg-[#FDECEB] text-[#A12317]";
+                      else cls = "border-black/8 bg-[#FAF8F4] opacity-55";
+                    }
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        disabled={pickedFill !== null}
+                        onClick={() => handlePickFill(opt)}
+                        lang="zh-Hans"
+                        className={`rounded-2xl border-2 px-4 py-3 font-hanzi text-lg font-bold transition ${cls}`}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {pickedFill && (
+                  <div className="space-y-2.5" aria-live="polite">
+                    <div
+                      className={`flex items-start gap-2.5 rounded-2xl border p-4 text-xs font-semibold ${
+                        pickedFill === currentExercise.correctOption
+                          ? "border-[#0F8B6D]/30 bg-[#E6F5F0] text-[#0B6650]"
+                          : "border-[#D93829]/30 bg-[#FDECEB] text-[#A12317]"
+                      }`}
+                    >
+                      {pickedFill === currentExercise.correctOption ? (
+                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <XCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                      )}
+                      <div className="flex-1 space-y-1">
+                        <p className="text-sm font-extrabold">
+                          {pickedFill === currentExercise.correctOption
+                            ? "Chính xác! +15 XP"
+                            : `Chưa đúng — đáp án đúng là "${currentExercise.correctOption}"`}
+                        </p>
+                        <p className="font-mono-code text-[#1E3A5F]">
+                          {currentExercise.answerPinyin} · {currentExercise.answerVi}
+                        </p>
+                        <p className="text-[#464D59]">{currentExercise.explanation}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void speakChinese(
+                            (currentExercise.sentenceWithBlank ?? "").replace(
+                              "___",
+                              currentExercise.correctOption ?? ""
+                            ),
+                            0.9
+                          )
+                        }
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[#181A1F] ring-1 ring-black/10 hover:bg-[#FAF8F4]"
+                      >
+                        <Volume2 className="h-3.5 w-3.5 text-[#D93829]" aria-hidden="true" />
+                        Nghe
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={resetExerciseState}
+                      className="inline-flex items-center gap-1 rounded-full border border-black/12 bg-[#FAF8F4] px-4 py-2 text-xs font-bold text-[#464D59] hover:bg-[#F3EEE5]"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      Làm lại câu này
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

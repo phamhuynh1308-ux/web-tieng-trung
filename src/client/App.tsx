@@ -4,6 +4,7 @@ import {
   BookOpen,
   Compass,
   Flame,
+  GraduationCap,
   Layers,
   MessageSquare,
   Mic,
@@ -22,6 +23,7 @@ import {
 import DashboardAndLessons from "./components/DashboardAndLessons";
 import PronunciationCoach from "./components/PronunciationCoach";
 import ToneTrainer from "./components/ToneTrainer";
+import GrammarStudio from "./components/GrammarStudio";
 import HanziWriterStudio from "./components/HanziWriterStudio";
 import FlashcardsSRS from "./components/FlashcardsSRS";
 import RoleplayTutor from "./components/RoleplayTutor";
@@ -55,6 +57,13 @@ const NAV_ITEMS: NavItem[] = [
     shortLabel: "Thanh điệu",
     pageTitle: "Luyện nghe 4 thanh điệu",
     icon: AudioLines,
+  },
+  {
+    id: "grammar",
+    label: "Ngữ pháp",
+    shortLabel: "Ngữ pháp",
+    pageTitle: "Học Ngữ pháp HSK 1–3 & Ghép câu",
+    icon: GraduationCap,
   },
   {
     id: "write",
@@ -168,6 +177,17 @@ export default function App() {
       xp: prev.xp + 10,
       dailyMinutes: prev.dailyMinutes + 1,
     }));
+  };
+
+  const handleGrammarCorrect = (_grammarId: string, xpGain: number) => {
+    updateProgress(
+      (prev) => ({
+        ...prev,
+        xp: prev.xp + xpGain,
+        dailyMinutes: prev.dailyMinutes + 1,
+      }),
+      `Ghép/điền ngữ pháp chính xác · +${xpGain} XP!`
+    );
   };
 
   return (
@@ -299,6 +319,9 @@ export default function App() {
             onRecordTone={handleRecordTone}
           />
         )}
+        {activeTab === "grammar" && (
+          <GrammarStudio onExerciseCorrect={handleGrammarCorrect} />
+        )}
         {activeTab === "write" && (
           <HanziWriterStudio
             initialChar={writeChar}
@@ -333,7 +356,7 @@ export default function App() {
         aria-label="Điều hướng di động"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-black/10 bg-[#FAF8F4]/95 backdrop-blur-md lg:hidden"
       >
-        <ul className="grid grid-cols-6 gap-0.5 px-1 py-1.5">
+        <ul className="grid grid-cols-7 gap-0.5 px-1 py-1.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;

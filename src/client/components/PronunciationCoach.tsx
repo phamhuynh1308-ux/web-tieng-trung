@@ -120,10 +120,13 @@ export default function PronunciationCoach({
   const [micError, setMicError] = useState("");
   const [result, setResult] = useState<PronunciationResult | null>(null);
   const [serverTip, setServerTip] = useState("");
+  const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
   const [activeSyllableIndex, setActiveSyllableIndex] = useState<number>(0);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
   const rafRef = useRef<number | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const autoStopRef = useRef<number | null>(null);
@@ -155,6 +158,14 @@ export default function PronunciationCoach({
       }
       recognitionRef.current = null;
     }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // Ignore already-stopped recorder
+      }
+    }
+    mediaRecorderRef.current = null;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
@@ -165,7 +176,19 @@ export default function PronunciationCoach({
     }
   };
 
-  useEffect(() => cleanupRecording, []);
+  useEffect(() => {
+    return () => {
+      cleanupRecording();
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (recordedAudioUrl) {
+        URL.revokeObjectURL(recordedAudioUrl);
+      }
+    };
+  }, [recordedAudioUrl]);
 
   const fetchServerCoaching = async (
     sentenceId: string,
@@ -231,6 +254,30 @@ export default function PronunciationCoach({
 
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
+
+      if (recordedAudioUrl) {
+        URL.revokeObjectURL(recordedAudioUrl);
+        setRecordedAudioUrl(null);
+      }
+      if (typeof MediaRecorder !== "undefined") {
+        audioChunksRef.current = [];
+        try {
+          const recorder = new MediaRecorder(stream);
+          recorder.ondataavailable = (ev) => {
+            if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+          };
+          recorder.onstop = () => {
+            if (audioChunksRef.current.length > 0) {
+              const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+              setRecordedAudioUrl(URL.createObjectURL(blob));
+            }
+          };
+          recorder.start();
+          mediaRecorderRef.current = recorder;
+        } catch {
+          // Optional playback capture
+        }
+      }
 
       const audioCtx = new AudioContext();
       audioCtxRef.current = audioCtx;
@@ -554,6 +601,19 @@ export default function PronunciationCoach({
                     <CheckCircle2 className="h-3.5 w-3.5 text-[#0F8B6D]" aria-hidden="true" />
                     {result.evaluatedBy === "sample-demo" ? "Chế độ Demo mẫu" : "Thu từ Micro"}
                   </span>
+                  {recordedAudioUrl && (
+                    <div className="mt-3 w-full">
+                      <p className="mb-1 text-[11px] font-bold text-[#1E3A5F]">
+                        Nghe lại giọng của bạn:
+                      </p>
+                      <audio
+                        controls
+                        src={recordedAudioUrl}
+                        aria-label="Bản ghi âm giọng đọc của bạn"
+                        className="h-8 w-full"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 sm:col-span-8">

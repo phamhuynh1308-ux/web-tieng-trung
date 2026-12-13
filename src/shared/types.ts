@@ -172,10 +172,56 @@ export interface UserProgress {
   srs: Record<string, SRSCardState>;
 }
 
+export type GrammarCategory =
+  | "Cấu trúc cơ bản"
+  | "Trợ từ"
+  | "Lượng từ & Phó từ"
+  | "Câu so sánh & Đặc biệt";
+
+export interface GrammarExample {
+  hanzi: string;
+  pinyin: string;
+  vi: string;
+  highlight?: string;
+}
+
+export interface GrammarExercise {
+  id: string;
+  type: "reorder" | "fill";
+  prompt: string;
+  // For "reorder": scrambled Chinese word tokens to arrange into the correct sentence
+  tokens?: string[];
+  correctOrder?: string[];
+  // For "fill": sentence with "___" and options
+  sentenceWithBlank?: string;
+  options?: string[];
+  correctOption?: string;
+  answerPinyin: string;
+  answerVi: string;
+  explanation: string;
+}
+
+export interface GrammarPoint {
+  id: string;
+  hsk: 1 | 2 | 3;
+  category: GrammarCategory;
+  title: string;
+  pattern: string;
+  summary: string;
+  vnTrap: {
+    wrong: string;
+    right: string;
+    reason: string;
+  };
+  examples: GrammarExample[];
+  exercises: GrammarExercise[];
+}
+
 export type AppTab =
   | "dashboard"
   | "speak"
   | "tones"
+  | "grammar"
   | "write"
   | "flashcards"
   | "roleplay";
