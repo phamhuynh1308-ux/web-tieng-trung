@@ -1,0 +1,417 @@
+import { useState } from "react";
+import {
+  CheckCircle2,
+  Flame,
+  Headphones,
+  RefreshCw,
+  Volume2,
+  XCircle,
+} from "lucide-react";
+import { TONE_PAIR_DRILLS } from "../../shared/curriculum";
+import type { ToneNumber, UserProgress } from "../../shared/types";
+import { getToneCurveTemplate, speakChinese } from "../lib/speechEngine";
+
+interface ToneTrainerProps {
+  toneAccuracy: UserProgress["toneAccuracy"];
+  onRecordTone: (tone: ToneNumber, isCorrect: boolean) => void;
+}
+
+const TONES: ToneNumber[] = [1, 2, 3, 4, 5];
+
+const TONE_META: Record<
+  ToneNumber,
+  { title: string; chao: string; hanzi: string; pinyin: string; vi: string; tip: string }
+> = {
+  1: {
+    title: "Thanh 1",
+    chao: "55",
+    hanzi: "妈",
+    pinyin: "mā",
+    vi: "Mẹ",
+    tip: "Cao đều, phẳng ngang như ngân 1 nốt nhạc.",
+  },
+  2: {
+    title: "Thanh 2",
+    chao: "35",
+    hanzi: "麻",
+    pinyin: "má",
+    vi: "Cây gai / tê",
+    tip: "Kéo giọng đi lên rõ như hỏi 'Hả?'.",
+  },
+  3: {
+    title: "Thanh 3",
+    chao: "214",
+    hanzi: "马",
+    pinyin: "mǎ",
+    vi: "Con ngựa",
+    tip: "Hạ trầm sâu xuống đáy giọng rồi nhích nhẹ lên.",
+  },
+  4: {
+    title: "Thanh 4",
+    chao: "51",
+    hanzi: "骂",
+    pinyin: "mà",
+    vi: "Mắng",
+    tip: "Rơi mạnh, nhanh và dứt khoát từ trên xuống.",
+  },
+  5: {
+    title: "Thanh nhẹ",
+    chao: "Nhẹ",
+    hanzi: "好吗",
+    pinyin: "ma",
+    vi: "Trợ từ hỏi",
+    tip: "Ngắn, nhẹ, thả lỏng hoàn toàn, không nhấn.",
+  },
+};
+
+const SANDHI_RULES = [
+  {
+    title: "Thanh 3 + Thanh 3 → Thanh 2 + Thanh 3",
+    exampleHanzi: "你好",
+    examplePinyin: "nǐ hǎo → ní hǎo",
+    desc: "Hai thanh 3 đứng cạnh nhau, chữ đầu đọc thành thanh 2 cho nhẹ cổ họng.",
+  },
+  {
+    title: "不 (bù) + Thanh 4 → bú (Thanh 2)",
+    exampleHanzi: "不对",
+    examplePinyin: "bù duì → bú duì",
+    desc: "Chữ 不 vốn là thanh 4, gặp thanh 4 ngay sau đổi lên thanh 2.",
+  },
+  {
+    title: "一 (yī) + Thanh 4 → yí · 一 + Thanh 1/2/3 → yì",
+    exampleHanzi: "一个",
+    examplePinyin: "yī gè → yí gè · 一杯 → yì bēi",
+    desc: "Chữ 一 tự đổi thanh điệu tùy theo thanh đứng ngay phía sau nó.",
+  },
+];
+
+function tonePointsToPolyline(tone: ToneNumber): string {
+  const pts = getToneCurveTemplate(tone, 12);
+  return pts
+    .map((val, idx) => {
+      const x = 8 + (idx / Math.max(1, pts.length - 1)) * 84;
+      const y = 6 + ((5 - val) / 4) * 36;
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+}
+
+export default function ToneTrainer({
+  toneAccuracy,
+  onRecordTone,
+}: ToneTrainerProps) {
+  const [drillIndex, setDrillIndex] = useState(0);
+  const [targetSide, setTargetSide] = useState<"A" | "B">("A");
+  const [selectedSide, setSelectedSide] = useState<"A" | "B" | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [speed, setSpeed] = useState<1.0 | 0.7>(1.0);
+  const [streak, setStreak] = useState(0);
+  const [sessionStats, setSessionStats] = useState({ correct: 0, total: 0 });
+
+  const currentDrill = TONE_PAIR_DRILLS[drillIndex % TONE_PAIR_DRILLS.length];
+  const targetWord = targetSide === "A" ? currentDrill.wordA : currentDrill.wordB;
+  const answered = selectedSide !== null;
+  const isCorrect = selectedSide === targetSide;
+
+  const handlePlayAudio = async (rateOverride?: number) => {
+    setIsPlaying(true);
+    await speakChinese(targetWord.hanzi, rateOverride ?? speed);
+    setIsPlaying(false);
+  };
+
+  const handleChoose = (side: "A" | "B") => {
+    if (answered) return;
+    setSelectedSide(side);
+    const correct = side === targetSide;
+    setStreak((prev) => (correct ? prev + 1 : 0));
+    setSessionStats((prev) => ({
+      correct: prev.correct + (correct ? 1 : 0),
+      total: prev.total + 1,
+    }));
+
+    // Ghi nhận đúng thanh điệu khác biệt của từ mục tiêu
+    const diffToneIndex = currentDrill.wordA.tones.findIndex(
+      (t, idx) => t !== currentDrill.wordB.tones[idx]
+    );
+    const trackedTone =
+      targetWord.tones[diffToneIndex >= 0 ? diffToneIndex : 0] ?? targetWord.tones[0];
+    onRecordTone(trackedTone, correct);
+  };
+
+  const nextQuestion = () => {
+    const nextIdx = (drillIndex + 1) % TONE_PAIR_DRILLS.length;
+    setDrillIndex(nextIdx);
+    setTargetSide(Math.random() >= 0.5 ? "A" : "B");
+    setSelectedSide(null);
+  };
+
+  const accuracyPct = (tone: ToneNumber) => {
+    const stat = toneAccuracy[tone];
+    if (!stat || stat.total === 0) return 0;
+    return Math.round((stat.correct / stat.total) * 100);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1E3A5F]/10 px-3 py-1 text-xs font-bold text-[#1E3A5F]">
+          <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
+          Phòng Luyện Tai &amp; 4 Thanh Điệu
+        </span>
+        <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
+          Làm Chủ 4 Thanh Điệu &amp; Cặp Từ Dễ Nhầm
+        </h1>
+        <p className="mt-1 text-sm text-[#5A616E]">
+          Nghe trực quan đường cao độ chuẩn và phân biệt các cặp tối thiểu kinh điển như 买 (mua) – 卖 (bán), 睡觉 (ngủ) – 水饺 (sủi cảo).
+        </p>
+      </div>
+
+      {/* Bảng 4 thanh điệu + thanh nhẹ */}
+      <section aria-label="Bảng 4 thanh điệu tiếng Trung" className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {TONES.map((tone) => {
+          const meta = TONE_META[tone];
+          const pct = accuracyPct(tone);
+          return (
+            <div
+              key={tone}
+              className="studio-card flex flex-col items-center rounded-2xl p-4 text-center transition hover:border-[#D93829]/40"
+            >
+              <div className="flex w-full items-center justify-between text-[11px] font-bold">
+                <span className="text-[#181A1F]">{meta.title}</span>
+                <span className="rounded-md bg-[#F3EEE5] px-1.5 py-0.5 font-mono-code text-[#5A616E]">
+                  {meta.chao}
+                </span>
+              </div>
+
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 100 48"
+                className="my-2 h-12 w-full"
+              >
+                <line x1={6} y1={12} x2={94} y2={12} stroke="rgba(24,26,31,0.08)" strokeWidth={1} />
+                <line x1={6} y1={36} x2={94} y2={36} stroke="rgba(24,26,31,0.08)" strokeWidth={1} />
+                <polyline
+                  points={tonePointsToPolyline(tone)}
+                  fill="none"
+                  stroke="#D93829"
+                  strokeWidth={4}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+
+              <p lang="zh-Hans" className="font-hanzi text-2xl font-bold text-[#181A1F]">
+                {meta.hanzi}
+              </p>
+              <p className="font-mono-code text-xs font-semibold text-[#1E3A5F]">{meta.pinyin}</p>
+              <p className="mt-0.5 text-xs font-medium text-[#0F8B6D]">{meta.vi}</p>
+              <p className="mt-1.5 flex-1 text-[11px] leading-snug text-[#5A616E]">{meta.tip}</p>
+
+              <div className="mt-auto flex w-full items-center justify-between border-t border-black/8 pt-2.5">
+                <button
+                  type="button"
+                  onClick={() => void speakChinese(meta.hanzi, 0.85)}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#FAF8F4] px-2.5 py-1 text-[11px] font-bold text-[#181A1F] hover:bg-[#F3EEE5]"
+                  aria-label={`Nghe mẫu ${meta.title} (${meta.hanzi})`}
+                >
+                  <Volume2 className="h-3.5 w-3.5 text-[#D93829]" aria-hidden="true" />
+                  Nghe
+                </button>
+                <span className="text-[11px] font-bold text-[#5A616E]">Chuẩn {pct}%</span>
+              </div>
+            </div>
+          );
+        })}
+      </section>
+
+      {/* Luyện nghe cặp từ tối thiểu */}
+      <section className="studio-card rounded-3xl p-6 sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 text-lg font-extrabold text-[#181A1F]">
+              <Headphones className="h-5 w-5 text-[#D93829]" aria-hidden="true" />
+              Luyện Nghe Cặp Từ Dễ Nhầm
+            </h2>
+            <p className="text-xs text-[#5A616E]">
+              Bấm nghe âm thanh rồi chọn đúng từ bạn nghe được ({sessionStats.correct}/{sessionStats.total} câu đúng phiên này)
+            </p>
+          </div>
+          {streak > 0 && (
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#FDF3E3] px-3 py-1.5 text-xs font-bold text-[#9A5511]">
+              <Flame className="h-4 w-4 text-[#D9821E]" aria-hidden="true" />
+              Chuỗi đúng: {streak}
+            </div>
+          )}
+        </div>
+
+        {/* Audio Trigger Row */}
+        <div className="my-6 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => void handlePlayAudio()}
+            disabled={isPlaying}
+            className="inline-flex items-center gap-2 rounded-full bg-[#D93829] px-7 py-3.5 text-sm font-bold text-white shadow-md shadow-[#D93829]/25 transition hover:bg-[#B42619] disabled:opacity-60"
+          >
+            {isPlaying ? (
+              <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Volume2 className="h-4 w-4" aria-hidden="true" />
+            )}
+            Nghe từ cần đoán ({speed === 1.0 ? "Chuẩn 1.0x" : "Chậm 0.7x"})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const nextSpeed = speed === 1.0 ? 0.7 : 1.0;
+              setSpeed(nextSpeed);
+              void handlePlayAudio(nextSpeed);
+            }}
+            className="rounded-full border border-black/12 bg-[#FAF8F4] px-4 py-3 text-xs font-bold text-[#181A1F] hover:bg-[#F3EEE5]"
+          >
+            Đổi tốc độ ({speed === 1.0 ? "0.7x chậm" : "1.0x chuẩn"})
+          </button>
+        </div>
+
+        {/* Two Choices */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {(["A", "B"] as const).map((side) => {
+            const word = side === "A" ? currentDrill.wordA : currentDrill.wordB;
+            const isTarget = side === targetSide;
+            const isPicked = side === selectedSide;
+            let cardClass =
+              "border-black/10 bg-[#FAF8F4]/70 hover:border-[#D93829] hover:bg-white";
+            if (answered) {
+              if (isTarget) {
+                cardClass = "border-[#0F8B6D] bg-[#E6F5F0]";
+              } else if (isPicked) {
+                cardClass = "border-[#D93829] bg-[#FDECEB]";
+              } else {
+                cardClass = "border-black/8 bg-[#FAF8F4]/40 opacity-65";
+              }
+            }
+
+            return (
+              <button
+                key={side}
+                type="button"
+                disabled={answered}
+                onClick={() => handleChoose(side)}
+                className={`rounded-2xl border-2 p-5 text-left transition ${cardClass}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span lang="zh-Hans" className="font-hanzi text-3xl font-bold text-[#181A1F]">
+                      {word.hanzi}
+                    </span>
+                    <p className="mt-1 font-mono-code text-sm font-semibold text-[#1E3A5F]">
+                      {word.pinyin}
+                    </p>
+                  </div>
+                  <div className="flex gap-1">
+                    {word.tones.map((t, idx) => (
+                      <span
+                        key={idx}
+                        className="rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-[#5A616E] ring-1 ring-black/10"
+                      >
+                        T{t}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <p className="mt-2 text-xs font-medium text-[#464D59]">{word.meaning}</p>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Feedback */}
+        {answered && (
+          <div className="mt-5 space-y-3" aria-live="polite">
+            <div
+              className={`flex items-center gap-2.5 rounded-2xl border px-4 py-3 text-sm font-bold ${
+                isCorrect
+                  ? "border-[#0F8B6D]/30 bg-[#E6F5F0] text-[#0B6650]"
+                  : "border-[#D93829]/30 bg-[#FDECEB] text-[#A12317]"
+              }`}
+            >
+              {isCorrect ? (
+                <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+              ) : (
+                <XCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {isCorrect
+                  ? `Chính xác! Đáp án là ${targetWord.hanzi} (${targetWord.pinyin}).`
+                  : `Chưa đúng — đáp án đúng là ${targetWord.hanzi} (${targetWord.pinyin} · ${targetWord.meaning}).`}
+              </span>
+            </div>
+
+            <div className="rounded-2xl border-l-4 border-[#1E3A5F] bg-[#F4F7FA] px-4 py-3 text-xs leading-relaxed text-[#1E3A5F]">
+              <strong className="font-bold">Mẹo phân biệt: </strong>
+              {currentDrill.contrastTip}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => void speakChinese(currentDrill.wordA.hanzi, 0.8)}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-[#181A1F] ring-1 ring-black/10 hover:bg-[#F3EEE5]"
+                >
+                  <Volume2 className="h-3.5 w-3.5 text-[#D93829]" aria-hidden="true" />
+                  Nghe {currentDrill.wordA.hanzi}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void speakChinese(currentDrill.wordB.hanzi, 0.8)}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-[#181A1F] ring-1 ring-black/10 hover:bg-[#F3EEE5]"
+                >
+                  <Volume2 className="h-3.5 w-3.5 text-[#0F8B6D]" aria-hidden="true" />
+                  Nghe {currentDrill.wordB.hanzi}
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={nextQuestion}
+                className="rounded-full bg-[#0F8B6D] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#0B6F57]"
+              >
+                Câu tiếp theo →
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Quy tắc biến điệu */}
+      <section className="studio-card rounded-3xl p-6">
+        <h2 className="text-base font-extrabold text-[#181A1F]">
+          3 Quy Tắc Biến Điệu Vàng (Nghe Là Nói Như Người Bản Xứ)
+        </h2>
+        <div className="mt-4 grid gap-3 md:grid-cols-3">
+          {SANDHI_RULES.map((rule) => (
+            <div key={rule.title} className="rounded-2xl border border-black/8 bg-[#FAF8F4] p-4">
+              <p className="text-xs font-extrabold text-[#D93829]">{rule.title}</p>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <div>
+                  <span lang="zh-Hans" className="font-hanzi text-xl font-bold text-[#181A1F]">
+                    {rule.exampleHanzi}
+                  </span>
+                  <p className="font-mono-code text-xs text-[#1E3A5F]">{rule.examplePinyin}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void speakChinese(rule.exampleHanzi, 0.85)}
+                  className="rounded-full bg-white p-2 text-[#181A1F] shadow-sm ring-1 ring-black/10 hover:bg-[#F3EEE5]"
+                  aria-label={`Nghe ví dụ ${rule.exampleHanzi}`}
+                >
+                  <Volume2 className="h-4 w-4 text-[#D93829]" aria-hidden="true" />
+                </button>
+              </div>
+              <p className="mt-2 text-xs text-[#5A616E]">{rule.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,181 @@
+export type ToneNumber = 1 | 2 | 3 | 4 | 5;
+
+export interface SyllableInfo {
+  hanzi: string;
+  pinyin: string;
+  tone: ToneNumber;
+  ipa: string;
+  vnTip: string;
+  commonMistake?: string;
+  sandhiNote?: string;
+}
+
+export interface PronunciationSentence {
+  id: string;
+  hsk: 1 | 2 | 3;
+  topic: string;
+  hanzi: string;
+  pinyin: string;
+  vietnamese: string;
+  difficulty: "Dễ" | "Trung bình" | "Khó";
+  focusTip: string;
+  syllables: SyllableInfo[];
+}
+
+export interface SyllableScore {
+  hanzi: string;
+  pinyin: string;
+  tone: ToneNumber;
+  score: number;
+  status: "perfect" | "close" | "needs_work";
+  pitchMatch: number;
+  feedback: string;
+  vnTip: string;
+  ipa: string;
+}
+
+export interface PronunciationResult {
+  overallScore: number;
+  toneScore: number;
+  articulationScore: number;
+  fluencyScore: number;
+  intonationScore: number;
+  transcript: string;
+  syllables: SyllableScore[];
+  pitchPoints: number[];
+  targetPitchPoints: number[];
+  coachAdvice: string;
+  evaluatedBy: "live-mic" | "sample-demo" | "worker-api";
+}
+
+export interface VocabCard {
+  id: string;
+  hsk: 1 | 2 | 3;
+  topic: string;
+  hanzi: string;
+  pinyin: string;
+  tones: ToneNumber[];
+  hanViet: string;
+  vietnamese: string;
+  radical: string;
+  radicalMeaning: string;
+  strokeCount: number;
+  mnemonic: string;
+  exampleHanzi: string;
+  examplePinyin: string;
+  exampleVi: string;
+}
+
+export interface TonePairDrill {
+  id: string;
+  wordA: {
+    hanzi: string;
+    pinyin: string;
+    tones: ToneNumber[];
+    meaning: string;
+  };
+  wordB: {
+    hanzi: string;
+    pinyin: string;
+    tones: ToneNumber[];
+    meaning: string;
+  };
+  contrastTip: string;
+}
+
+export interface LessonQuizItem {
+  id: string;
+  type: "meaning" | "pinyin" | "tone" | "sentence";
+  prompt: string;
+  hanzi?: string;
+  pinyin?: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface LessonUnit {
+  id: string;
+  hsk: 1 | 2 | 3;
+  order: number;
+  title: string;
+  subtitle: string;
+  icon: string;
+  xpReward: number;
+  vocabIds: string[];
+  grammarNote: {
+    title: string;
+    pattern: string;
+    explanation: string;
+    examples: { hanzi: string; pinyin: string; vi: string }[];
+  };
+  quiz: LessonQuizItem[];
+}
+
+export interface RoleplayScenario {
+  id: string;
+  title: string;
+  subtitle: string;
+  hsk: 1 | 2 | 3;
+  icon: string;
+  personaName: string;
+  personaRole: string;
+  openingLine: {
+    hanzi: string;
+    pinyin: string;
+    vi: string;
+  };
+  suggestedReplies: {
+    hanzi: string;
+    pinyin: string;
+    vi: string;
+  }[];
+  keyVocab: string[];
+}
+
+export interface RoleplayMessage {
+  id: string;
+  role: "ai" | "user";
+  hanzi: string;
+  pinyin?: string;
+  vi?: string;
+  coaching?: {
+    score: number;
+    naturalnessTip: string;
+    correctedHanzi?: string;
+    correctedPinyin?: string;
+  };
+  timestamp: number;
+}
+
+export type SRSRating = "again" | "hard" | "good" | "easy";
+
+export interface SRSCardState {
+  cardId: string;
+  interval: number;
+  easeFactor: number;
+  repetitions: number;
+  nextReview: number;
+  lastRating?: SRSRating;
+}
+
+export interface UserProgress {
+  xp: number;
+  streak: number;
+  lastStudyDate: string;
+  dailyMinutes: number;
+  dailyGoalMinutes: number;
+  completedLessonIds: string[];
+  avgPronunciationScore: number;
+  pronunciationHistory: { date: string; score: number; sentenceId: string }[];
+  toneAccuracy: Record<ToneNumber, { correct: number; total: number }>;
+  srs: Record<string, SRSCardState>;
+}
+
+export type AppTab =
+  | "dashboard"
+  | "speak"
+  | "tones"
+  | "write"
+  | "flashcards"
+  | "roleplay";

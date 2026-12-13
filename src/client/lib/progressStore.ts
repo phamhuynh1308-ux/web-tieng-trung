@@ -1,0 +1,244 @@
+import type {
+  SRSCardState,
+  SRSRating,
+  ToneNumber,
+  UserProgress,
+} from "../../shared/types";
+
+const STORAGE_KEY = "hanngu_speak_progress_v1";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function getTodayISO(): string {
+  const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+}
+
+export function getDefaultProgress(): UserProgress {
+  return {
+    xp: 120,
+    streak: 3,
+    lastStudyDate: getTodayISO(),
+    dailyMinutes: 8,
+    dailyGoalMinutes: 15,
+    completedLessonIds: [],
+    avgPronunciationScore: 82,
+    pronunciationHistory: [],
+    toneAccuracy: {
+      1: { correct: 18, total: 20 },
+      2: { correct: 15, total: 20 },
+      3: { correct: 13, total: 20 },
+      4: { correct: 17, total: 20 },
+      5: { correct: 16, total: 18 },
+    },
+    srs: {},
+  };
+}
+
+export function loadProgress(): UserProgress {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) {
+      const parsed: unknown = JSON.parse(stored);
+      if (parsed && typeof parsed === "object") {
+        const defaults = getDefaultProgress();
+        const obj = parsed as Partial<UserProgress>;
+        return {
+          ...defaults,
+          ...obj,
+          toneAccuracy: {
+            ...defaults.toneAccuracy,
+            ...(obj.toneAccuracy ?? {}),
+          },
+          srs: obj.srs ?? {},
+        };
+      }
+    }
+  } catch {
+    // Fallback to clean defaults on corrupt storage
+  }
+  return getDefaultProgress();
+}
+
+export function saveProgress(progress: UserProgress): void {
+  try {
+    const json = JSON.stringify(progress);
+    localStorage.setItem(STORAGE_KEY, json);
+
+    fetch("/api/progress/local-learner", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: json,
+      keepalive: true,
+    }).catch(() => {
+      // Ignore offline/network sync failures silently
+    });
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+/**
+ * Thuật toán ôn tập ngắt quãng SM-2 (đã sửa hoàn chỉnh từ bản nháp của Qwen).
+ */
+export function calculateNextSRS(
+  cardId: string,
+  prev: SRSCardState | undefined,
+  rating: SRSRating
+): SRSCardState {
+  const now = Date.now();
+  const prevInterval = prev?.interval ?? 0;
+  const prevReps = prev?.repetitions ?? 0;
+  const prevEf = prev?.easeFactor ?? 2.5;
+
+  if (rating === "again") {
+    return {
+      cardId,
+      interval: 0,
+      repetitions: 0,
+      easeFactor: Math.max(1.3, Number((prevEf - 0.2).toFixed(2))),
+      nextReview: now + 60_000,
+      lastRating: rating,
+    };
+  }
+
+  if (rating === "hard") {
+    const easeFactor = Math.max(1.3, Number((prevEf - 0.15).toFixed(2)));
+    if (prevReps === 0) {
+      return {
+        cardId,
+        interval: 0,
+        repetitions: 1,
+        easeFactor,
+        nextReview: now + 10 * 60_000,
+        lastRating: rating,
+      };
+    }
+    const interval = Math.max(1, Math.round(prevInterval * 1.2));
+    return {
+      cardId,
+      interval,
+      repetitions: prevReps + 1,
+      easeFactor,
+      nextReview: now + interval * DAY_MS,
+      lastRating: rating,
+    };
+  }
+
+  if (rating === "good") {
+    const interval =
+      prevReps === 0
+        ? 1
+        : prevReps === 1
+          ? 3
+          : Math.max(1, Math.round(prevInterval * prevEf));
+    return {
+      cardId,
+      interval,
+      repetitions: prevReps + 1,
+      easeFactor: prevEf,
+      nextReview: now + interval * DAY_MS,
+      lastRating: rating,
+    };
+  }
+
+  // easy
+  const interval =
+    prevReps === 0 ? 4 : Math.max(2, Math.round(prevInterval * prevEf * 1.3));
+  return {
+    cardId,
+    interval,
+    repetitions: prevReps + 1,
+    easeFactor: Number((prevEf + 0.15).toFixed(2)),
+    nextReview: now + interval * DAY_MS,
+    lastRating: rating,
+  };
+}
+
+function cloneToneAccuracy(
+  toneAccuracy: UserProgress["toneAccuracy"]
+): UserProgress["toneAccuracy"] {
+  return {
+    1: { ...toneAccuracy[1] },
+    2: { ...toneAccuracy[2] },
+    3: { ...toneAccuracy[3] },
+    4: { ...toneAccuracy[4] },
+    5: { ...toneAccuracy[5] },
+  };
+}
+
+export function recordPronunciationSession(
+  progress: UserProgress,
+  sentenceId: string,
+  overallScore: number,
+  syllableResults: { tone: ToneNumber; score: number }[]
+): UserProgress {
+  const xpGain = overallScore >= 85 ? 30 : overallScore >= 65 ? 20 : 15;
+  const newToneAccuracy = cloneToneAccuracy(progress.toneAccuracy);
+
+  for (const item of syllableResults) {
+    newToneAccuracy[item.tone].total += 1;
+    if (item.score >= 75) {
+      newToneAccuracy[item.tone].correct += 1;
+    }
+  }
+
+  const today = getTodayISO();
+  const newHistory = [
+    ...progress.pronunciationHistory,
+    { date: today, score: overallScore, sentenceId },
+  ].slice(-20);
+
+  const avgPronunciationScore = Math.round(
+    newHistory.reduce((sum, item) => sum + item.score, 0) / newHistory.length
+  );
+
+  const isNewDay = progress.lastStudyDate !== today;
+
+  return {
+    ...progress,
+    xp: progress.xp + xpGain,
+    streak: isNewDay ? progress.streak + 1 : progress.streak,
+    lastStudyDate: today,
+    dailyMinutes: isNewDay ? 2 : progress.dailyMinutes + 2,
+    toneAccuracy: newToneAccuracy,
+    pronunciationHistory: newHistory,
+    avgPronunciationScore,
+  };
+}
+
+export function recordToneDrill(
+  progress: UserProgress,
+  tone: ToneNumber,
+  isCorrect: boolean
+): UserProgress {
+  const newToneAccuracy = cloneToneAccuracy(progress.toneAccuracy);
+  newToneAccuracy[tone].total += 1;
+  if (isCorrect) {
+    newToneAccuracy[tone].correct += 1;
+  }
+
+  return {
+    ...progress,
+    xp: progress.xp + (isCorrect ? 10 : 2),
+    dailyMinutes: progress.dailyMinutes + 1,
+    toneAccuracy: newToneAccuracy,
+  };
+}
+
+export function recordLessonCompleted(
+  progress: UserProgress,
+  lessonId: string,
+  xpReward: number
+): UserProgress {
+  const alreadyDone = progress.completedLessonIds.includes(lessonId);
+  const completedLessonIds = alreadyDone
+    ? progress.completedLessonIds
+    : [...progress.completedLessonIds, lessonId];
+
+  return {
+    ...progress,
+    xp: progress.xp + (alreadyDone ? Math.round(xpReward / 2) : xpReward),
+    dailyMinutes: progress.dailyMinutes + 4,
+    completedLessonIds,
+  };
+}
