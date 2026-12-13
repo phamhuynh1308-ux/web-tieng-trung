@@ -8,6 +8,7 @@ import {
 } from "../shared/curriculum";
 import { GRAMMAR_POINTS } from "../shared/grammar";
 import { HSK_MOCK_EXAM, READING_PASSAGES } from "../shared/readersAndExam";
+import { registerMultiUserRoutes } from "./auth";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -56,12 +57,15 @@ function generateSyncCode(): string {
 app.get("/api/health", async (c) => {
   let d1Connected = false;
   let cloudProfiles = 0;
+  let registeredUsers = 0;
   try {
-    const row = await c.env.DB.prepare(
-      "SELECT COUNT(*) AS count FROM user_profiles"
-    ).first<{ count: number }>();
+    const [syncRow, userRow] = await Promise.all([
+      c.env.DB.prepare("SELECT COUNT(*) AS count FROM user_profiles").first<{ count: number }>(),
+      c.env.DB.prepare("SELECT COUNT(*) AS count FROM users").first<{ count: number }>(),
+    ]);
     d1Connected = true;
-    cloudProfiles = Number(row?.count ?? 0);
+    cloudProfiles = Number(syncRow?.count ?? 0);
+    registeredUsers = Number(userRow?.count ?? 0);
   } catch {
     d1Connected = false;
   }
@@ -69,10 +73,11 @@ app.get("/api/health", async (c) => {
   return c.json({
     ok: true,
     app: "HánNgữ Speak (汉语说)",
-    version: "3.0",
+    version: "4.0",
     runtime: "cloudflare-workers",
     d1Connected,
     cloudProfiles,
+    registeredUsers,
     timestamp: new Date().toISOString(),
     counts: {
       sentences: PRONUNCIATION_SENTENCES.length,
@@ -87,6 +92,9 @@ app.get("/api/health", async (c) => {
     },
   });
 });
+
+// Multi-user Auth, Per-User Roadmap Analytics & Leaderboard routes
+registerMultiUserRoutes(app);
 
 app.get("/api/curriculum", (c) => {
   return c.json({

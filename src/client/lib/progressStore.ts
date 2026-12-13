@@ -199,9 +199,13 @@ export function getDefaultProgress(): UserProgress {
   };
 }
 
-export function loadProgress(): UserProgress {
+function getProgressStorageKey(userId?: string | null): string {
+  return userId ? `hanngu_speak_progress_user_${userId}` : STORAGE_KEY;
+}
+
+export function loadProgress(userId?: string | null): UserProgress {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
+    const stored = localStorage.getItem(getProgressStorageKey(userId));
     if (stored) {
       const parsed: unknown = JSON.parse(stored);
       if (parsed && typeof parsed === "object") {
@@ -224,33 +228,36 @@ export function loadProgress(): UserProgress {
   return getDefaultProgress();
 }
 
-export function saveProgress(progress: UserProgress): void {
+export function saveProgress(progress: UserProgress, userId?: string | null): void {
   try {
     const json = JSON.stringify(progress);
-    localStorage.setItem(STORAGE_KEY, json);
+    localStorage.setItem(getProgressStorageKey(userId), json);
 
-    const cloudAccount = loadCloudAccount();
-    if (cloudAccount) {
-      fetch("/api/sync/push", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          syncCode: cloudAccount.syncCode,
-          pin: cloudAccount.pin,
-          displayName: cloudAccount.displayName,
-          progress,
-        }),
-        keepalive: true,
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: { updatedAt?: string } | null) => {
-          if (data?.updatedAt) {
-            saveCloudAccount({ ...cloudAccount, lastSyncedAt: data.updatedAt });
-          }
+    // For guests using legacy D1 Sync Code, keep syncing seamlessly
+    if (!userId) {
+      const cloudAccount = loadCloudAccount();
+      if (cloudAccount) {
+        fetch("/api/sync/push", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            syncCode: cloudAccount.syncCode,
+            pin: cloudAccount.pin,
+            displayName: cloudAccount.displayName,
+            progress,
+          }),
+          keepalive: true,
         })
-        .catch(() => {
-          // Ignore offline sync failures silently; local progress is already safe
-        });
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data: { updatedAt?: string } | null) => {
+            if (data?.updatedAt) {
+              saveCloudAccount({ ...cloudAccount, lastSyncedAt: data.updatedAt });
+            }
+          })
+          .catch(() => {
+            // Ignore offline sync failures silently; local progress is already safe
+          });
+      }
     }
   } catch {
     // Ignore storage quota errors

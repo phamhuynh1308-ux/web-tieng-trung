@@ -282,6 +282,77 @@ export interface CloudSyncAccount {
   lastSyncedAt: string;
 }
 
+export interface AuthUser {
+  id: string;
+  email: string;
+  displayName: string;
+  targetHsk: 1 | 2 | 3;
+  dailyGoalMinutes: number;
+  avatarColor: string;
+  createdAt: string;
+  lastLoginAt: string;
+}
+
+export type ActivityType =
+  | "account_created"
+  | "lesson_completed"
+  | "pronunciation"
+  | "tone_drill"
+  | "grammar"
+  | "reading_exam"
+  | "hanzi_write"
+  | "flashcard"
+  | "roleplay";
+
+export interface LearningActivity {
+  id: string;
+  activityType: ActivityType;
+  stage: 0 | 1 | 2 | 3 | 4;
+  title: string;
+  score?: number | null;
+  xpEarned: number;
+  durationSec: number;
+  createdAt: string;
+}
+
+export interface StageProgressItem {
+  stage: 0 | 1 | 2 | 3 | 4;
+  label: string;
+  percent: number;
+  detail: string;
+  tab: AppTab;
+}
+
+export interface DailyStudyPoint {
+  date: string; // YYYY-MM-DD
+  label: string; // e.g. "13/12"
+  xp: number;
+  minutes: number;
+  sessions: number;
+}
+
+export interface LeaderboardEntry {
+  userId: string;
+  displayName: string;
+  avatarColor: string;
+  targetHsk: 1 | 2 | 3;
+  xp: number;
+  streak: number;
+  avgElsa: number;
+  completedLessons: number;
+  masteredVocab: number;
+  isCurrentUser?: boolean;
+}
+
+export interface UserRoadmapAnalytics {
+  stages: StageProgressItem[];
+  recommendedStage: 0 | 1 | 2 | 3 | 4;
+  dailyHistory: DailyStudyPoint[];
+  recentActivities: LearningActivity[];
+  leaderboard: LeaderboardEntry[];
+  totalRegisteredUsers: number;
+}
+
 export type AppTab =
   | "dashboard"
   | "speak"

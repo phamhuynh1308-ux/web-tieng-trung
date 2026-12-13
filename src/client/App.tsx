@@ -7,6 +7,7 @@ import {
   Flame,
   GraduationCap,
   Layers,
+  LogIn,
   MessageSquare,
   Mic,
   Moon,
@@ -16,10 +17,13 @@ import {
 } from "lucide-react";
 import type {
   AppTab,
+  AuthUser,
   CloudSyncAccount,
+  LeaderboardEntry,
   SRSRating,
   ToneNumber,
   UserProgress,
+  UserRoadmapAnalytics,
 } from "../shared/types";
 import {
   calculateNextSRS,
@@ -30,6 +34,13 @@ import {
   recordToneDrill,
   saveProgress,
 } from "./lib/progressStore";
+import {
+  fetchCurrentSession,
+  logoutUserAccount,
+  syncAuthenticatedProgress,
+  updateUserProfileGoal,
+  type ActivityPayload,
+} from "./lib/authApi";
 import DashboardAndLessons from "./components/DashboardAndLessons";
 import PronunciationCoach from "./components/PronunciationCoach";
 import ToneTrainer from "./components/ToneTrainer";
@@ -39,6 +50,7 @@ import HanziWriterStudio from "./components/HanziWriterStudio";
 import FlashcardsSRS from "./components/FlashcardsSRS";
 import RoleplayTutor from "./components/RoleplayTutor";
 import CloudSyncModal from "./components/CloudSyncModal";
+import AuthModal from "./components/AuthModal";
 
 interface NavItem {
   id: AppTab;
@@ -110,6 +122,13 @@ const NAV_ITEMS: NavItem[] = [
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>("dashboard");
   const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [roadmapAnalytics, setRoadmapAnalytics] = useState<UserRoadmapAnalytics | null>(null);
+  const [guestLeaderboard, setGuestLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [totalRegisteredUsers, setTotalRegisteredUsers] = useState<number>(0);
+  const [authModalMode, setAuthModalMode] = useState<"login" | "register" | null>(null);
+
   const [cloudAccount, setCloudAccount] = useState<CloudSyncAccount | null>(() =>
     loadCloudAccount()
   );
@@ -126,6 +145,31 @@ export default function App() {
       return false;
     }
   });
+
+  // Restore authenticated D1 session on boot (or load community preview for guests)
+  useEffect(() => {
+    let cancelled = false;
+    fetchCurrentSession().then((res) => {
+      if (cancelled) return;
+      if (res?.authenticated && res.user && res.progress) {
+        setAuthUser(res.user);
+        setProgress(res.progress);
+        saveProgress(res.progress, res.user.id);
+        setRoadmapAnalytics(res.analytics ?? null);
+        if (res.analytics) {
+          setGuestLeaderboard(res.analytics.leaderboard);
+          setTotalRegisteredUsers(res.analytics.totalRegisteredUsers);
+        }
+      } else if (res) {
+        setGuestLeaderboard(res.leaderboard ?? []);
+        setTotalRegisteredUsers(res.totalRegisteredUsers ?? 0);
+      }
+      setAuthLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", darkMode);
@@ -151,14 +195,65 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
-  const updateProgress = (updater: (prev: UserProgress) => UserProgress, toast?: string) => {
+  const updateProgress = (
+    updater: (prev: UserProgress) => UserProgress,
+    toast?: string,
+    activity?: ActivityPayload
+  ) => {
+    let nextProgressSnapshot: UserProgress | null = null;
     setProgress((prev) => {
       const next = updater(prev);
-      saveProgress(next);
+      nextProgressSnapshot = next;
+      saveProgress(next, authUser?.id);
       return next;
     });
+
     if (toast) {
       setToastMessage(toast);
+    }
+
+    if (authUser && nextProgressSnapshot) {
+      void syncAuthenticatedProgress(nextProgressSnapshot, activity).then((freshAnalytics) => {
+        if (freshAnalytics) {
+          setRoadmapAnalytics(freshAnalytics);
+          setGuestLeaderboard(freshAnalytics.leaderboard);
+          setTotalRegisteredUsers(freshAnalytics.totalRegisteredUsers);
+        }
+      });
+    }
+  };
+
+  const handleAuthenticated = (
+    user: AuthUser,
+    userProgress: UserProgress,
+    analytics: UserRoadmapAnalytics
+  ) => {
+    setAuthUser(user);
+    setProgress(userProgress);
+    saveProgress(userProgress, user.id);
+    setRoadmapAnalytics(analytics);
+    setGuestLeaderboard(analytics.leaderboard);
+    setTotalRegisteredUsers(analytics.totalRegisteredUsers);
+    setToastMessage(`Xin chào ${user.displayName}! Đã đồng bộ lộ trình cá nhân.`);
+  };
+
+  const handleLogout = async () => {
+    await logoutUserAccount();
+    setAuthUser(null);
+    setRoadmapAnalytics(null);
+    setProgress(loadProgress(null));
+    setToastMessage("Đã đăng xuất — quay lại chế độ Học thử (Khách).");
+  };
+
+  const handleUpdateGoal = async (targetHsk: 1 | 2 | 3, dailyGoalMinutes: number) => {
+    if (!authUser) return;
+    const res = await updateUserProfileGoal({ targetHsk, dailyGoalMinutes });
+    if (res.ok) {
+      setAuthUser(res.user);
+      updateProgress(
+        (prev) => ({ ...prev, dailyGoalMinutes }),
+        `Đã cập nhật mục tiêu: HSK ${targetHsk} · ${dailyGoalMinutes} phút/ngày`
+      );
     }
   };
 
@@ -170,33 +265,73 @@ export default function App() {
     const xpGain = overallScore >= 85 ? 30 : overallScore >= 65 ? 20 : 15;
     updateProgress(
       (prev) => recordPronunciationSession(prev, sentenceId, overallScore, syllables),
-      `Hoàn thành luyện phát âm (${overallScore}%) · +${xpGain} XP`
+      `Hoàn thành luyện phát âm (${overallScore}%) · +${xpGain} XP`,
+      {
+        activityType: "pronunciation",
+        stage: 1,
+        title: `Chấm phát âm ELSA (${overallScore}%)`,
+        score: overallScore,
+        xpEarned: xpGain,
+        durationSec: 120,
+      }
     );
   };
 
   const handleRecordTone = (tone: ToneNumber, isCorrect: boolean) => {
+    const xpGain = isCorrect ? 10 : 2;
     updateProgress(
       (prev) => recordToneDrill(prev, tone, isCorrect),
-      isCorrect ? "Nghe chuẩn thanh điệu · +10 XP" : undefined
+      isCorrect ? "Nghe chuẩn thanh điệu · +10 XP" : undefined,
+      {
+        activityType: "tone_drill",
+        stage: 0,
+        title: isCorrect ? `Nghe chuẩn Thanh ${tone}` : `Luyện phân biệt Thanh ${tone}`,
+        score: isCorrect ? 100 : 40,
+        xpEarned: xpGain,
+        durationSec: 45,
+      }
     );
   };
 
-  const handleCompleteLesson = (lessonId: string, xpReward: number) => {
+  const handleCompleteLesson = (
+    lessonId: string,
+    xpReward: number,
+    lessonTitle?: string
+  ) => {
     updateProgress(
       (prev) => recordLessonCompleted(prev, lessonId, xpReward),
-      `Hoàn thành bài học · +${xpReward} XP!`
+      `Hoàn thành bài học · +${xpReward} XP!`,
+      {
+        activityType: "lesson_completed",
+        stage: 2,
+        title: lessonTitle ? `Hoàn thành bài: ${lessonTitle}` : `Hoàn thành bài học ${lessonId}`,
+        score: 100,
+        xpEarned: xpReward,
+        durationSec: 240,
+      }
     );
   };
 
   const handleRateCard = (cardId: string, rating: SRSRating) => {
-    updateProgress((prev) => ({
-      ...prev,
-      xp: prev.xp + (rating === "again" ? 2 : 5),
-      srs: {
-        ...prev.srs,
-        [cardId]: calculateNextSRS(cardId, prev.srs[cardId], rating),
-      },
-    }));
+    const xpGain = rating === "again" ? 2 : 5;
+    updateProgress(
+      (prev) => ({
+        ...prev,
+        xp: prev.xp + xpGain,
+        srs: {
+          ...prev.srs,
+          [cardId]: calculateNextSRS(cardId, prev.srs[cardId], rating),
+        },
+      }),
+      undefined,
+      {
+        activityType: "flashcard",
+        stage: 3,
+        title: `Ôn thẻ Flashcard SM-2 (${rating.toUpperCase()})`,
+        xpEarned: xpGain,
+        durationSec: 30,
+      }
+    );
   };
 
   const handlePracticeWrite = (char: string) => {
@@ -209,16 +344,34 @@ export default function App() {
   const handleWriteComplete = (char: string) => {
     updateProgress(
       (prev) => ({ ...prev, xp: prev.xp + 15, dailyMinutes: prev.dailyMinutes + 1 }),
-      `Viết hoàn chỉnh chữ "${char}" · +15 XP!`
+      `Viết hoàn chỉnh chữ "${char}" · +15 XP!`,
+      {
+        activityType: "hanzi_write",
+        stage: 3,
+        title: `Tập viết chuẩn nét chữ “${char}”`,
+        score: 100,
+        xpEarned: 15,
+        durationSec: 60,
+      }
     );
   };
 
   const handleRoleplayTurn = () => {
-    updateProgress((prev) => ({
-      ...prev,
-      xp: prev.xp + 10,
-      dailyMinutes: prev.dailyMinutes + 1,
-    }));
+    updateProgress(
+      (prev) => ({
+        ...prev,
+        xp: prev.xp + 10,
+        dailyMinutes: prev.dailyMinutes + 1,
+      }),
+      undefined,
+      {
+        activityType: "roleplay",
+        stage: 4,
+        title: "Thực hành 1 lượt Hội thoại AI",
+        xpEarned: 10,
+        durationSec: 60,
+      }
+    );
   };
 
   const handleGrammarCorrect = (_grammarId: string, xpGain: number) => {
@@ -228,7 +381,15 @@ export default function App() {
         xp: prev.xp + xpGain,
         dailyMinutes: prev.dailyMinutes + 1,
       }),
-      `Ghép/điền ngữ pháp chính xác · +${xpGain} XP!`
+      `Ghép/điền ngữ pháp chính xác · +${xpGain} XP!`,
+      {
+        activityType: "grammar",
+        stage: 2,
+        title: "Hoàn thành bài tập Ngữ pháp HSK",
+        score: 100,
+        xpEarned: xpGain,
+        durationSec: 60,
+      }
     );
   };
 
@@ -239,14 +400,37 @@ export default function App() {
         xp: prev.xp + xpGain,
         dailyMinutes: prev.dailyMinutes + 2,
       }),
-      message
+      message,
+      {
+        activityType: "reading_exam",
+        stage: 4,
+        title: message.replace(/\s*·\s*\+\d+\s*XP!?$/i, ""),
+        xpEarned: xpGain,
+        durationSec: 120,
+      }
     );
   };
 
   const handleImportProgress = (imported: UserProgress) => {
     setProgress(imported);
-    saveProgress(imported);
+    saveProgress(imported, authUser?.id);
+    if (authUser) {
+      void syncAuthenticatedProgress(imported).then((fresh) => {
+        if (fresh) setRoadmapAnalytics(fresh);
+      });
+    }
     setToastMessage("Đã khôi phục tiến độ học tập thành công!");
+  };
+
+  const handleAccountPillClick = () => {
+    if (!authUser) {
+      setAuthModalMode("login");
+      return;
+    }
+    setActiveTab("dashboard");
+    window.setTimeout(() => {
+      document.getElementById("my-roadmap-tracker")?.scrollIntoView({ behavior: "smooth" });
+    }, 60);
   };
 
   return (
@@ -275,7 +459,7 @@ export default function App() {
                 语
               </span>
               <span className="whitespace-nowrap">
-                <span className="block text-sm font-extrabold tracking-tight text-[#181A1F] leading-tight sm:text-base">
+                <span className="block text-sm font-extrabold tracking-tight text-[#181A1F] leading-tight sm:text-[15px]">
                   HánNgữ Speak{" "}
                   <span lang="zh-Hans" className="font-hanzi font-semibold text-[#D93829]">
                     汉语说
@@ -306,8 +490,8 @@ export default function App() {
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="xl:hidden">{item.shortLabel}</span>
-                      <span className="hidden xl:inline">{item.label}</span>
+                      <span className="2xl:hidden">{item.shortLabel}</span>
+                      <span className="hidden 2xl:inline">{item.label}</span>
                       {isActive && (
                         <span
                           aria-hidden="true"
@@ -321,14 +505,14 @@ export default function App() {
             </ul>
           </nav>
 
-          {/* Compact Gamification Stats */}
+          {/* Compact Gamification Stats + User Account Pill + Theme Toggle */}
           <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-bold">
             <div
-              className="flex items-center gap-1 whitespace-nowrap rounded-full border border-[#D9821E]/25 bg-[#FDF3E3] px-2.5 py-1.5 text-[#9A5511]"
+              className="hidden sm:flex items-center gap-1 whitespace-nowrap rounded-full border border-[#D9821E]/25 bg-[#FDF3E3] px-2.5 py-1.5 text-[#9A5511]"
               aria-label={`Chuỗi ${progress.streak} ngày học liên tiếp`}
             >
               <Flame className="h-3.5 w-3.5 shrink-0 text-[#D9821E]" aria-hidden="true" />
-              <span>{progress.streak} ngày</span>
+              <span>{progress.streak}</span>
             </div>
             <div
               className="hidden 2xl:flex items-center gap-1 whitespace-nowrap rounded-full border border-[#0F8B6D]/25 bg-[#E6F5F0] px-2.5 py-1.5 text-[#0B6650]"
@@ -344,11 +528,41 @@ export default function App() {
               <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#D93829]" aria-hidden="true" />
               <span>{progress.xp} XP</span>
             </div>
+
+            <button
+              type="button"
+              onClick={handleAccountPillClick}
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-bold transition ${
+                authUser
+                  ? "border border-[#0F8B6D]/30 bg-[#E6F5F0] text-[#0B6650] hover:bg-[#d7efe7]"
+                  : "bg-[#D93829] text-white shadow-xs hover:bg-[#B42619]"
+              }`}
+              aria-label={authUser ? `Hồ sơ của ${authUser.displayName}` : "Đăng nhập hoặc tạo tài khoản"}
+            >
+              {authUser ? (
+                <>
+                  <span
+                    className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold text-white"
+                    style={{ backgroundColor: authUser.avatarColor }}
+                    aria-hidden="true"
+                  >
+                    {authUser.displayName.charAt(0).toUpperCase()}
+                  </span>
+                  <span className="max-w-[76px] truncate">{authUser.displayName}</span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Đăng nhập</span>
+                </>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => setDarkMode((d) => !d)}
               aria-label={darkMode ? "Chuyển sang giao diện Sáng" : "Chuyển sang giao diện Tối"}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-black/10 bg-white text-[#181A1F] transition hover:border-[#D93829]"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/10 bg-white text-[#181A1F] transition hover:border-[#D93829]"
             >
               {darkMode ? (
                 <Sun className="h-4 w-4 text-[#F4B942]" aria-hidden="true" />
@@ -378,7 +592,15 @@ export default function App() {
         {activeTab === "dashboard" && (
           <DashboardAndLessons
             progress={progress}
+            authUser={authUser}
+            roadmapAnalytics={roadmapAnalytics}
+            guestLeaderboard={guestLeaderboard}
+            totalRegisteredUsers={totalRegisteredUsers}
+            authLoading={authLoading}
             cloudAccount={cloudAccount}
+            onOpenAuth={(mode = "login") => setAuthModalMode(mode)}
+            onLogout={() => void handleLogout()}
+            onUpdateGoal={(hsk, mins) => void handleUpdateGoal(hsk, mins)}
             onOpenCloudSync={() => setShowCloudModal(true)}
             onCompleteLesson={handleCompleteLesson}
             onImportProgress={handleImportProgress}
@@ -421,6 +643,15 @@ export default function App() {
         )}
       </main>
 
+      {authModalMode && (
+        <AuthModal
+          defaultMode={authModalMode}
+          guestProgress={progress}
+          onClose={() => setAuthModalMode(null)}
+          onAuthenticated={handleAuthenticated}
+        />
+      )}
+
       {showCloudModal && (
         <CloudSyncModal
           account={cloudAccount}
@@ -449,7 +680,7 @@ export default function App() {
             <strong className="font-semibold text-[#181A1F]">HánNgữ Speak (汉语说)</strong> ·
             Học tiếng Trung HSK 1–3 &amp; Chấm phát âm chuẩn thanh điệu theo phong cách ELSA Speak
           </p>
-          <p>Chạy trên Cloudflare Workers · Đồng kiến tạo cùng Qwen 3.5 9B</p>
+          <p>Chạy trên Cloudflare Workers &amp; D1 · Đồng kiến tạo cùng Qwen 3.5 9B</p>
         </div>
       </footer>
 

@@ -19,18 +19,30 @@ import {
 import { LESSON_UNITS, VOCAB_CARDS } from "../../shared/curriculum";
 import type {
   AppTab,
+  AuthUser,
   CloudSyncAccount,
+  LeaderboardEntry,
   LessonUnit,
   ToneNumber,
   UserProgress,
+  UserRoadmapAnalytics,
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import UserRoadmapTracker from "./UserRoadmapTracker";
 
 interface DashboardAndLessonsProps {
   progress: UserProgress;
+  authUser: AuthUser | null;
+  roadmapAnalytics: UserRoadmapAnalytics | null;
+  guestLeaderboard: LeaderboardEntry[];
+  totalRegisteredUsers: number;
+  authLoading: boolean;
   cloudAccount: CloudSyncAccount | null;
+  onOpenAuth: (mode?: "login" | "register") => void;
+  onLogout: () => void;
+  onUpdateGoal: (targetHsk: 1 | 2 | 3, dailyGoalMinutes: number) => void;
   onOpenCloudSync: () => void;
-  onCompleteLesson: (lessonId: string, xpReward: number) => void;
+  onCompleteLesson: (lessonId: string, xpReward: number, lessonTitle?: string) => void;
   onImportProgress: (imported: UserProgress) => void;
   onNavigate: (tab: AppTab) => void;
 }
@@ -45,7 +57,15 @@ const TONE_LABELS: Record<ToneNumber, string> = {
 
 export default function DashboardAndLessons({
   progress,
+  authUser,
+  roadmapAnalytics,
+  guestLeaderboard,
+  totalRegisteredUsers,
+  authLoading,
   cloudAccount,
+  onOpenAuth,
+  onLogout,
+  onUpdateGoal,
   onOpenCloudSync,
   onCompleteLesson,
   onImportProgress,
@@ -233,6 +253,19 @@ export default function DashboardAndLessons({
           </div>
         </div>
       </section>
+
+      {/* Multi-User Account & Per-User Roadmap Analytics Tracker */}
+      <UserRoadmapTracker
+        user={authUser}
+        analytics={roadmapAnalytics}
+        guestLeaderboard={guestLeaderboard}
+        totalRegisteredUsers={totalRegisteredUsers}
+        loading={authLoading}
+        onOpenAuth={onOpenAuth}
+        onLogout={onLogout}
+        onUpdateGoal={onUpdateGoal}
+        onNavigate={onNavigate}
+      />
 
       {/* 5-Stage Zero-to-HSK 3 Self-Learner Roadmap */}
       <section className="studio-card rounded-3xl p-6">
@@ -506,7 +539,7 @@ export default function DashboardAndLessons({
           unit={activeLesson}
           onClose={() => setActiveLesson(null)}
           onFinish={() => {
-            onCompleteLesson(activeLesson.id, activeLesson.xpReward);
+            onCompleteLesson(activeLesson.id, activeLesson.xpReward, activeLesson.title);
             setActiveLesson(null);
           }}
         />
