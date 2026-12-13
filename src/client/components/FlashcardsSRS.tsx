@@ -630,7 +630,7 @@ export default function FlashcardsSRS({
                   </button>
                 )}
                 <span className="text-[#0F8B6D]">
-                  Đã nhớ: {Object.keys(srsState).length}/{VOCAB_CARDS.length}
+                  Đã nhớ: {masteredByHsk[1] + masteredByHsk[2] + masteredByHsk[3]}/{VOCAB_CARDS.length}
                 </span>
               </div>
             </div>
