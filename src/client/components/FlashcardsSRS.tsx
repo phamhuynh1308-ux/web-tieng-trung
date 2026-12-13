@@ -6,6 +6,7 @@ import {
   Compass,
   Eye,
   EyeOff,
+  Filter,
   Layers,
   Mic,
   PenTool,
@@ -20,13 +21,20 @@ import {
   MEASURE_WORD_GUIDE,
   THEMATIC_VOCAB_PACKS,
 } from "../../shared/thematicVocab";
-import type { SRSCardState, SRSRating, VocabCard } from "../../shared/types";
+import type {
+  PronunciationResult,
+  SRSCardState,
+  SRSRating,
+  VocabCard,
+} from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import FlashcardPronunciationWidget from "./FlashcardPronunciationWidget";
 
 interface FlashcardsSRSProps {
   srsState: Record<string, SRSCardState>;
   onRateCard: (cardId: string, rating: SRSRating) => void;
   onPracticeWrite: (char: string) => void;
+  onPronunciationScored?: (card: VocabCard, result: PronunciationResult) => void;
 }
 
 const HSK_FILTERS: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
@@ -45,12 +53,14 @@ export default function FlashcardsSRS({
   srsState,
   onRateCard,
   onPracticeWrite,
+  onPronunciationScored,
 }: FlashcardsSRSProps) {
   const [mode, setMode] = useState<"srs" | "dict" | "thematic" | "radicals">("srs");
   const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
   const [topicFilter, setTopicFilter] = useState<string>("all");
+  const [showMobileTopics, setShowMobileTopics] = useState(false);
   const [activePackId, setActivePackId] = useState<string>(THEMATIC_VOCAB_PACKS[0].id);
-  const [showPinyinFront, setShowPinyinFront] = useState(false);
+  const [showPinyinFront, setShowPinyinFront] = useState(true);
   const [flipped, setFlipped] = useState(false);
   const [freeIndex, setFreeIndex] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
@@ -168,29 +178,34 @@ export default function FlashcardsSRS({
     if (!isDueMode) setFreeIndex((idx) => idx + 1);
   };
 
+  const handleSkipCard = () => {
+    setFlipped(false);
+    setFreeIndex((idx) => idx + 1);
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Header & 4-Mode Switcher */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+    <div className="space-y-3.5 sm:space-y-5">
+      {/* Compact Mobile Mode Bar + Rich Desktop Header */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4">
+        <div className="hidden sm:block">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0F8B6D]/12 px-3 py-1 text-xs font-bold text-[#0B6650]">
             <Layers className="h-3.5 w-3.5" aria-hidden="true" />
             HSK 1 ({hskCounts[1]}) · HSK 2 ({hskCounts[2]}) · HSK 3 ({hskCounts[3]}) + {totalThematicCount} Từ Thực Chiến
           </span>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
-            Kho Từ Vựng HSK 1–3, Chủ Đề Thực Chiến &amp; Bộ Thủ ({VOCAB_CARDS.length + totalThematicCount} từ)
+            Thẻ Lật Từ Vựng HSK 1–3 &amp; Luyện Đọc ({VOCAB_CARDS.length + totalThematicCount} từ)
           </h1>
           <p className="mt-1 text-sm text-[#5A616E]">
-            Ôn thẻ SM-2 đúng điểm rơi trí nhớ, tra cứu không cần dấu Pinyin, học theo 5 bộ chủ đề đời sống và tra nhanh 24 bộ thủ + 16 lượng từ chuẩn.
+            Lật thẻ SM-2, đọc phát âm chấm điểm trực tiếp trên thẻ, tra từ điển không dấu và học 5 bộ chủ đề + 24 bộ thủ.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-black/10 bg-white p-1">
+        <div className="grid grid-cols-4 gap-1 rounded-2xl border border-black/10 bg-white p-1 sm:flex sm:flex-wrap sm:items-center">
           {[
-            { id: "srs" as const, label: `Flashcard (${dueDeck.length})`, icon: RotateCw },
-            { id: "dict" as const, label: `Từ điển HSK (${VOCAB_CARDS.length})`, icon: BookOpen },
-            { id: "thematic" as const, label: `Chủ đề (${totalThematicCount})`, icon: Compass },
-            { id: "radicals" as const, label: "Bộ thủ & Lượng từ", icon: Shapes },
+            { id: "srs" as const, shortLabel: "Thẻ lật", label: `Flashcard (${dueDeck.length})`, icon: RotateCw },
+            { id: "dict" as const, shortLabel: "Từ điển", label: `Từ điển HSK (${VOCAB_CARDS.length})`, icon: BookOpen },
+            { id: "thematic" as const, shortLabel: "Chủ đề", label: `Chủ đề (${totalThematicCount})`, icon: Compass },
+            { id: "radicals" as const, shortLabel: "Bộ thủ", label: "Bộ thủ & Lượng từ", icon: Shapes },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = mode === tab.id;
@@ -200,62 +215,24 @@ export default function FlashcardsSRS({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setMode(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                  active ? "bg-[#181A1F] text-white" : "text-[#5A616E] hover:text-[#181A1F]"
+                className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-bold transition sm:gap-1.5 sm:px-3 ${
+                  active ? "bg-[#4F46E5] text-white shadow-xs" : "text-[#5A616E] hover:text-[#181A1F]"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                {tab.label}
+                <Icon className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                <span className="truncate sm:hidden">{tab.shortLabel}</span>
+                <span className="hidden sm:inline">{tab.label}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* HSK 1-3 Mastery Progress Strip */}
+      {/* Compact 1-Row HSK Filter + Collapsible Topic Filter (keeps 3D Flashcard at y < 180px on Mobile!) */}
       {(mode === "srs" || mode === "dict") && (
-        <>
-          <div className="studio-card grid gap-3 rounded-2xl p-4 sm:grid-cols-3">
-            {([1, 2, 3] as const).map((lvl) => {
-              const total = hskCounts[lvl];
-              const done = masteredByHsk[lvl];
-              const pct = Math.round((done / Math.max(1, total)) * 100);
-              return (
-                <button
-                  key={lvl}
-                  type="button"
-                  onClick={() => {
-                    setHskFilter(hskFilter === lvl ? 0 : lvl);
-                    setTopicFilter("all");
-                    setDictPage(1);
-                    setFlipped(false);
-                  }}
-                  className={`rounded-xl border p-3 text-left transition ${
-                    hskFilter === lvl
-                      ? "border-[#D93829] bg-[#FDECEB]/40"
-                      : "border-black/8 bg-[#FAF8F4] hover:border-black/20"
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="text-[#181A1F]">HSK {lvl}</span>
-                    <span className="text-[#0F8B6D]">
-                      {done}/{total} từ ({pct}%)
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-black/10">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#D93829] to-[#0F8B6D]"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* HSK & Topic Filter Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
               {HSK_FILTERS.map((lvl) => (
                 <button
                   key={lvl}
@@ -267,27 +244,58 @@ export default function FlashcardsSRS({
                     setDictPage(1);
                     setFlipped(false);
                   }}
-                  className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                  className={`min-h-[36px] shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition ${
                     hskFilter === lvl
                       ? "bg-[#D93829] text-white"
                       : "border border-black/10 bg-white text-[#5A616E]"
                   }`}
                 >
-                  {lvl === 0 ? `Tất cả (${hskCounts[0]})` : `HSK ${lvl} (${hskCounts[lvl]})`}
+                  {lvl === 0 ? "Tất cả" : `HSK ${lvl}`}
                 </button>
               ))}
-              <span className="mx-1 text-black/15">|</span>
+              <button
+                type="button"
+                aria-expanded={showMobileTopics}
+                onClick={() => setShowMobileTopics((v) => !v)}
+                className={`inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                  topicFilter !== "all" || showMobileTopics
+                    ? "bg-[#1E3A5F] text-white"
+                    : "border border-black/10 bg-white text-[#5A616E]"
+                }`}
+              >
+                <Filter className="h-3.5 w-3.5" aria-hidden="true" />
+                {topicFilter === "all" ? "Chủ đề" : topicFilter}
+              </button>
+            </div>
+
+            {mode === "srs" && (
+              <button
+                type="button"
+                aria-pressed={showPinyinFront}
+                onClick={() => setShowPinyinFront((v) => !v)}
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border border-black/12 bg-white px-2.5 py-1.5 text-xs font-bold text-[#464D59]"
+                aria-label={showPinyinFront ? "Ẩn Pinyin mặt trước" : "Hiện Pinyin mặt trước"}
+              >
+                {showPinyinFront ? <Eye className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> : <EyeOff className="h-4 w-4 sm:h-3.5 sm:w-3.5" />}
+                <span className="hidden sm:inline">{showPinyinFront ? "Hiện Pinyin" : "Ẩn Pinyin"}</span>
+              </button>
+            )}
+          </div>
+
+          {showMobileTopics && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-black/8 bg-white p-2.5 shadow-xs">
               <button
                 type="button"
                 aria-pressed={topicFilter === "all"}
                 onClick={() => {
                   setTopicFilter("all");
                   setDictPage(1);
+                  setShowMobileTopics(false);
                 }}
-                className={`rounded-full px-3 py-1 text-[11px] font-bold ${
+                className={`min-h-[34px] rounded-full px-3 py-1 text-xs font-bold ${
                   topicFilter === "all"
                     ? "bg-[#181A1F] text-white"
-                    : "border border-black/10 bg-white text-[#5A616E]"
+                    : "border border-black/10 bg-[#FAF8F4] text-[#5A616E]"
                 }`}
               >
                 Tất cả chủ đề
@@ -301,107 +309,105 @@ export default function FlashcardsSRS({
                     setTopicFilter(topic);
                     setDictPage(1);
                     setFlipped(false);
+                    setShowMobileTopics(false);
                   }}
-                  className={`rounded-full px-3 py-1 text-[11px] font-bold ${
+                  className={`min-h-[34px] rounded-full px-3 py-1 text-xs font-bold ${
                     topicFilter === topic
                       ? "bg-[#1E3A5F] text-white"
-                      : "border border-black/10 bg-white text-[#5A616E]"
+                      : "border border-black/10 bg-[#FAF8F4] text-[#5A616E]"
                   }`}
                 >
                   {topic}
                 </button>
               ))}
             </div>
-
-            {mode === "srs" && (
-              <button
-                type="button"
-                aria-pressed={showPinyinFront}
-                onClick={() => setShowPinyinFront((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-black/12 bg-white px-3.5 py-1.5 text-xs font-bold text-[#464D59]"
-              >
-                {showPinyinFront ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-                {showPinyinFront ? "Đang hiện Pinyin" : "Ẩn Pinyin mặt trước"}
-              </button>
-            )}
-          </div>
-        </>
+          )}
+        </div>
       )}
 
-      {/* MODE A: 3D FLIP SRS FLASHCARDS */}
+      {/* MODE A: FIRST-SCREEN 3D FLIP FLASHCARD + INLINE PRONUNCIATION GRADER */}
       {mode === "srs" && (
-        <div className="mx-auto max-w-2xl space-y-5">
-          <div className="flex items-center justify-between rounded-2xl border border-black/8 bg-white px-4 py-3 text-xs font-bold">
-            <span className="text-[#464D59]">
-              {isDueMode
-                ? `Còn ${dueDeck.length} thẻ cần ôn trong bộ lọc này`
-                : "Bạn đã ôn hết thẻ đến hạn! Đang ôn tự do:"}
-            </span>
-            <span className="text-[#0F8B6D]">
-              Đã ôn SRS: {Object.keys(srsState).length}/{VOCAB_CARDS.length} từ HSK
-            </span>
-          </div>
-
+        <div className="mx-auto max-w-2xl space-y-4">
           {activeCard && (
             <>
-              <div className="perspective-1000 pb-3">
+              <div className="perspective-1000">
                 <div
                   onClick={() => setFlipped((v) => !v)}
-                  className={`preserve-3d relative h-[400px] w-full cursor-pointer transition-transform duration-500 ${
+                  className={`preserve-3d relative w-full cursor-pointer transition-transform duration-500 ${
                     flipped ? "rotate-y-180" : ""
                   }`}
                 >
-                  <div className="backface-hidden studio-card absolute inset-0 flex flex-col items-center justify-center rounded-3xl p-8 text-center">
-                    <div className="flex items-center gap-2 text-xs font-bold">
-                      <span className="rounded-full bg-[#1E3A5F]/10 px-3 py-1 text-[#1E3A5F]">
-                        HSK {activeCard.hsk}
-                      </span>
-                      <span className="rounded-full bg-[#F3EEE5] px-3 py-1 text-[#5A616E]">
-                        {activeCard.topic}
+                  {/* FRONT OF CARD (Relative flow so Pronunciation Score never clips!) */}
+                  <div className="backface-hidden studio-card relative flex min-h-[385px] flex-col items-center justify-between gap-4 rounded-3xl p-5 text-center sm:min-h-[420px] sm:p-7">
+                    {/* Card Top Strip */}
+                    <div className="flex w-full items-center justify-between gap-2 text-xs font-bold">
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded-full bg-[#EEF2FF] px-2.5 py-1 text-[#4338CA]">
+                          HSK {activeCard.hsk}
+                        </span>
+                        <span className="truncate rounded-full bg-[#F3EEE5] px-2.5 py-1 text-[#5A616E]">
+                          {activeCard.topic}
+                        </span>
+                      </div>
+                      <span className="shrink-0 text-[11px] font-bold text-[#0F8B6D]">
+                        {isDueMode ? `Còn ${dueDeck.length} thẻ` : "Ôn tự do"}
                       </span>
                     </div>
-                    <p lang="zh-Hans" className="mt-6 font-hanzi text-6xl font-bold text-[#181A1F] sm:text-7xl">
-                      {activeCard.hanzi}
-                    </p>
-                    {showPinyinFront && (
-                      <p className="mt-3 font-mono-code text-xl font-semibold text-[#1E3A5F]">
-                        {activeCard.pinyin}
+
+                    {/* Hero Hanzi + Pinyin */}
+                    <div className="my-auto py-1">
+                      <p lang="zh-Hans" className="font-hanzi text-5xl font-bold leading-tight text-[#181A1F] sm:text-7xl">
+                        {activeCard.hanzi}
                       </p>
-                    )}
-                    <div className="mt-6 flex items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void speakChinese(activeCard.hanzi, 0.9);
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#FAF8F4] px-4 py-2 text-xs font-bold text-[#181A1F] ring-1 ring-black/10"
-                      >
-                        <Volume2 className="h-4 w-4 text-[#D93829]" aria-hidden="true" />
-                        Nghe phát âm
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setFlipped(true);
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#181A1F] px-4 py-2 text-xs font-bold text-white"
-                      >
-                        <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-                        Lật xem đáp án (Space)
-                      </button>
+                      {showPinyinFront && (
+                        <p className="mt-2 font-mono-code text-xl font-bold text-[#1E3A5F] sm:text-2xl">
+                          {activeCard.pinyin}
+                        </p>
+                      )}
+                      <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void speakChinese(activeCard.hanzi, 0.9);
+                          }}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-[#FAF8F4] px-4 py-2 text-sm font-bold text-[#181A1F] ring-1 ring-black/10 transition hover:bg-[#F3EEE5]"
+                        >
+                          <Volume2 className="h-4 w-4 text-[#D93829]" aria-hidden="true" />
+                          Nghe mẫu
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setFlipped(true);
+                          }}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-[#181A1F] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#2B2F38]"
+                        >
+                          <RotateCw className="h-4 w-4" aria-hidden="true" />
+                          Lật xem nghĩa
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Inline Pronunciation Grader RIGHT INSIDE THE FLASHCARD! */}
+                    <div className="w-full border-t border-black/8 pt-3.5">
+                      <FlashcardPronunciationWidget
+                        card={activeCard}
+                        onScored={onPronunciationScored}
+                      />
                     </div>
                   </div>
 
-                  <div className="backface-hidden rotate-y-180 studio-card absolute inset-0 flex flex-col justify-between rounded-3xl bg-[#FFFDF9] p-6 sm:p-8">
+                  {/* BACK OF CARD */}
+                  <div className="backface-hidden rotate-y-180 studio-card absolute inset-0 flex flex-col justify-between overflow-y-auto rounded-3xl bg-[#FFFDF9] p-5 sm:p-7">
                     <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="flex items-baseline gap-3">
-                          <span lang="zh-Hans" className="font-hanzi text-4xl font-bold text-[#181A1F]">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-baseline gap-2.5">
+                          <span lang="zh-Hans" className="font-hanzi text-3xl font-bold text-[#181A1F] sm:text-4xl">
                             {activeCard.hanzi}
                           </span>
-                          <span className="font-mono-code text-lg font-bold text-[#1E3A5F]">
+                          <span className="font-mono-code text-base font-bold text-[#1E3A5F] sm:text-lg">
                             {activeCard.pinyin}
                           </span>
                         </div>
@@ -409,7 +415,7 @@ export default function FlashcardsSRS({
                           <span className="rounded-md bg-[#FDF3E3] px-2.5 py-0.5 text-xs font-extrabold text-[#9A5511]">
                             Hán-Việt: {activeCard.hanViet}
                           </span>
-                          <span className="text-base font-extrabold text-[#0F8B6D]">
+                          <span className="text-base font-extrabold text-[#0F8B6D] sm:text-lg">
                             {activeCard.vietnamese}
                           </span>
                         </div>
@@ -420,36 +426,36 @@ export default function FlashcardsSRS({
                           e.stopPropagation();
                           void speakChinese(activeCard.hanzi, 0.9);
                         }}
-                        className="rounded-full bg-[#FAF8F4] p-2.5 text-[#D93829] ring-1 ring-black/10"
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FAF8F4] text-[#D93829] ring-1 ring-black/10"
                         aria-label={`Nghe ${activeCard.hanzi}`}
                       >
                         <Volume2 className="h-5 w-5" aria-hidden="true" />
                       </button>
                     </div>
 
-                    <div className="my-4 grid gap-3 sm:grid-cols-2">
-                      <div className="rounded-2xl bg-[#FAF8F4] p-3.5 text-xs">
+                    <div className="my-3 grid gap-2.5 sm:grid-cols-2">
+                      <div className="rounded-2xl bg-[#FAF8F4] p-3 text-[13px]">
                         <p className="font-bold text-[#D93829]">
                           Bộ thủ:{" "}
-                          <span lang="zh-Hans" className="font-hanzi text-sm">
+                          <span lang="zh-Hans" className="font-hanzi text-base">
                             {activeCard.radical}
                           </span>
                         </p>
-                        <p className="mt-1 text-[#464D59]">{activeCard.radicalMeaning}</p>
+                        <p className="mt-0.5 text-[#464D59]">{activeCard.radicalMeaning}</p>
                       </div>
-                      <div className="rounded-2xl bg-[#E6F5F0]/75 p-3.5 text-xs">
+                      <div className="rounded-2xl bg-[#E6F5F0]/75 p-3 text-[13px]">
                         <p className="font-bold text-[#0B6650]">Mẹo nhớ nhanh</p>
-                        <p className="mt-1 text-[#181A1F]">{activeCard.mnemonic}</p>
+                        <p className="mt-0.5 text-[#181A1F]">{activeCard.mnemonic}</p>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 rounded-2xl border border-black/8 bg-white p-3.5 text-xs">
-                      <div>
+                    <div className="flex items-center justify-between gap-2 rounded-2xl border border-black/8 bg-white p-3 text-[13px]">
+                      <div className="min-w-0">
                         <p lang="zh-Hans" className="font-hanzi text-base font-bold text-[#181A1F]">
                           {activeCard.exampleHanzi}
                         </p>
-                        <p className="font-mono-code text-[#1E3A5F]">{activeCard.examplePinyin}</p>
-                        <p className="text-[#5A616E]">{activeCard.exampleVi}</p>
+                        <p className="font-mono-code text-xs text-[#1E3A5F]">{activeCard.examplePinyin}</p>
+                        <p className="text-xs text-[#5A616E]">{activeCard.exampleVi}</p>
                       </div>
                       <button
                         type="button"
@@ -457,9 +463,9 @@ export default function FlashcardsSRS({
                           e.stopPropagation();
                           void speakChinese(activeCard.exampleHanzi, 0.92);
                         }}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#FAF8F4] px-3 py-1.5 font-bold text-[#181A1F] ring-1 ring-black/10"
+                        className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-full bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-[#181A1F] ring-1 ring-black/10"
                       >
-                        <Volume2 className="h-3.5 w-3.5 text-[#D93829]" aria-hidden="true" />
+                        <Volume2 className="h-4 w-4 text-[#D93829]" aria-hidden="true" />
                         Nghe
                       </button>
                     </div>
@@ -468,27 +474,84 @@ export default function FlashcardsSRS({
               </div>
 
               {flipped ? (
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  <button type="button" onClick={() => handleRate("again")} className="rounded-2xl bg-[#D93829] px-3 py-3 text-xs font-bold text-white">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
+                  <button type="button" onClick={() => handleRate("again")} className="min-h-[48px] rounded-2xl bg-[#D93829] px-3 py-3 text-[13px] font-bold text-white shadow-xs">
                     Quên · 1 phút
                   </button>
-                  <button type="button" onClick={() => handleRate("hard")} className="rounded-2xl bg-[#D9821E] px-3 py-3 text-xs font-bold text-white">
+                  <button type="button" onClick={() => handleRate("hard")} className="min-h-[48px] rounded-2xl bg-[#D9821E] px-3 py-3 text-[13px] font-bold text-white shadow-xs">
                     Khó · 10 phút
                   </button>
-                  <button type="button" onClick={() => handleRate("good")} className="rounded-2xl bg-[#0F8B6D] px-3 py-3 text-xs font-bold text-white">
+                  <button type="button" onClick={() => handleRate("good")} className="min-h-[48px] rounded-2xl bg-[#0F8B6D] px-3 py-3 text-[13px] font-bold text-white shadow-xs">
                     Tốt · 1 ngày
                   </button>
-                  <button type="button" onClick={() => handleRate("easy")} className="rounded-2xl bg-[#1E3A5F] px-3 py-3 text-xs font-bold text-white">
+                  <button type="button" onClick={() => handleRate("easy")} className="min-h-[48px] rounded-2xl bg-[#1E3A5F] px-3 py-3 text-[13px] font-bold text-white shadow-xs">
                     Dễ · 4 ngày
                   </button>
                 </div>
               ) : (
-                <p className="text-center text-xs text-[#5A616E]">
-                  Nhấn vào thẻ (hoặc phím Space) để lật xem nghĩa tiếng Việt, âm Hán-Việt và đánh giá SM-2.
-                </p>
+                <div className="flex items-center justify-between gap-2 px-1 text-xs text-[#5A616E]">
+                  <span>Chạm vào thẻ (hoặc Space) để xem nghĩa &amp; đánh giá SM-2</span>
+                  {!isDueMode && (
+                    <button
+                      type="button"
+                      onClick={handleSkipCard}
+                      className="shrink-0 font-bold text-[#4F46E5] hover:underline"
+                    >
+                      Thẻ tiếp →
+                    </button>
+                  )}
+                </div>
               )}
             </>
           )}
+
+          {/* HSK 1-3 Mastery Progress Strip (Placed BELOW Flashcard so opening screen shows card immediately!) */}
+          <div className="studio-card space-y-2.5 rounded-2xl p-4">
+            <div className="flex items-center justify-between text-xs font-bold">
+              <span className="text-[#464D59]">Tiến độ ghi nhớ HSK 1–3</span>
+              <span className="text-[#0F8B6D]">
+                Đã ôn: {Object.keys(srsState).length}/{VOCAB_CARDS.length} từ
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {([1, 2, 3] as const).map((lvl) => {
+                const total = hskCounts[lvl];
+                const done = masteredByHsk[lvl];
+                const pct = Math.round((done / Math.max(1, total)) * 100);
+                return (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => {
+                      setHskFilter(hskFilter === lvl ? 0 : lvl);
+                      setTopicFilter("all");
+                      setDictPage(1);
+                      setFlipped(false);
+                    }}
+                    className={`rounded-xl border p-2.5 text-left transition ${
+                      hskFilter === lvl
+                        ? "border-[#D93829] bg-[#FDECEB]/40"
+                        : "border-black/8 bg-[#FAF8F4] hover:border-black/20"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs font-bold">
+                      <span className="text-[#181A1F]">HSK {lvl}</span>
+                      <span className="text-[#0F8B6D]">{pct}%</span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] font-semibold text-[#5A616E]">
+                      {done}/{total} từ
+                    </p>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-black/10">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#4F46E5] to-[#0D9488]"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 

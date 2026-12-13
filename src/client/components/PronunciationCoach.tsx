@@ -43,6 +43,7 @@ import {
 import ScoreRing from "./ScoreRing";
 import SoundSetsStudio from "./SoundSetsStudio";
 import SpeechAnalyzer from "./SpeechAnalyzer";
+import MobileItemPicker from "./MobileItemPicker";
 
 export type SpeakStudioMode = "dialogue" | "skills" | "sentences" | "analyzer";
 
@@ -506,10 +507,10 @@ export default function PronunciationCoach({
   const currentDialogueTurn = selectedDialogue.turns[activeTurnIdx] ?? selectedDialogue.turns[0];
 
   return (
-    <div className="space-y-6">
-      {/* Header & Mode Switcher */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+    <div className="space-y-3.5 sm:space-y-6">
+      {/* Header & Mode Switcher (Compact on mobile so Dialogue/Drills start above the fold!) */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4">
+        <div className="hidden sm:block">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D93829]/10 px-3 py-1 text-xs font-bold text-[#B42619]">
             <AudioLines className="h-3.5 w-3.5" aria-hidden="true" />
             Chấm Phát Âm Tiếng Trung · Giọng Neural Nam &amp; Nữ Bản Xứ
@@ -522,8 +523,8 @@ export default function PronunciationCoach({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-black/10 bg-white p-1">
+        <div className="w-full sm:w-auto">
+          <div className="grid grid-cols-2 gap-1 rounded-2xl border border-black/10 bg-white p-1 sm:flex sm:flex-wrap sm:items-center">
             <button
               type="button"
               aria-pressed={studioMode === "dialogue"}
@@ -531,14 +532,15 @@ export default function PronunciationCoach({
                 setStudioMode("dialogue");
                 setResult(null);
               }}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition sm:px-3 ${
                 studioMode === "dialogue"
                   ? "bg-[#4F46E5] text-white shadow-xs"
                   : "text-[#5A616E] hover:text-[#181A1F]"
               }`}
             >
-              <MessagesSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              Đối đáp 2 chiều ({INTERACTIVE_DIALOGUES.length})
+              <MessagesSquare className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+              <span className="truncate sm:hidden">Đối đáp ({INTERACTIVE_DIALOGUES.length})</span>
+              <span className="hidden sm:inline">Đối đáp 2 chiều ({INTERACTIVE_DIALOGUES.length})</span>
             </button>
             <button
               type="button"
@@ -547,14 +549,15 @@ export default function PronunciationCoach({
                 setStudioMode("skills");
                 setResult(null);
               }}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition sm:px-3 ${
                 studioMode === "skills"
                   ? "bg-[#0D9488] text-white shadow-xs"
                   : "text-[#5A616E] hover:text-[#181A1F]"
               }`}
             >
-              <Target className="h-3.5 w-3.5" aria-hidden="true" />
-              Nhóm âm khó (6 bộ)
+              <Target className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+              <span className="truncate sm:hidden">Nhóm âm (6)</span>
+              <span className="hidden sm:inline">Nhóm âm khó (6 bộ)</span>
             </button>
             <button
               type="button"
@@ -563,14 +566,14 @@ export default function PronunciationCoach({
                 setStudioMode("sentences");
                 setResult(null);
               }}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition sm:px-3 ${
                 studioMode === "sentences"
                   ? "bg-[#181A1F] text-white shadow-xs"
                   : "text-[#5A616E] hover:text-[#181A1F]"
               }`}
             >
-              <AudioLines className="h-3.5 w-3.5" aria-hidden="true" />
-              Mẫu câu ({ALL_SENTENCES.length})
+              <AudioLines className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+              <span className="truncate">Mẫu câu ({ALL_SENTENCES.length})</span>
             </button>
             <button
               type="button"
@@ -579,14 +582,15 @@ export default function PronunciationCoach({
                 setStudioMode("analyzer");
                 setResult(null);
               }}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition sm:px-3 ${
                 studioMode === "analyzer"
                   ? "bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] text-white shadow-xs"
                   : "text-[#5A616E] hover:text-[#181A1F]"
               }`}
             >
-              <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-              Phân tích bài nói
+              <BarChart3 className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+              <span className="truncate sm:hidden">Bài nói AI</span>
+              <span className="hidden sm:inline">Phân tích bài nói</span>
             </button>
           </div>
         </div>
@@ -608,9 +612,27 @@ export default function PronunciationCoach({
       ) : studioMode === "analyzer" ? (
         <SpeechAnalyzer onAnalysisComplete={onFreeSpeechComplete} />
       ) : studioMode === "dialogue" ? (
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Left: 10 Scenario Picker */}
-          <aside className="space-y-2.5 lg:col-span-4">
+        <div className="space-y-3.5 lg:space-y-0">
+          {/* Mobile Compact Dialogue Picker (Replaces tall 12-item sidebar on < lg!) */}
+          <MobileItemPicker
+            label="Tình huống đối đáp"
+            accent="coral"
+            activeId={selectedDialogue.id}
+            items={INTERACTIVE_DIALOGUES.map((dlg) => ({
+              id: dlg.id,
+              title: `${dlg.icon} ${dlg.title}`,
+              subtitle: dlg.subtitle,
+              badge: `HSK ${dlg.hsk} · ${dlg.turns.length} lượt`,
+            }))}
+            onSelect={(id) => {
+              const found = INTERACTIVE_DIALOGUES.find((d) => d.id === id);
+              if (found) handleSelectDialogue(found);
+            }}
+          />
+
+          <div className="grid gap-5 lg:grid-cols-12">
+            {/* Left: Desktop Scenario Picker */}
+            <aside className="hidden min-w-0 space-y-2.5 lg:col-span-4 lg:block">
             <h2 className="text-xs font-bold uppercase tracking-wider text-[#5A616E]">
               Chọn tình huống đối đáp ({INTERACTIVE_DIALOGUES.length})
             </h2>
@@ -886,33 +908,34 @@ export default function PronunciationCoach({
 
             {result && renderResultCard()}
           </section>
+          </div>
         </div>
       ) : (
         /* MODE 2: TOPIC SENTENCE PRACTICE (8 TOPICS, 39+ SENTENCES) */
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
+        <div className="space-y-3.5 sm:space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
               {([0, 1, 2, 3] as const).map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
                   aria-pressed={hskFilter === lvl}
                   onClick={() => setHskFilter(lvl)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                  className={`min-h-[36px] shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition ${
                     hskFilter === lvl
                       ? "bg-[#D93829] text-white"
                       : "border border-black/10 bg-white text-[#5A616E]"
                   }`}
                 >
-                  {lvl === 0 ? "Tất cả HSK" : `HSK ${lvl}`}
+                  {lvl === 0 ? "Tất cả" : `HSK ${lvl}`}
                 </button>
               ))}
-              <span className="mx-1 text-black/15">|</span>
+              <span className="mx-1 hidden text-black/15 sm:inline">|</span>
               <button
                 type="button"
                 aria-pressed={topicFilter === "all"}
                 onClick={() => setTopicFilter("all")}
-                className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                className={`hidden min-h-[36px] shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition sm:inline-flex ${
                   topicFilter === "all"
                     ? "bg-[#181A1F] text-white"
                     : "border border-black/10 bg-white text-[#5A616E]"
@@ -926,7 +949,7 @@ export default function PronunciationCoach({
                   type="button"
                   aria-pressed={topicFilter === tp}
                   onClick={() => setTopicFilter(tp)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                  className={`hidden min-h-[36px] shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition sm:inline-flex ${
                     topicFilter === tp
                       ? "bg-[#1E3A5F] text-white"
                       : "border border-black/10 bg-white text-[#5A616E]"
@@ -961,8 +984,31 @@ export default function PronunciationCoach({
             </div>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-12">
-            <aside className="space-y-2.5 lg:col-span-4">
+          {/* Mobile Compact Sentence Picker (Replaces tall 40-item sidebar on < lg!) */}
+          <MobileItemPicker
+            label="Mẫu câu phát âm"
+            accent="indigo"
+            activeId={selectedSentence.id}
+            items={filteredSentences.map((s) => ({
+              id: s.id,
+              title: s.hanzi,
+              subtitle: s.vietnamese,
+              badge: `HSK ${s.hsk} · ${s.topic}`,
+            }))}
+            onSelect={(id) => {
+              const found = filteredSentences.find((s) => s.id === id);
+              if (!found) return;
+              cleanupRecording();
+              setIsRecording(false);
+              setSelectedSentence(found);
+              setResult(null);
+              setServerTip("");
+              setMicError("");
+            }}
+          />
+
+          <div className="grid gap-5 lg:grid-cols-12">
+            <aside className="hidden min-w-0 space-y-2.5 lg:col-span-4 lg:block">
               <h2 className="text-xs font-bold uppercase tracking-wider text-[#5A616E]">
                 Chọn mẫu câu luyện nói ({filteredSentences.length})
               </h2>

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BookMarked,
   CheckCircle2,
+  Filter,
   GraduationCap,
   Layers,
   RotateCcw,
@@ -14,6 +15,7 @@ import {
 import { CONFUSING_WORDS, GRAMMAR_POINTS } from "../../shared/grammar";
 import type { GrammarCategory, GrammarPoint, WeakSpotItem } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import MobileItemPicker from "./MobileItemPicker";
 
 interface GrammarStudioProps {
   onExerciseCorrect: (grammarId: string, xpGain: number) => void;
@@ -37,6 +39,7 @@ export default function GrammarStudio({
   const [studioMode, setStudioMode] = useState<"grammar" | "confusing">("grammar");
   const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
   const [categoryFilter, setCategoryFilter] = useState<"Tất cả" | GrammarCategory>("Tất cả");
+  const [showMobileCategories, setShowMobileCategories] = useState(false);
   const [activeId, setActiveId] = useState<string>(GRAMMAR_POINTS[0].id);
   const [completedIds, setCompletedIds] = useState<string[]>([]);
   const [exerciseIdx, setExerciseIdx] = useState<number>(0);
@@ -171,52 +174,56 @@ export default function GrammarStudio({
   const cleanTrapRightForAudio = activePoint.vnTrap.right.split("/")[0].trim();
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D93829]/10 px-3 py-1 text-xs font-bold text-[#B42619]">
+    <div className="space-y-3.5 sm:space-y-6">
+      {/* Header (Compact 1-row on mobile so Grammar Formula starts above the fold!) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:items-end sm:gap-4">
+        <div className="min-w-0">
+          <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#D93829]/10 px-3 py-1 text-xs font-bold text-[#B42619]">
             <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
             Ngữ Pháp HSK 1–3 &amp; Luyện Ghép Câu
           </span>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
-            Phòng Học Ngữ Pháp &amp; Bẫy Lỗi Người Việt
+          <h1 className="text-lg font-extrabold tracking-tight text-[#181A1F] sm:mt-2 sm:text-3xl">
+            <span className="sm:hidden">Ngữ pháp HSK 1–3</span>
+            <span className="hidden sm:inline">Phòng Học Ngữ Pháp &amp; Bẫy Lỗi Người Việt</span>
           </h1>
-          <p className="mt-1 text-sm text-[#5A616E]">
+          <p className="mt-1 hidden text-sm text-[#5A616E] sm:block">
             Hiểu nhanh công thức, tránh bẫy dịch từng chữ từ tiếng Việt và thực hành ghép câu chuẩn trật tự tiếng Trung.
           </p>
         </div>
 
-        <div className="rounded-2xl border border-[#0F8B6D]/25 bg-[#E6F5F0] px-4 py-2 text-xs font-bold text-[#0B6650]">
-          Đã thực hành: {completedIds.length}/{GRAMMAR_POINTS.length} chủ điểm
+        <div className="shrink-0 rounded-full border border-[#0F8B6D]/25 bg-[#E6F5F0] px-3 py-1 text-xs font-bold text-[#0B6650] sm:rounded-2xl sm:px-4 sm:py-2">
+          <span className="sm:hidden">✓ {completedIds.length}/{GRAMMAR_POINTS.length}</span>
+          <span className="hidden sm:inline">Đã thực hành: {completedIds.length}/{GRAMMAR_POINTS.length} chủ điểm</span>
         </div>
       </div>
 
       {/* Mode Switcher */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
         <button
           type="button"
           onClick={() => setStudioMode("grammar")}
-          className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition ${
+          className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl px-3 py-2 text-[13px] font-bold transition sm:px-4 sm:py-2.5 sm:text-sm ${
             studioMode === "grammar"
               ? "bg-[#181A1F] text-white shadow-sm"
               : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
           }`}
         >
-          <BookMarked className="h-4 w-4" aria-hidden="true" />
-          Ngữ pháp HSK 1–3 ({GRAMMAR_POINTS.length} điểm)
+          <BookMarked className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="truncate sm:hidden">Ngữ pháp ({GRAMMAR_POINTS.length})</span>
+          <span className="hidden sm:inline">Ngữ pháp HSK 1–3 ({GRAMMAR_POINTS.length} điểm)</span>
         </button>
         <button
           type="button"
           onClick={() => setStudioMode("confusing")}
-          className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-bold transition ${
+          className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl px-3 py-2 text-[13px] font-bold transition sm:px-4 sm:py-2.5 sm:text-sm ${
             studioMode === "confusing"
               ? "bg-[#D93829] text-white shadow-sm"
               : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
           }`}
         >
-          <Scale className="h-4 w-4" aria-hidden="true" />
-          Phân biệt Từ Dễ Nhầm ({CONFUSING_WORDS.length} cặp)
+          <Scale className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="truncate sm:hidden">Từ dễ nhầm ({CONFUSING_WORDS.length})</span>
+          <span className="hidden sm:inline">Phân biệt Từ Dễ Nhầm ({CONFUSING_WORDS.length} cặp)</span>
         </button>
       </div>
 
@@ -333,9 +340,9 @@ export default function GrammarStudio({
         </div>
       ) : (
         <>
-      {/* Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc ngữ pháp theo HSK">
+      {/* Filters (Compact 1-row HSK + collapsible categories on mobile) */}
+      <div className="space-y-2 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:space-y-0">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Lọc ngữ pháp theo HSK">
           {HSK_OPTIONS.map((lvl) => {
             const count =
               lvl === 0
@@ -350,19 +357,36 @@ export default function GrammarStudio({
                   setHskFilter(lvl);
                   resetExerciseState();
                 }}
-                className={`min-h-[38px] rounded-full px-3.5 py-2 text-xs font-bold transition ${
+                className={`min-h-[36px] shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition ${
                   hskFilter === lvl
                     ? "bg-[#181A1F] text-white"
                     : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
                 }`}
               >
-                {lvl === 0 ? `Tất cả (${count})` : `HSK ${lvl} (${count})`}
+                {lvl === 0 ? `Tất cả (${count})` : `HSK ${lvl}`}
               </button>
             );
           })}
+          <button
+            type="button"
+            aria-expanded={showMobileCategories}
+            onClick={() => setShowMobileCategories((v) => !v)}
+            className={`ml-auto inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition sm:hidden ${
+              categoryFilter !== "Tất cả" || showMobileCategories
+                ? "bg-[#0F8B6D] text-white"
+                : "border border-black/10 bg-white text-[#5A616E]"
+            }`}
+          >
+            <Filter className="h-3.5 w-3.5" aria-hidden="true" />
+            Nhóm
+          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo nhóm ngữ pháp">
+        <div
+          className={`${showMobileCategories ? "flex" : "hidden sm:flex"} flex-wrap items-center gap-1.5`}
+          role="group"
+          aria-label="Lọc theo nhóm ngữ pháp"
+        >
           {CATEGORY_OPTIONS.map((cat) => (
             <button
               key={cat}
@@ -371,8 +395,9 @@ export default function GrammarStudio({
               onClick={() => {
                 setCategoryFilter(cat);
                 resetExerciseState();
+                setShowMobileCategories(false);
               }}
-              className={`min-h-[38px] rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+              className={`min-h-[36px] rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                 categoryFilter === cat
                   ? "bg-[#0F8B6D] text-white"
                   : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
@@ -384,10 +409,25 @@ export default function GrammarStudio({
         </div>
       </div>
 
+      {/* Mobile Compact Grammar Picker (Replaces tall list above content on < lg!) */}
+      <MobileItemPicker
+        label="Chủ điểm ngữ pháp"
+        accent="coral"
+        activeId={activePoint.id}
+        items={filteredPoints.map((point) => ({
+          id: point.id,
+          title: point.title,
+          subtitle: point.pattern,
+          badge: `HSK ${point.hsk}`,
+          completed: completedIds.includes(point.id),
+        }))}
+        onSelect={handleSelectPoint}
+      />
+
       {/* Two-Column Studio */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left List (Bounded scroll on desktop & mobile so it never overflows horizontally or creates tall whitespace!) */}
-        <aside className="min-w-0 space-y-2.5 lg:col-span-4">
+      <div className="grid gap-5 lg:grid-cols-12">
+        {/* Left List (Desktop only — mobile uses compact MobileItemPicker right above!) */}
+        <aside className="hidden min-w-0 space-y-2.5 lg:col-span-4 lg:block">
           <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#5A616E]">
             <Layers className="h-3.5 w-3.5" aria-hidden="true" />
             Danh sách chủ điểm ({filteredPoints.length})
@@ -439,25 +479,25 @@ export default function GrammarStudio({
         </aside>
 
         {/* Right Lesson + Practice */}
-        <section className="min-w-0 space-y-5 lg:col-span-8">
+        <section className="min-w-0 space-y-4 sm:space-y-5 lg:col-span-8">
           {/* A & B: Formula + Vietnamese Trap */}
-          <div className="studio-card space-y-5 rounded-3xl p-6 sm:p-7">
+          <div className="studio-card space-y-4 rounded-3xl p-4 sm:space-y-5 sm:p-7">
             <div>
               <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-                <span className="rounded-full bg-[#1E3A5F]/10 px-3 py-1 text-[#1E3A5F]">
+                <span className="rounded-full bg-[#1E3A5F]/10 px-2.5 py-1 text-[#1E3A5F]">
                   HSK {activePoint.hsk}
                 </span>
-                <span className="rounded-full bg-[#F3EEE5] px-3 py-1 text-[#5A616E]">
+                <span className="rounded-full bg-[#F3EEE5] px-2.5 py-1 text-[#5A616E]">
                   {activePoint.category}
                 </span>
               </div>
-              <h2 className="mt-2.5 text-xl font-extrabold text-[#181A1F]">
+              <h2 className="mt-2 text-lg font-extrabold text-[#181A1F] sm:text-xl">
                 {activePoint.title}
               </h2>
-              <div className="mt-3 rounded-2xl bg-[#FDF3E3] px-4 py-3 font-mono-code text-sm font-bold text-[#9A5511]">
+              <div className="mt-2.5 rounded-2xl bg-[#FDF3E3] px-3.5 py-2.5 font-mono-code text-sm font-bold text-[#9A5511] sm:px-4 sm:py-3">
                 {activePoint.pattern}
               </div>
-              <p className="mt-3 text-sm leading-relaxed text-[#464D59]">
+              <p className="mt-2.5 text-[13px] leading-relaxed text-[#464D59] sm:text-sm">
                 {activePoint.summary}
               </p>
             </div>

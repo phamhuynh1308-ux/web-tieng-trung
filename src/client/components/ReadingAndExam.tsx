@@ -22,6 +22,7 @@ import type {
   WeakSpotItem,
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import MobileItemPicker from "./MobileItemPicker";
 
 interface ReadingAndExamProps {
   onEarnXp: (xp: number, message: string) => void;
@@ -198,13 +199,13 @@ export default function ReadingAndExam({
   const secondsStr = String(timeLeft % 60).padStart(2, "0");
 
   return (
-    <div className="space-y-6">
-      {/* Header & Mode Switcher */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+    <div className="space-y-3.5 sm:space-y-6">
+      {/* Header & Mode Switcher (Compact on mobile so Story Reader starts above the fold!) */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-4">
+        <div className="hidden sm:block">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1E3A5F]/10 px-3 py-1 text-xs font-bold text-[#1E3A5F]">
             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            Graded Readers (Du Chinese) &amp; Thi Thử HSK 1–3
+            Graded Readers &amp; Thi Thử HSK 1–3
           </span>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
             Luyện Đọc Chạm Từ &amp; Kiểm Tra Năng Lực HSK
@@ -214,54 +215,57 @@ export default function ReadingAndExam({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-black/10 bg-white p-1">
+        <div className="grid grid-cols-3 gap-1 rounded-2xl border border-black/10 bg-white p-1 sm:flex sm:flex-wrap sm:items-center sm:gap-1.5">
           <button
             type="button"
             aria-pressed={mode === "reader"}
             onClick={() => setMode("reader")}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold transition sm:px-3.5 ${
               mode === "reader"
-                ? "bg-[#181A1F] text-white"
+                ? "bg-[#4F46E5] text-white shadow-xs"
                 : "text-[#5A616E] hover:text-[#181A1F]"
             }`}
           >
-            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            Truyện đọc ({READING_PASSAGES.length})
+            <BookOpen className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+            <span className="truncate sm:hidden">Truyện ({READING_PASSAGES.length})</span>
+            <span className="hidden sm:inline">Truyện đọc ({READING_PASSAGES.length})</span>
           </button>
           <button
             type="button"
             aria-pressed={mode === "chengyu"}
             onClick={() => setMode("chengyu")}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold transition sm:px-3.5 ${
               mode === "chengyu"
-                ? "bg-[#9A5511] text-white"
+                ? "bg-[#9A5511] text-white shadow-xs"
                 : "text-[#5A616E] hover:text-[#181A1F]"
             }`}
           >
-            <ScrollText className="h-3.5 w-3.5" aria-hidden="true" />
-            Thành ngữ 成语 ({CHENGYU_LIST.length})
+            <ScrollText className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+            <span className="truncate sm:hidden">Thành ngữ</span>
+            <span className="hidden sm:inline">Thành ngữ 成语 ({CHENGYU_LIST.length})</span>
           </button>
           <button
             type="button"
             aria-pressed={mode === "exam"}
             onClick={() => setMode("exam")}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+            className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold transition sm:px-3.5 ${
               mode === "exam"
-                ? "bg-[#D93829] text-white"
+                ? "bg-[#D93829] text-white shadow-xs"
                 : "text-[#5A616E] hover:text-[#181A1F]"
             }`}
           >
-            <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Thi thử HSK ({HSK_MOCK_EXAM.length} câu)
+            <FileCheck2 className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+            <span className="truncate sm:hidden">Thi HSK</span>
+            <span className="hidden sm:inline">Thi thử HSK ({HSK_MOCK_EXAM.length} câu)</span>
           </button>
         </div>
       </div>
 
       {/* MODE A: TAP-TO-TRANSLATE GRADED READERS */}
       {mode === "reader" ? (
-        <div className="space-y-6">
+        <div className="space-y-3.5 sm:space-y-6">
           {/* HSK Filter for Passages */}
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc bài đọc theo cấp HSK">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Lọc bài đọc theo cấp HSK">
             {([0, 1, 2, 3] as const).map((lvl) => (
               <button
                 key={lvl}
@@ -277,19 +281,36 @@ export default function ReadingAndExam({
                     handleSelectPassage(nextList[0]);
                   }
                 }}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                className={`min-h-[36px] shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition ${
                   readerHskFilter === lvl
                     ? "bg-[#D93829] text-white"
                     : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
                 }`}
               >
-                {lvl === 0 ? `Tất cả (${READING_PASSAGES.length} bài)` : `HSK ${lvl}`}
+                {lvl === 0 ? `Tất cả (${READING_PASSAGES.length})` : `HSK ${lvl}`}
               </button>
             ))}
           </div>
 
-          {/* Passage Picker */}
-          <div className="grid gap-3 md:grid-cols-3">
+          {/* Mobile Compact Story Picker (Replaces tall 12-card stack on < lg!) */}
+          <MobileItemPicker
+            label="Truyện đọc"
+            accent="indigo"
+            activeId={activePassage.id}
+            items={filteredPassages.map((p) => ({
+              id: p.id,
+              title: `${p.titleHanzi} · ${p.title}`,
+              subtitle: `${p.topic} · ${p.readMinutes} phút đọc`,
+              badge: `HSK ${p.hsk}`,
+            }))}
+            onSelect={(id) => {
+              const found = filteredPassages.find((p) => p.id === id);
+              if (found) handleSelectPassage(found);
+            }}
+          />
+
+          {/* Desktop Passage Picker */}
+          <div className="hidden gap-3 lg:grid lg:grid-cols-3">
             {filteredPassages.map((p) => {
               const isSelected = p.id === activePassage.id;
               return (
@@ -322,16 +343,16 @@ export default function ReadingAndExam({
             })}
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-12">
+          <div className="grid gap-5 lg:grid-cols-12">
             {/* Reader Text & Audio */}
-            <section className="studio-card space-y-5 rounded-3xl p-6 sm:p-8 lg:col-span-8">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/8 pb-4">
-                <div>
-                  <h2 lang="zh-Hans" className="font-hanzi text-2xl font-extrabold text-[#181A1F]">
+            <section className="studio-card min-w-0 space-y-4 rounded-3xl p-4 sm:space-y-5 sm:p-8 lg:col-span-8">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-black/8 pb-3.5 sm:pb-4">
+                <div className="min-w-0">
+                  <h2 lang="zh-Hans" className="font-hanzi text-xl font-extrabold text-[#181A1F] sm:text-2xl">
                     {activePassage.titleHanzi}
                   </h2>
-                  <p className="text-xs font-semibold text-[#5A616E]">
-                    {activePassage.title} · Bấm vào bất kỳ từ nào để tra nghĩa tức thì
+                  <p className="text-xs font-semibold text-[#5A616E] sm:text-[13px]">
+                    {activePassage.title} · Chạm từ để tra nghĩa
                   </p>
                 </div>
 
@@ -372,10 +393,55 @@ export default function ReadingAndExam({
                 </div>
               </div>
 
+              {/* Sticky Instant Tap-to-Translate Bar for Mobile (< lg) */}
+              {selectedToken && !selectedToken.isPunctuation && (
+                <div
+                  aria-live="polite"
+                  className="sticky top-[58px] z-20 rounded-2xl border-2 border-[#4F46E5]/30 bg-white/95 px-3.5 py-2.5 shadow-md backdrop-blur-md lg:hidden"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span lang="zh-Hans" className="font-hanzi text-2xl font-extrabold text-[#181A1F]">
+                        {selectedToken.hanzi}
+                      </span>
+                      <span className="font-mono-code text-sm font-bold text-[#1E3A5F]">
+                        {selectedToken.pinyin}
+                      </span>
+                      {selectedToken.hanViet && (
+                        <span className="rounded-md bg-[#FDF3E3] px-1.5 py-0.5 text-[11px] font-extrabold text-[#9A5511]">
+                          {selectedToken.hanViet}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void speakChinese(selectedToken.hanzi, 0.8)}
+                        className="flex h-9 w-9 items-center justify-center rounded-full bg-[#FDECEB] text-[#D93829]"
+                        aria-label={`Nghe từ ${selectedToken.hanzi}`}
+                      >
+                        <Volume2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onPracticeWrite(selectedToken.hanzi[0])}
+                        className="flex h-9 w-9 items-center justify-center rounded-full bg-[#181A1F] text-white"
+                        aria-label={`Tập viết chữ ${selectedToken.hanzi[0]}`}
+                      >
+                        <PenTool className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="mt-1 text-sm font-extrabold text-[#0F8B6D]">
+                    {selectedToken.vi}
+                  </p>
+                </div>
+              )}
+
               {/* Sentences with clickable word tokens */}
-              <div className="space-y-4">
+              <div className="space-y-3.5 sm:space-y-4">
                 {activePassage.sentences.map((sent, sIdx) => (
-                  <div key={sIdx} className="rounded-2xl bg-[#FAF8F4] p-4">
+                  <div key={sIdx} className="rounded-2xl bg-[#FAF8F4] p-3.5 sm:p-4">
                     <div className="flex flex-wrap items-end gap-x-1 gap-y-2.5 leading-snug">
                       {sent.tokens.map((tok, tIdx) => {
                         if (tok.isPunctuation) {
@@ -470,7 +536,7 @@ export default function ReadingAndExam({
                               type="button"
                               disabled={answered}
                               onClick={() => handleReaderAnswer(q.id, oIdx, q.correctIndex)}
-                              className={`rounded-xl border-2 px-3.5 py-2.5 text-left text-xs font-semibold transition ${cls}`}
+                              className={`min-h-[44px] rounded-xl border-2 px-3.5 py-2.5 text-left text-[13px] font-semibold transition sm:text-sm ${cls}`}
                             >
                               {opt}
                             </button>
@@ -480,7 +546,7 @@ export default function ReadingAndExam({
                       {answered && (
                         <p
                           aria-live="polite"
-                          className={`mt-2.5 flex items-start gap-1.5 text-xs font-semibold ${
+                          className={`mt-2.5 flex items-start gap-1.5 text-[13px] font-semibold ${
                             picked === q.correctIndex ? "text-[#0B6650]" : "text-[#A12317]"
                           }`}
                         >
@@ -498,8 +564,8 @@ export default function ReadingAndExam({
               </div>
             </section>
 
-            {/* Right Sticky Word Inspector Card */}
-            <aside className="lg:col-span-4">
+            {/* Right Sticky Word Inspector Card (Desktop only; mobile uses sticky top lookup bar above!) */}
+            <aside className="hidden lg:block lg:col-span-4">
               <div className="studio-card sticky top-20 rounded-3xl p-5 space-y-4">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#5A616E]">
                   Tra từ nhanh khi chạm

@@ -200,6 +200,7 @@ html.dark .bg-\[\#E6F7F5\]\/70 {
 html.dark .bg-\[\#FDECEB\],
 html.dark .bg-\[\#FDECEB\]\/60,
 html.dark .bg-\[\#FDECEB\]\/65,
+html.dark .bg-\[\#FDECEB\]\/70,
 html.dark .bg-\[\#FDECEB\]\/75 {
   background-color: #2f1722 !important;
 }
@@ -216,7 +217,8 @@ html.dark .text-\[\#556070\] {
 }
 
 html.dark .text-\[\#1E3A5F\],
-html.dark .text-\[\#3730A3\] {
+html.dark .text-\[\#3730A3\],
+html.dark .text-\[\#4338CA\] {
   color: #93c5fd !important;
 }
 
