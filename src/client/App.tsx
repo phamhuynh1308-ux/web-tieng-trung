@@ -333,15 +333,25 @@ export default function App() {
   const handleRateCard = (cardId: string, rating: SRSRating) => {
     const xpGain = rating === "again" ? 2 : 5;
     updateProgress(
-      (prev) => ({
-        ...prev,
-        xp: prev.xp + xpGain,
-        srs: {
-          ...prev.srs,
-          [cardId]: calculateNextSRS(cardId, prev.srs[cardId], rating),
-        },
-      }),
-      undefined,
+      (prev) => {
+        const prevWrong = prev.wrongWordIds ?? [];
+        const nextWrong =
+          rating === "again"
+            ? [cardId, ...prevWrong.filter((id) => id !== cardId)].slice(0, 120)
+            : rating === "good" || rating === "easy"
+              ? prevWrong.filter((id) => id !== cardId)
+              : prevWrong;
+        return {
+          ...prev,
+          xp: prev.xp + xpGain,
+          wrongWordIds: nextWrong,
+          srs: {
+            ...prev.srs,
+            [cardId]: calculateNextSRS(cardId, prev.srs[cardId], rating),
+          },
+        };
+      },
+      rating === "again" ? "Đã lưu vào danh sách từ sai để xen kẽ ôn lại!" : undefined,
       {
         activityType: "flashcard",
         stage: 3,
@@ -350,6 +360,49 @@ export default function App() {
         durationSec: 30,
       }
     );
+  };
+
+  const handleMarkWrongWord = (card: VocabCard) => {
+    const nowIso = new Date().toISOString();
+    updateProgress((prev) => {
+      const prevWrong = prev.wrongWordIds ?? [];
+      const nextWrong = [card.id, ...prevWrong.filter((id) => id !== card.id)].slice(0, 120);
+      const existingSpots = prev.weakSpots ?? [];
+      const spotId = `vocab-${card.id}`;
+      const found = existingSpots.find((w) => w.id === spotId);
+      const nextSpots: WeakSpotItem[] = found
+        ? existingSpots.map((w) =>
+            w.id === spotId ? { ...w, wrongCount: w.wrongCount + 1, updatedAt: nowIso } : w
+          )
+        : [
+            {
+              id: spotId,
+              kind: "vocab" as const,
+              title: `Từ vựng HSK ${card.hsk}: ${card.hanzi}`,
+              hanzi: card.hanzi,
+              pinyin: card.pinyin,
+              correctAnswer: `${card.pinyin} — ${card.vietnamese}`,
+              note: `${card.hanViet} · ${card.mnemonic}`,
+              tab: "flashcards" as const,
+              wrongCount: 1,
+              updatedAt: nowIso,
+            },
+            ...existingSpots,
+          ].slice(0, 60);
+      return {
+        ...prev,
+        wrongWordIds: nextWrong,
+        weakSpots: nextSpots,
+      };
+    });
+  };
+
+  const handleResolveWrongWord = (cardId: string) => {
+    updateProgress((prev) => ({
+      ...prev,
+      wrongWordIds: (prev.wrongWordIds ?? []).filter((id) => id !== cardId),
+      weakSpots: (prev.weakSpots ?? []).filter((w) => w.id !== `vocab-${cardId}`),
+    }));
   };
 
   const handlePracticeWrite = (char: string) => {
@@ -867,9 +920,13 @@ export default function App() {
           {activeTab === "flashcards" && (
             <FlashcardsSRS
               srsState={progress.srs}
+              wrongWordIds={progress.wrongWordIds ?? []}
               onRateCard={handleRateCard}
               onPracticeWrite={handlePracticeWrite}
               onPronunciationScored={handleFlashcardPronunciationScored}
+              onMarkWrongWord={handleMarkWrongWord}
+              onResolveWrongWord={handleResolveWrongWord}
+              onEarnXp={handleEarnXp}
             />
           )}
           {activeTab === "roleplay" && (

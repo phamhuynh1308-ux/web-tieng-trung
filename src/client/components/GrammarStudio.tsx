@@ -1,11 +1,14 @@
 import { useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   BookMarked,
   CheckCircle2,
   Filter,
   GraduationCap,
   Layers,
+  Play,
   RotateCcw,
   Scale,
   Sparkles,
@@ -41,6 +44,8 @@ export default function GrammarStudio({
   const [categoryFilter, setCategoryFilter] = useState<"Tất cả" | GrammarCategory>("Tất cả");
   const [showMobileCategories, setShowMobileCategories] = useState(false);
   const [activeId, setActiveId] = useState<string>(GRAMMAR_POINTS[0].id);
+  const [studyOpen, setStudyOpen] = useState<boolean>(false);
+  const [studyTab, setStudyTab] = useState<"formula" | "examples" | "practice">("formula");
   const [completedIds, setCompletedIds] = useState<string[]>([]);
   const [exerciseIdx, setExerciseIdx] = useState<number>(0);
 
@@ -78,10 +83,26 @@ export default function GrammarStudio({
     setPickedFill(null);
   };
 
-  const handleSelectPoint = (id: string) => {
+  const activeIndex = Math.max(
+    0,
+    filteredPoints.findIndex((p) => p.id === activePoint.id)
+  );
+
+  const handleSelectPoint = (id: string, openStudy = false) => {
     setActiveId(id);
     setExerciseIdx(0);
+    setStudyTab("formula");
     resetExerciseState();
+    if (openStudy) {
+      setStudyOpen(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const handleOpenNextGrammar = () => {
+    if (activeIndex + 1 < filteredPoints.length) {
+      handleSelectPoint(filteredPoints[activeIndex + 1].id, true);
+    }
   };
 
   const handleSwitchExercise = (idx: number) => {
@@ -338,7 +359,8 @@ export default function GrammarStudio({
         </div>
       ) : (
         <>
-      {/* Filters (Compact 1-row HSK + collapsible categories on mobile) */}
+      {/* Filters & Mobile Picker (Hidden on mobile when Focus Study is open so lesson sits at y ≈ 70px!) */}
+      <div className={studyOpen ? "hidden space-y-3 lg:block" : "space-y-3"}>
       <div className="space-y-2 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:space-y-0">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Lọc ngữ pháp theo HSK">
           {HSK_OPTIONS.map((lvl) => {
@@ -419,8 +441,9 @@ export default function GrammarStudio({
           badge: `HSK ${point.hsk}`,
           completed: completedIds.includes(point.id),
         }))}
-        onSelect={handleSelectPoint}
+        onSelect={(id) => handleSelectPoint(id)}
       />
+      </div>
 
       {/* Two-Column Studio */}
       <div className="grid gap-5 lg:grid-cols-12">
@@ -477,107 +500,271 @@ export default function GrammarStudio({
         </aside>
 
         {/* Right Lesson + Practice */}
-        <section className="min-w-0 space-y-4 sm:space-y-5 lg:col-span-8">
-          {/* A & B: Formula + Vietnamese Trap */}
-          <div className="studio-card space-y-4 rounded-3xl p-4 sm:space-y-5 sm:p-7">
-            <div>
-              <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-                <span className="rounded-full bg-[#1E3A5F]/10 px-2.5 py-1 text-[#1E3A5F]">
-                  HSK {activePoint.hsk}
-                </span>
-                <span className="rounded-full bg-[#F3EEE5] px-2.5 py-1 text-[#5A616E]">
-                  {activePoint.category}
-                </span>
+        <section className="min-w-0 space-y-3.5 sm:space-y-4 lg:col-span-8">
+          {/* Mobile Grammar Card Preview with prominent "▶ Học ngay" button (when Focus Study is closed on < lg) */}
+          {!studyOpen && (
+            <div className="space-y-3 lg:hidden">
+              <div className="studio-card space-y-3.5 rounded-3xl p-4">
+                <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                  <div className="flex items-center gap-1.5">
+                    <span className="rounded-full bg-[#1E3A5F]/10 px-2.5 py-1 text-[#1E3A5F]">
+                      HSK {activePoint.hsk}
+                    </span>
+                    <span className="rounded-full bg-[#F3EEE5] px-2.5 py-1 text-[#5A616E]">
+                      {activePoint.category}
+                    </span>
+                  </div>
+                  <span className="rounded-full bg-[#E6F5F0] px-2.5 py-1 text-[#0B6650]">
+                    {activePoint.examples.length} ví dụ
+                  </span>
+                </div>
+
+                <h2 className="text-lg font-extrabold leading-snug text-[#181A1F]">
+                  {activePoint.title}
+                </h2>
+
+                <div className="rounded-2xl bg-[#FDF3E3] px-3.5 py-2.5 font-mono-code text-sm font-bold text-[#9A5511]">
+                  {activePoint.pattern}
+                </div>
+
+                <p className="text-[13px] leading-relaxed text-[#464D59]">
+                  {activePoint.summary}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStudyTab("formula");
+                    setStudyOpen(true);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] px-4 py-3 text-sm font-extrabold text-white shadow-md transition active:scale-[0.98]"
+                >
+                  <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                  Học bài này ({activePoint.examples.length} ví dụ &amp; bài tập)
+                </button>
               </div>
-              <h2 className="mt-2 text-lg font-extrabold text-[#181A1F] sm:text-xl">
-                {activePoint.title}
-              </h2>
-              <div className="mt-2.5 rounded-2xl bg-[#FDF3E3] px-3.5 py-2.5 font-mono-code text-sm font-bold text-[#9A5511] sm:px-4 sm:py-3">
-                {activePoint.pattern}
+
+              {/* Quick Preview Deck of other Grammar Cards in this filter */}
+              <div className="space-y-2">
+                <p className="px-1 text-xs font-extrabold uppercase tracking-wider text-[#5A616E]">
+                  Chọn nhanh chủ điểm khác ({filteredPoints.length})
+                </p>
+                <div className="grid gap-2">
+                  {filteredPoints.slice(0, 8).map((pt) => {
+                    const isCurrent = pt.id === activePoint.id;
+                    return (
+                      <div
+                        key={pt.id}
+                        className={`flex items-center justify-between gap-2.5 rounded-2xl border p-3 transition ${
+                          isCurrent
+                            ? "border-[#4F46E5] bg-[#EEF2FF]/60"
+                            : "border-black/8 bg-white"
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                            <span className="rounded bg-[#F3EEE5] px-1.5 py-0.5 text-[#1E3A5F]">
+                              HSK {pt.hsk}
+                            </span>
+                            <span className="text-[#0F8B6D]">{pt.examples.length} ví dụ</span>
+                          </div>
+                          <p className="mt-0.5 truncate text-sm font-extrabold text-[#181A1F]">
+                            {pt.title}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectPoint(pt.id, true)}
+                          className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl bg-[#181A1F] px-3.5 py-2 text-xs font-bold text-white"
+                        >
+                          <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                          Học
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-              <p className="mt-2.5 text-[13px] leading-relaxed text-[#464D59] sm:text-sm">
-                {activePoint.summary}
-              </p>
+            </div>
+          )}
+
+          {/* FOCUS STUDY INTERFACE (Always visible on Desktop lg+, opens instantly on Mobile when tapping "Học"!) */}
+          <div className={`${studyOpen ? "block" : "hidden lg:block"} space-y-3.5 sm:space-y-4`}>
+            {/* Top Focus Bar (Mobile back + next navigation) */}
+            <div className="flex items-center justify-between gap-2 lg:hidden">
+              <button
+                type="button"
+                onClick={() => setStudyOpen(false)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-black/10 bg-white px-3 py-2 text-xs font-extrabold text-[#181A1F]"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Thẻ ngữ pháp
+              </button>
+              <span className="rounded-full bg-[#EEF2FF] px-3 py-1 text-xs font-extrabold text-[#4338CA]">
+                {activeIndex + 1}/{filteredPoints.length} · HSK {activePoint.hsk}
+              </span>
+              <button
+                type="button"
+                disabled={activeIndex + 1 >= filteredPoints.length}
+                onClick={handleOpenNextGrammar}
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-[#181A1F] px-3 py-2 text-xs font-extrabold text-white disabled:opacity-35"
+              >
+                Bài tiếp
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
             </div>
 
-            {/* Bẫy lỗi người Việt */}
-            <div className="rounded-2xl border border-[#D93829]/20 bg-[#FAF8F4] p-4 sm:p-5">
-              <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#B42619]">
-                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                Bẫy Lỗi Người Việt Hay Mắc
-              </h3>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-[#D93829]/25 bg-[#FDECEB] p-3.5">
-                  <span className="text-[11px] font-extrabold text-[#A12317]">✗ Hay nói sai</span>
-                  <p lang="zh-Hans" className="mt-1 font-hanzi text-lg font-bold text-[#A12317] line-through">
-                    {activePoint.vnTrap.wrong}
+            {/* 3-Tab Instant Focus Switcher (Formula | 10+ Examples | Practice — Zero scrolling!) */}
+            <div className="grid grid-cols-3 gap-1 rounded-2xl border border-black/10 bg-white p-1">
+              {[
+                { id: "formula" as const, label: "Công thức & Bẫy" },
+                { id: "examples" as const, label: `Ví dụ (${activePoint.examples.length})` },
+                { id: "practice" as const, label: "Luyện tập" },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={studyTab === t.id}
+                  onClick={() => setStudyTab(t.id)}
+                  className={`min-h-[42px] rounded-xl px-2 py-2 text-xs font-extrabold transition sm:text-[13px] ${
+                    studyTab === t.id
+                      ? "bg-[#4F46E5] text-white shadow-xs"
+                      : "text-[#5A616E] hover:text-[#181A1F]"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {/* TAB 1: Formula + Vietnamese Trap */}
+            {studyTab === "formula" && (
+              <div className="studio-card space-y-4 rounded-3xl p-4 sm:space-y-5 sm:p-7">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                    <span className="rounded-full bg-[#1E3A5F]/10 px-2.5 py-1 text-[#1E3A5F]">
+                      HSK {activePoint.hsk}
+                    </span>
+                    <span className="rounded-full bg-[#F3EEE5] px-2.5 py-1 text-[#5A616E]">
+                      {activePoint.category}
+                    </span>
+                  </div>
+                  <h2 className="mt-2 text-lg font-extrabold text-[#181A1F] sm:text-xl">
+                    {activePoint.title}
+                  </h2>
+                  <div className="mt-2.5 rounded-2xl bg-[#FDF3E3] px-3.5 py-2.5 font-mono-code text-sm font-bold text-[#9A5511] sm:px-4 sm:py-3">
+                    {activePoint.pattern}
+                  </div>
+                  <p className="mt-2.5 text-[13px] leading-relaxed text-[#464D59] sm:text-sm">
+                    {activePoint.summary}
                   </p>
                 </div>
-                <div className="flex items-start justify-between gap-2 rounded-xl border border-[#0F8B6D]/25 bg-[#E6F5F0] p-3.5">
-                  <div>
-                    <span className="text-[11px] font-extrabold text-[#0B6650]">✓ Nói chuẩn</span>
-                    <p lang="zh-Hans" className="mt-1 font-hanzi text-lg font-bold text-[#0B6650]">
-                      {activePoint.vnTrap.right}
-                    </p>
+
+                {/* Bẫy lỗi người Việt */}
+                <div className="rounded-2xl border border-[#D93829]/20 bg-[#FAF8F4] p-4 sm:p-5">
+                  <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#B42619]">
+                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                    Bẫy Lỗi Người Việt Hay Mắc
+                  </h3>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-xl border border-[#D93829]/25 bg-[#FDECEB] p-3.5">
+                      <span className="text-[11px] font-extrabold text-[#A12317]">✗ Hay nói sai</span>
+                      <p lang="zh-Hans" className="mt-1 font-hanzi text-lg font-bold text-[#A12317] line-through">
+                        {activePoint.vnTrap.wrong}
+                      </p>
+                    </div>
+                    <div className="flex items-start justify-between gap-2 rounded-xl border border-[#0F8B6D]/25 bg-[#E6F5F0] p-3.5">
+                      <div>
+                        <span className="text-[11px] font-extrabold text-[#0B6650]">✓ Nói chuẩn</span>
+                        <p lang="zh-Hans" className="mt-1 font-hanzi text-lg font-bold text-[#0B6650]">
+                          {activePoint.vnTrap.right}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void speakChinese(cleanTrapRightForAudio, 0.9)}
+                        className="rounded-full bg-white p-2 text-[#0F8B6D] shadow-xs ring-1 ring-black/8 hover:bg-[#FAF8F4]"
+                        aria-label={`Nghe câu chuẩn ${cleanTrapRightForAudio}`}
+                      >
+                        <Volume2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
+                  <p className="mt-3 text-[13px] leading-relaxed text-[#464D59]">
+                    <strong className="font-bold text-[#181A1F]">Giải thích: </strong>
+                    {activePoint.vnTrap.reason}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => void speakChinese(cleanTrapRightForAudio, 0.9)}
-                    className="rounded-full bg-white p-2 text-[#0F8B6D] shadow-xs ring-1 ring-black/8 hover:bg-[#FAF8F4]"
-                    aria-label={`Nghe câu chuẩn ${cleanTrapRightForAudio}`}
+                    onClick={() => setStudyTab("examples")}
+                    className="min-h-[46px] rounded-2xl bg-[#181A1F] px-4 py-2.5 text-sm font-bold text-white"
                   >
-                    <Volume2 className="h-4 w-4" aria-hidden="true" />
+                    Xem {activePoint.examples.length} ví dụ →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStudyTab("practice")}
+                    className="min-h-[46px] rounded-2xl bg-[#0F8B6D] px-4 py-2.5 text-sm font-bold text-white"
+                  >
+                    Làm bài tập ngay →
                   </button>
                 </div>
               </div>
-              <p className="mt-3 text-xs leading-relaxed text-[#464D59]">
-                <strong className="font-bold text-[#181A1F]">Giải thích: </strong>
-                {activePoint.vnTrap.reason}
-              </p>
-            </div>
+            )}
 
-            {/* C: Real Examples */}
-            <div>
-              <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#5A616E]">
-                <BookMarked className="h-4 w-4 text-[#0F8B6D]" aria-hidden="true" />
-                Ví dụ thực tế
-              </h3>
-              <div className="mt-2.5 space-y-2.5">
-                {activePoint.examples.map((ex, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-black/8 bg-[#FAF8F4] px-4 py-3"
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p lang="zh-Hans" className="font-hanzi text-lg font-bold text-[#181A1F]">
-                          {ex.hanzi}
-                        </p>
-                        {ex.highlight && (
-                          <span className="rounded-md bg-[#FDF3E3] px-2 py-0.5 font-hanzi text-xs font-bold text-[#9A5511]">
-                            {ex.highlight}
-                          </span>
-                        )}
-                      </div>
-                      <p className="font-mono-code text-xs text-[#1E3A5F]">{ex.pinyin}</p>
-                      <p className="text-xs text-[#5A616E]">{ex.vi}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void speakChinese(ex.hanzi, 0.9)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[#181A1F] ring-1 ring-black/10 hover:bg-[#F3EEE5]"
+            {/* TAB 2: 10+ Real Examples */}
+            {studyTab === "examples" && (
+              <div className="studio-card space-y-3 rounded-3xl p-4 sm:p-6">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#181A1F]">
+                    <BookMarked className="h-4 w-4 text-[#0F8B6D]" aria-hidden="true" />
+                    {activePoint.examples.length} Ví Dụ Thực Tế · {activePoint.title}
+                  </h3>
+                </div>
+                <div className="space-y-2.5">
+                  {activePoint.examples.map((ex, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between gap-2.5 rounded-2xl border border-black/8 bg-[#FAF8F4] px-3.5 py-3"
                     >
-                      <Volume2 className="h-3.5 w-3.5 text-[#D93829]" aria-hidden="true" />
-                      Nghe
-                    </button>
-                  </div>
-                ))}
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#EEF2FF] text-[10px] font-extrabold text-[#4338CA]">
+                            {idx + 1}
+                          </span>
+                          <p lang="zh-Hans" className="font-hanzi text-lg font-bold text-[#181A1F]">
+                            {ex.hanzi}
+                          </p>
+                          {ex.highlight && (
+                            <span className="rounded-md bg-[#FDF3E3] px-2 py-0.5 font-hanzi text-xs font-bold text-[#9A5511]">
+                              {ex.highlight}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 font-mono-code text-xs text-[#1E3A5F]">{ex.pinyin}</p>
+                        <p className="text-[13px] text-[#5A616E]">{ex.vi}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void speakChinese(ex.hanzi, 0.9)}
+                        className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[#181A1F] ring-1 ring-black/10 hover:bg-[#F3EEE5]"
+                      >
+                        <Volume2 className="h-4 w-4 text-[#D93829]" aria-hidden="true" />
+                        Nghe
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          </div>
+            )}
 
-          {/* D: Interactive Practice (Word-Order Sentence Builder + Fill-in-Blank) */}
-          <div className="studio-card space-y-5 rounded-3xl p-6 sm:p-7">
+            {/* TAB 3: Interactive Practice (Word-Order Sentence Builder + Fill-in-Blank) */}
+            {studyTab === "practice" && (
+          <div className="studio-card space-y-5 rounded-3xl p-4 sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="flex items-center gap-1.5 text-base font-extrabold text-[#181A1F]">
@@ -820,6 +1007,8 @@ export default function GrammarStudio({
                   </div>
                 )}
               </div>
+            )}
+          </div>
             )}
           </div>
         </section>

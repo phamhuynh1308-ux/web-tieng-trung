@@ -23,6 +23,10 @@ import {
   INTERACTIVE_DIALOGUES,
   type InteractiveDialogue,
 } from "../../shared/pronunciationDialogues";
+import {
+  V8_EXTRA_DIALOGUES,
+  V8_EXTRA_PRONUNCIATION_SENTENCES,
+} from "../../shared/pronunciationExtraV8";
 import type {
   FreeSpeechAnalysisResult,
   PronunciationResult,
@@ -88,9 +92,15 @@ interface WindowWithSpeech extends Window {
   webkitSpeechRecognition?: SpeechRecognitionCtor;
 }
 
+const ALL_DIALOGUES: InteractiveDialogue[] = [
+  ...INTERACTIVE_DIALOGUES,
+  ...V8_EXTRA_DIALOGUES,
+].sort((a, b) => a.hsk - b.hsk);
+
 const ALL_SENTENCES: PronunciationSentence[] = [
   ...PRONUNCIATION_SENTENCES,
   ...EXTRA_PRONUNCIATION_SENTENCES,
+  ...V8_EXTRA_PRONUNCIATION_SENTENCES,
 ];
 
 function buildSvgPolyline(points: number[], width: number, height: number): string {
@@ -146,8 +156,16 @@ export default function PronunciationCoach({
   }, [initialMode]);
 
   // --- Mode 1: 2-Way Interactive Dialogues (A ↔ B) ---
+  const [dialogueHskFilter, setDialogueHskFilter] = useState<0 | 1 | 2 | 3>(0);
   const [selectedDialogue, setSelectedDialogue] = useState<InteractiveDialogue>(
-    INTERACTIVE_DIALOGUES[0]
+    ALL_DIALOGUES[0]
+  );
+  const filteredDialogues = useMemo(
+    () =>
+      dialogueHskFilter === 0
+        ? ALL_DIALOGUES
+        : ALL_DIALOGUES.filter((d) => d.hsk === dialogueHskFilter),
+    [dialogueHskFilter]
   );
   const [userRole, setUserRole] = useState<"A" | "B">("B");
   const [activeTurnIdx, setActiveTurnIdx] = useState<number>(1);
@@ -539,8 +557,8 @@ export default function PronunciationCoach({
               }`}
             >
               <MessagesSquare className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-              <span className="truncate sm:hidden">Đối đáp ({INTERACTIVE_DIALOGUES.length})</span>
-              <span className="hidden sm:inline">Đối đáp 2 chiều ({INTERACTIVE_DIALOGUES.length})</span>
+              <span className="truncate sm:hidden">Đối đáp ({ALL_DIALOGUES.length})</span>
+              <span className="hidden sm:inline">Đối đáp 2 chiều ({ALL_DIALOGUES.length})</span>
             </button>
             <button
               type="button"
@@ -612,20 +630,54 @@ export default function PronunciationCoach({
       ) : studioMode === "analyzer" ? (
         <SpeechAnalyzer onAnalysisComplete={onFreeSpeechComplete} />
       ) : studioMode === "dialogue" ? (
-        <div className="space-y-3.5 lg:space-y-0">
-          {/* Mobile Compact Dialogue Picker (Replaces tall 12-item sidebar on < lg!) */}
+        <div className="space-y-3 lg:space-y-4">
+          {/* HSK 1-3 Filter for 2-Way Dialogues */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Lọc hội thoại theo HSK">
+            {([0, 1, 2, 3] as const).map((lvl) => {
+              const cnt =
+                lvl === 0
+                  ? ALL_DIALOGUES.length
+                  : ALL_DIALOGUES.filter((d) => d.hsk === lvl).length;
+              return (
+                <button
+                  key={lvl}
+                  type="button"
+                  aria-pressed={dialogueHskFilter === lvl}
+                  onClick={() => {
+                    setDialogueHskFilter(lvl);
+                    const nextList =
+                      lvl === 0
+                        ? ALL_DIALOGUES
+                        : ALL_DIALOGUES.filter((d) => d.hsk === lvl);
+                    if (nextList.length > 0 && !nextList.some((d) => d.id === selectedDialogue.id)) {
+                      handleSelectDialogue(nextList[0]);
+                    }
+                  }}
+                  className={`min-h-[36px] shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                    dialogueHskFilter === lvl
+                      ? "bg-[#D93829] text-white"
+                      : "border border-black/10 bg-white text-[#5A616E]"
+                  }`}
+                >
+                  {lvl === 0 ? `Tất cả (${cnt})` : `HSK ${lvl} (${cnt})`}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Mobile Compact Dialogue Picker (Replaces tall sidebar on < lg!) */}
           <MobileItemPicker
             label="Tình huống đối đáp"
             accent="coral"
             activeId={selectedDialogue.id}
-            items={INTERACTIVE_DIALOGUES.map((dlg) => ({
+            items={filteredDialogues.map((dlg) => ({
               id: dlg.id,
               title: `${dlg.icon} ${dlg.title}`,
               subtitle: dlg.subtitle,
               badge: `HSK ${dlg.hsk} · ${dlg.turns.length} lượt`,
             }))}
             onSelect={(id) => {
-              const found = INTERACTIVE_DIALOGUES.find((d) => d.id === id);
+              const found = filteredDialogues.find((d) => d.id === id);
               if (found) handleSelectDialogue(found);
             }}
           />
@@ -634,10 +686,10 @@ export default function PronunciationCoach({
             {/* Left: Desktop Scenario Picker */}
             <aside className="hidden min-w-0 space-y-2.5 lg:col-span-4 lg:block">
             <h2 className="text-xs font-bold uppercase tracking-wider text-[#5A616E]">
-              Chọn tình huống đối đáp ({INTERACTIVE_DIALOGUES.length})
+              Chọn tình huống đối đáp ({filteredDialogues.length})
             </h2>
             <ul className="max-h-[680px] space-y-2 overflow-y-auto pr-1">
-              {INTERACTIVE_DIALOGUES.map((dlg) => {
+              {filteredDialogues.map((dlg) => {
                 const isSelected = dlg.id === selectedDialogue.id;
                 return (
                   <li key={dlg.id}>

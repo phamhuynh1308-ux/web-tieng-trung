@@ -1,19 +1,24 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
+  AlertCircle,
   BookOpen,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Compass,
   Eye,
   EyeOff,
   Filter,
+  Gamepad2,
   Layers,
   Mic,
   PenTool,
+  RotateCcw,
   RotateCw,
   Search,
   Shapes,
   Volume2,
+  XCircle,
 } from "lucide-react";
 import { VOCAB_CARDS } from "../../shared/curriculum";
 import {
@@ -30,11 +35,17 @@ import type {
 import { speakChinese } from "../lib/speechEngine";
 import FlashcardPronunciationWidget from "./FlashcardPronunciationWidget";
 
+const VocabGameStudio = lazy(() => import("./VocabGameStudio"));
+
 interface FlashcardsSRSProps {
   srsState: Record<string, SRSCardState>;
+  wrongWordIds?: string[];
   onRateCard: (cardId: string, rating: SRSRating) => void;
   onPracticeWrite: (char: string) => void;
   onPronunciationScored?: (card: VocabCard, result: PronunciationResult) => void;
+  onMarkWrongWord?: (card: VocabCard) => void;
+  onResolveWrongWord?: (cardId: string) => void;
+  onEarnXp?: (xp: number, message: string) => void;
 }
 
 const HSK_FILTERS: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
@@ -51,18 +62,25 @@ function stripDiacritics(str: string): string {
 
 export default function FlashcardsSRS({
   srsState,
+  wrongWordIds = [],
   onRateCard,
   onPracticeWrite,
   onPronunciationScored,
+  onMarkWrongWord,
+  onResolveWrongWord,
+  onEarnXp,
 }: FlashcardsSRSProps) {
-  const [mode, setMode] = useState<"srs" | "dict" | "thematic" | "radicals">("srs");
+  const [mode, setMode] = useState<"srs" | "game" | "dict" | "thematic" | "radicals">("srs");
   const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
   const [topicFilter, setTopicFilter] = useState<string>("all");
+  const [onlyWrongMode, setOnlyWrongMode] = useState(false);
   const [showMobileTopics, setShowMobileTopics] = useState(false);
   const [activePackId, setActivePackId] = useState<string>(THEMATIC_VOCAB_PACKS[0].id);
   const [showPinyinFront, setShowPinyinFront] = useState(true);
   const [flipped, setFlipped] = useState(false);
   const [freeIndex, setFreeIndex] = useState(0);
+  const [sessionCount, setSessionCount] = useState(0);
+  const [lastReviewedId, setLastReviewedId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [dictPage, setDictPage] = useState(1);
   const [nowTs, setNowTs] = useState(() => Date.now());
@@ -119,12 +137,44 @@ export default function FlashcardsSRS({
     };
   }, [srsState]);
 
-  const isDueMode = dueDeck.length > 0;
-  const activeCard: VocabCard | null = isDueMode
-    ? dueDeck[0]
-    : scopedCards.length > 0
-      ? scopedCards[freeIndex % scopedCards.length]
-      : null;
+  const wrongIdSet = useMemo(() => new Set(wrongWordIds), [wrongWordIds]);
+
+  const scopedWrongCards = useMemo<VocabCard[]>(() => {
+    return scopedCards.filter((card) => wrongIdSet.has(card.id));
+  }, [scopedCards, wrongIdSet]);
+
+  const isDueMode = onlyWrongMode ? scopedWrongCards.length > 0 : dueDeck.length > 0;
+
+  // Smart interleaving: every 3rd review automatically mixes a saved wrong word back into the queue!
+  const interleavedWrongCard = useMemo<VocabCard | null>(() => {
+    if (onlyWrongMode || scopedWrongCards.length === 0) return null;
+    if (sessionCount > 0 && sessionCount % 3 === 0) {
+      const candidate =
+        scopedWrongCards.find((c) => c.id !== lastReviewedId) ?? scopedWrongCards[0];
+      return candidate ?? null;
+    }
+    return null;
+  }, [onlyWrongMode, scopedWrongCards, sessionCount, lastReviewedId]);
+
+  const activeCard: VocabCard | null = useMemo(() => {
+    if (onlyWrongMode) {
+      if (scopedWrongCards.length === 0) return null;
+      return scopedWrongCards[freeIndex % scopedWrongCards.length];
+    }
+    if (interleavedWrongCard) return interleavedWrongCard;
+    if (dueDeck.length > 0) {
+      const nonRepeat = dueDeck.find((c) => c.id !== lastReviewedId);
+      return nonRepeat ?? dueDeck[0];
+    }
+    if (scopedCards.length > 0) {
+      return scopedCards[freeIndex % scopedCards.length];
+    }
+    return null;
+  }, [onlyWrongMode, scopedWrongCards, interleavedWrongCard, dueDeck, scopedCards, freeIndex, lastReviewedId]);
+
+  const isActiveCardWrongReview = Boolean(
+    activeCard && (onlyWrongMode || interleavedWrongCard?.id === activeCard.id || wrongIdSet.has(activeCard.id))
+  );
 
   const dictionaryResults = useMemo<VocabCard[]>(() => {
     const rawQ = searchQuery.trim().toLowerCase();
@@ -172,15 +222,17 @@ export default function FlashcardsSRS({
 
   const handleRate = (rating: SRSRating) => {
     if (!activeCard) return;
+    if (rating === "again") {
+      onMarkWrongWord?.(activeCard);
+    } else if (rating === "good" || rating === "easy") {
+      onResolveWrongWord?.(activeCard.id);
+    }
     onRateCard(activeCard.id, rating);
+    setLastReviewedId(activeCard.id);
+    setSessionCount((c) => c + 1);
     setFlipped(false);
     setNowTs(Date.now());
-    if (!isDueMode) setFreeIndex((idx) => idx + 1);
-  };
-
-  const handleSkipCard = () => {
-    setFlipped(false);
-    setFreeIndex((idx) => idx + 1);
+    if (!isDueMode || onlyWrongMode) setFreeIndex((idx) => idx + 1);
   };
 
   return (
@@ -193,19 +245,20 @@ export default function FlashcardsSRS({
             HSK 1 ({hskCounts[1]}) · HSK 2 ({hskCounts[2]}) · HSK 3 ({hskCounts[3]}) + {totalThematicCount} Từ Thực Chiến
           </span>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
-            Thẻ Lật Từ Vựng HSK 1–3 &amp; Luyện Đọc ({VOCAB_CARDS.length + totalThematicCount} từ)
+            Thẻ Lật Từ Vựng HSK 1–3 &amp; Trò Chơi Ghi Nhớ ({VOCAB_CARDS.length + totalThematicCount} từ)
           </h1>
           <p className="mt-1 text-sm text-[#5A616E]">
-            Lật thẻ SM-2, đọc phát âm chấm điểm trực tiếp trên thẻ, tra từ điển không dấu và học 5 bộ chủ đề + 24 bộ thủ.
+            Bấm “Nhớ rồi” đi tiếp không cần lật, tự lưu từ sai xen kẽ ôn lại, chấm phát âm ngay trên thẻ và chơi game ghép cặp kiểu Duolingo.
           </p>
         </div>
 
-        <div className="grid grid-cols-4 gap-1 rounded-2xl border border-black/10 bg-white p-1 sm:flex sm:flex-wrap sm:items-center">
+        <div className="grid grid-cols-5 gap-1 rounded-2xl border border-black/10 bg-white p-1 sm:flex sm:flex-wrap sm:items-center">
           {[
-            { id: "srs" as const, shortLabel: "Thẻ lật", label: `Flashcard (${dueDeck.length})`, icon: RotateCw },
-            { id: "dict" as const, shortLabel: "Từ điển", label: `Từ điển HSK (${VOCAB_CARDS.length})`, icon: BookOpen },
+            { id: "srs" as const, shortLabel: "Thẻ lật", label: `Thẻ lật (${dueDeck.length})`, icon: RotateCw },
+            { id: "game" as const, shortLabel: "Game", label: "Chơi game", icon: Gamepad2 },
+            { id: "dict" as const, shortLabel: "Từ điển", label: `Từ điển (${VOCAB_CARDS.length})`, icon: BookOpen },
             { id: "thematic" as const, shortLabel: "Chủ đề", label: `Chủ đề (${totalThematicCount})`, icon: Compass },
-            { id: "radicals" as const, shortLabel: "Bộ thủ", label: "Bộ thủ & Lượng từ", icon: Shapes },
+            { id: "radicals" as const, shortLabel: "Bộ thủ", label: "Bộ thủ", icon: Shapes },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = mode === tab.id;
@@ -215,8 +268,12 @@ export default function FlashcardsSRS({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setMode(tab.id)}
-                className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-bold transition sm:gap-1.5 sm:px-3 ${
-                  active ? "bg-[#4F46E5] text-white shadow-xs" : "text-[#5A616E] hover:text-[#181A1F]"
+                className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-bold transition sm:gap-1.5 sm:px-3 sm:text-xs ${
+                  active
+                    ? tab.id === "game"
+                      ? "bg-gradient-to-r from-[#0F8B6D] to-[#06B6D4] text-white shadow-xs"
+                      : "bg-[#4F46E5] text-white shadow-xs"
+                    : "text-[#5A616E] hover:text-[#181A1F]"
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
@@ -228,7 +285,7 @@ export default function FlashcardsSRS({
         </div>
       </div>
 
-      {/* Compact 1-Row HSK Filter + Collapsible Topic Filter (Fits 100% unclipped on 390px!) */}
+      {/* Compact 1-Row HSK Filter + Wrong Words Chip + Collapsible Topic Filter */}
       {(mode === "srs" || mode === "dict") && (
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
@@ -236,15 +293,16 @@ export default function FlashcardsSRS({
               <button
                 key={lvl}
                 type="button"
-                aria-pressed={hskFilter === lvl}
+                aria-pressed={!onlyWrongMode && hskFilter === lvl}
                 onClick={() => {
+                  setOnlyWrongMode(false);
                   setHskFilter(lvl);
                   setTopicFilter("all");
                   setDictPage(1);
                   setFlipped(false);
                 }}
                 className={`min-h-[36px] shrink-0 rounded-full px-2.5 py-1.5 text-xs font-bold transition sm:px-3.5 ${
-                  hskFilter === lvl
+                  !onlyWrongMode && hskFilter === lvl
                     ? "bg-[#D93829] text-white"
                     : "border border-black/10 bg-white text-[#5A616E]"
                 }`}
@@ -252,6 +310,24 @@ export default function FlashcardsSRS({
                 {lvl === 0 ? "Tất cả" : `HSK ${lvl}`}
               </button>
             ))}
+            {mode === "srs" && wrongWordIds.length > 0 && (
+              <button
+                type="button"
+                aria-pressed={onlyWrongMode}
+                onClick={() => {
+                  setOnlyWrongMode((v) => !v);
+                  setFlipped(false);
+                }}
+                className={`inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition ${
+                  onlyWrongMode
+                    ? "bg-[#A12317] text-white shadow-xs"
+                    : "border border-[#D93829]/30 bg-[#FDECEB] text-[#A12317]"
+                }`}
+              >
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Từ sai ({scopedWrongCards.length})</span>
+              </button>
+            )}
             <button
               type="button"
               aria-expanded={showMobileTopics}
@@ -330,9 +406,16 @@ export default function FlashcardsSRS({
                         <span className="shrink-0 rounded-full bg-[#EEF2FF] px-2.5 py-1 text-[#4338CA]">
                           HSK {activeCard.hsk}
                         </span>
-                        <span className="truncate rounded-full bg-[#F3EEE5] px-2.5 py-1 text-[#5A616E]">
-                          {activeCard.topic}
-                        </span>
+                        {isActiveCardWrongReview ? (
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#FDECEB] px-2.5 py-1 text-[#A12317]">
+                            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                            Ôn lại từ sai
+                          </span>
+                        ) : (
+                          <span className="truncate rounded-full bg-[#F3EEE5] px-2.5 py-1 text-[#5A616E]">
+                            {activeCard.topic}
+                          </span>
+                        )}
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <span className="text-[11px] font-bold text-[#0F8B6D]">
@@ -476,7 +559,7 @@ export default function FlashcardsSRS({
               {flipped ? (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
                   <button type="button" onClick={() => handleRate("again")} className="min-h-[48px] rounded-2xl bg-[#D93829] px-3 py-3 text-[13px] font-bold text-white shadow-xs">
-                    Quên · 1 phút
+                    Quên · Lưu ôn lại
                   </button>
                   <button type="button" onClick={() => handleRate("hard")} className="min-h-[48px] rounded-2xl bg-[#D9821E] px-3 py-3 text-[13px] font-bold text-white shadow-xs">
                     Khó · 10 phút
@@ -489,31 +572,67 @@ export default function FlashcardsSRS({
                   </button>
                 </div>
               ) : (
-                <div className="flex items-center justify-between gap-2 px-1 text-xs text-[#5A616E]">
-                  <span>
-                    Chạm vào thẻ<span className="hidden sm:inline"> (hoặc Space)</span> để xem nghĩa &amp; đánh giá SM-2
-                  </span>
-                  {!isDueMode && (
-                    <button
-                      type="button"
-                      onClick={handleSkipCard}
-                      className="shrink-0 font-bold text-[#4F46E5] hover:underline"
-                    >
-                      Thẻ tiếp →
-                    </button>
-                  )}
+                /* 1-Tap Direct Action Row — Press "Nhớ rồi" to advance immediately WITHOUT flipping! */
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => handleRate("again")}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border-2 border-[#D93829]/30 bg-[#FDECEB] px-3 py-2.5 text-sm font-extrabold text-[#A12317] transition hover:bg-[#fbdad7] active:scale-[0.98]"
+                  >
+                    <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Chưa nhớ · Lưu sai</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRate("good")}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#0F8B6D] px-3 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#0B6F57] active:scale-[0.98]"
+                  >
+                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Nhớ rồi · Thẻ tiếp</span>
+                  </button>
                 </div>
               )}
             </>
           )}
 
-          {/* HSK 1-3 Mastery Progress Strip (Placed BELOW Flashcard so opening screen shows card immediately!) */}
+          {onlyWrongMode && !activeCard && (
+            <div className="studio-card space-y-3 rounded-3xl p-8 text-center">
+              <CheckCircle2 className="mx-auto h-10 w-10 text-[#0F8B6D]" aria-hidden="true" />
+              <p className="text-base font-extrabold text-[#181A1F]">
+                Tuyệt vời! Bạn đã ôn sạch các từ sai trong mục này!
+              </p>
+              <button
+                type="button"
+                onClick={() => setOnlyWrongMode(false)}
+                className="inline-flex min-h-[44px] items-center justify-center rounded-2xl bg-[#4F46E5] px-5 py-2.5 text-sm font-bold text-white"
+              >
+                Quay lại bộ thẻ chính
+              </button>
+            </div>
+          )}
+
+          {/* HSK 1-3 Mastery Progress + Saved Wrong-Word Strip (Placed BELOW Flashcard!) */}
           <div className="studio-card space-y-2.5 rounded-2xl p-4">
-            <div className="flex items-center justify-between text-xs font-bold">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
               <span className="text-[#464D59]">Tiến độ ghi nhớ HSK 1–3</span>
-              <span className="text-[#0F8B6D]">
-                Đã ôn: {Object.keys(srsState).length}/{VOCAB_CARDS.length} từ
-              </span>
+              <div className="flex items-center gap-2">
+                {wrongWordIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOnlyWrongMode(true);
+                      setFlipped(false);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#FDECEB] px-2.5 py-0.5 text-[11px] font-extrabold text-[#A12317]"
+                  >
+                    <AlertCircle className="h-3 w-3" aria-hidden="true" />
+                    Ôn {wrongWordIds.length} từ sai
+                  </button>
+                )}
+                <span className="text-[#0F8B6D]">
+                  Đã nhớ: {Object.keys(srsState).length}/{VOCAB_CARDS.length}
+                </span>
+              </div>
             </div>
             <div className="grid grid-cols-3 gap-2">
               {([1, 2, 3] as const).map((lvl) => {
@@ -555,6 +674,25 @@ export default function FlashcardsSRS({
             </div>
           </div>
         </div>
+      )}
+
+      {/* MODE GAME: DUOLINGO-STYLE VOCAB & PINYIN ARCADE */}
+      {mode === "game" && (
+        <Suspense
+          fallback={
+            <div className="studio-card rounded-3xl p-8 text-center text-sm font-semibold text-[#5A616E]">
+              Đang mở khu trò chơi từ vựng…
+            </div>
+          }
+        >
+          <VocabGameStudio
+            cards={VOCAB_CARDS}
+            wrongWordIds={wrongWordIds}
+            onEarnXp={onEarnXp ?? (() => undefined)}
+            onMarkWrongWord={onMarkWrongWord}
+            onResolveWrongWord={onResolveWrongWord}
+          />
+        </Suspense>
       )}
 
       {/* MODE B: SEARCHABLE HSK 1-3 DICTIONARY */}

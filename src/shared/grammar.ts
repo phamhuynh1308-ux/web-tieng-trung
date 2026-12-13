@@ -1,5 +1,8 @@
 import type { GrammarPoint } from "./types";
 import { EXTRA_GRAMMAR_POINTS, CONFUSING_WORDS } from "./grammarExtra";
+import { GRAMMAR_EXAMPLES_A } from "./grammarExamplesA";
+import { GRAMMAR_EXAMPLES_B } from "./grammarExamplesB";
+import { NEW_V8_GRAMMAR_POINTS } from "./grammarNewV8";
 export { CONFUSING_WORDS, type ConfusingWordPair } from "./grammarExtra";
 
 /**
@@ -532,10 +535,27 @@ const BASE_GRAMMAR_POINTS: GrammarPoint[] = [
   },
 ];
 
+const EXTRA_EXAMPLES_MAP = {
+  ...GRAMMAR_EXAMPLES_A,
+  ...GRAMMAR_EXAMPLES_B,
+};
+
 export const GRAMMAR_POINTS: GrammarPoint[] = [
   ...BASE_GRAMMAR_POINTS,
   ...EXTRA_GRAMMAR_POINTS,
-].sort((a, b) => a.hsk - b.hsk);
+  ...NEW_V8_GRAMMAR_POINTS,
+]
+  .map((point) => {
+    const extra = EXTRA_EXAMPLES_MAP[point.id];
+    if (!extra || extra.length === 0) return point;
+    const existingHanzi = new Set(point.examples.map((e) => e.hanzi));
+    const merged = [
+      ...point.examples,
+      ...extra.filter((e) => !existingHanzi.has(e.hanzi)),
+    ];
+    return { ...point, examples: merged };
+  })
+  .sort((a, b) => a.hsk - b.hsk);
 
 export const GRAMMAR_TOTAL_COUNT = GRAMMAR_POINTS.length;
 export const CONFUSING_WORDS_COUNT = CONFUSING_WORDS.length;

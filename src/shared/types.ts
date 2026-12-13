@@ -267,6 +267,7 @@ export interface UserProgress {
   pronunciationHistory: { date: string; score: number; sentenceId: string }[];
   toneAccuracy: Record<ToneNumber, { correct: number; total: number }>;
   srs: Record<string, SRSCardState>;
+  wrongWordIds?: string[];
   weakSpots?: WeakSpotItem[];
   placedLevel?: 0 | 1 | 2 | 3;
   speechProfile?: SpeechSkillMetrics;

@@ -1,10 +1,11 @@
 import type { VocabCard } from "./types";
 import { expandCompactVocab } from "./hsk2Vocab";
+import { HSK3_MORE_VOCAB } from "./hsk3VocabMore";
 
 /**
- * 200 từ vựng HSK 3 cốt lõi chuẩn Hanban (kết hợp 150 HSK 1 + 150 HSK 2 + 100 Chủ đề thực chiến = 600+ thẻ từ vựng!)
+ * 300 từ vựng HSK 3 đầy đủ chuẩn Hanban (kết hợp 150 HSK 1 + 150 HSK 2 + 301 HSK 3 = 601 từ HSK + 100 Chủ đề = 701 từ!)
  */
-export const HSK3_EXTRA_VOCAB: VocabCard[] = expandCompactVocab(
+const HSK3_BASE_VOCAB: VocabCard[] = expandCompactVocab(
   [
     // 1. Giao tiếp, Cảm xúc & Quan điểm (40)
     ["hsk3-001", "决定", "juédìng", "QUYẾT ĐỊNH", "Quyết định", "Giao tiếp", "我决定每天早上背十个生词。", "Wǒ juédìng měitiān zǎoshang bèi shí gè shēngcí.", "Tôi quyết định mỗi sáng học thuộc 10 từ mới."],
@@ -216,3 +217,5 @@ export const HSK3_EXTRA_VOCAB: VocabCard[] = expandCompactVocab(
   ],
   3
 );
+
+export const HSK3_EXTRA_VOCAB: VocabCard[] = [...HSK3_BASE_VOCAB, ...HSK3_MORE_VOCAB];
