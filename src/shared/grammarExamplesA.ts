@@ -44,6 +44,8 @@ export const GRAMMAR_EXAMPLES_A: Record<string, GrammarExample[]> = {
     ["我喝绿茶，你喝什么呢？", "Wǒ hē lǜchá, nǐ hē shénme ne?", "Tôi uống trà xanh, còn bạn uống gì?", "呢"],
     ["我的眼镜呢？刚才还在桌子上。", "Wǒ de yǎnjìng ne? Gāngcái hái zài zhuōzi shàng.", "Kính của tôi đâu rồi? Vừa nãy còn trên bàn mà.", "眼镜呢"],
     ["他已经到了，小王呢？", "Tā yǐjīng dào le, Xiǎo Wáng ne?", "Anh ấy đến rồi, còn Tiểu Vương đâu?", "小王呢"],
+    ["你每天复习卡片吗？", "Nǐ měitiān fùxí kǎpiàn ma?", "Mỗi ngày bạn có ôn thẻ từ không?", "吗"],
+    ["我喜欢吃火锅，你喜欢吃什么呢？", "Wǒ xǐhuan chī huǒguō, nǐ xǐhuan chī shénme ne?", "Tôi thích ăn lẩu, còn bạn thích ăn gì?", "呢"],
   ]),
   "hsk1-measure-words": expandExamples([
     ["我想买两杯冰美式。", "Wǒ xiǎng mǎi liǎng bēi bīng měishì.", "Tôi muốn mua 2 ly cà phê đen đá.", "两杯"],

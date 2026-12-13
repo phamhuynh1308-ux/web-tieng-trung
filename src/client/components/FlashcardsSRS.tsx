@@ -268,7 +268,7 @@ export default function FlashcardsSRS({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setMode(tab.id)}
-                className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-bold transition sm:gap-1.5 sm:px-3 sm:text-xs ${
+                className={`inline-flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-bold transition sm:min-h-[40px] sm:flex-row sm:gap-1.5 sm:px-3 sm:py-2 sm:text-xs ${
                   active
                     ? tab.id === "game"
                       ? "bg-gradient-to-r from-[#0F8B6D] to-[#06B6D4] text-white shadow-xs"
@@ -277,7 +277,7 @@ export default function FlashcardsSRS({
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                <span className="truncate sm:hidden">{tab.shortLabel}</span>
+                <span className="leading-none sm:hidden">{tab.shortLabel}</span>
                 <span className="hidden sm:inline">{tab.label}</span>
               </button>
             );
@@ -580,7 +580,7 @@ export default function FlashcardsSRS({
                     className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border-2 border-[#D93829]/30 bg-[#FDECEB] px-3 py-2.5 text-sm font-extrabold text-[#A12317] transition hover:bg-[#fbdad7] active:scale-[0.98]"
                   >
                     <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Chưa nhớ · Lưu sai</span>
+                    <span>Chưa nhớ</span>
                   </button>
                   <button
                     type="button"
@@ -588,7 +588,7 @@ export default function FlashcardsSRS({
                     className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#0F8B6D] px-3 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#0B6F57] active:scale-[0.98]"
                   >
                     <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Nhớ rồi · Thẻ tiếp</span>
+                    <span>Nhớ rồi</span>
                   </button>
                 </div>
               )}

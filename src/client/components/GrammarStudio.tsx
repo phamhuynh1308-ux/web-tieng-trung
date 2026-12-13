@@ -377,7 +377,7 @@ export default function GrammarStudio({
                   setHskFilter(lvl);
                   resetExerciseState();
                 }}
-                className={`min-h-[36px] shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                className={`min-h-[36px] shrink-0 rounded-full px-2.5 py-1.5 text-xs font-bold transition sm:px-3 ${
                   hskFilter === lvl
                     ? "bg-[#181A1F] text-white"
                     : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
@@ -391,7 +391,7 @@ export default function GrammarStudio({
             type="button"
             aria-expanded={showMobileCategories}
             onClick={() => setShowMobileCategories((v) => !v)}
-            className={`ml-auto inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition sm:hidden ${
+            className={`ml-auto inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition sm:hidden ${
               categoryFilter !== "Tất cả" || showMobileCategories
                 ? "bg-[#0F8B6D] text-white"
                 : "border border-black/10 bg-white text-[#5A616E]"
@@ -546,17 +546,17 @@ export default function GrammarStudio({
               </div>
 
               {/* Quick Preview Deck of other Grammar Cards in this filter */}
-              <div className="space-y-2">
+              <div className="min-w-0 space-y-2">
                 <p className="px-1 text-xs font-extrabold uppercase tracking-wider text-[#5A616E]">
                   Chọn nhanh chủ điểm khác ({filteredPoints.length})
                 </p>
-                <div className="grid gap-2">
+                <div className="space-y-2">
                   {filteredPoints.slice(0, 8).map((pt) => {
                     const isCurrent = pt.id === activePoint.id;
                     return (
                       <div
                         key={pt.id}
-                        className={`flex items-center justify-between gap-2.5 rounded-2xl border p-3 transition ${
+                        className={`flex w-full min-w-0 items-center justify-between gap-2.5 overflow-hidden rounded-2xl border p-3 transition ${
                           isCurrent
                             ? "border-[#4F46E5] bg-[#EEF2FF]/60"
                             : "border-black/8 bg-white"
