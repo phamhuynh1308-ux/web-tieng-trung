@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -6,13 +6,11 @@ import {
   BookOpen,
   CheckCircle2,
   Compass,
-  Download,
   Flame,
   GraduationCap,
   Mic,
   Sparkles,
   Target,
-  Upload,
   Volume2,
   X,
   XCircle,
@@ -41,7 +39,6 @@ interface DashboardAndLessonsProps {
   onLogout: () => void;
   onUpdateGoal: (targetHsk: 1 | 2 | 3, dailyGoalMinutes: number) => void;
   onCompleteLesson: (lessonId: string, xpReward: number, lessonTitle?: string) => void;
-  onImportProgress: (imported: UserProgress) => void;
   onNavigate: (tab: AppTab) => void;
   onOpenPlacementTest: () => void;
   onOpenWeakSpots: () => void;
@@ -67,7 +64,6 @@ export default function DashboardAndLessons({
   onLogout,
   onUpdateGoal,
   onCompleteLesson,
-  onImportProgress,
   onNavigate,
   onOpenPlacementTest,
   onOpenWeakSpots,
@@ -76,32 +72,6 @@ export default function DashboardAndLessons({
   const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
   const [showAllLessons, setShowAllLessons] = useState<boolean>(false);
   const [activeLesson, setActiveLesson] = useState<LessonUnit | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const handleExportBackup = () => {
-    const blob = new Blob([JSON.stringify(progress, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `hanngu-speak-backup-${progress.lastStudyDate}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleImportFile = async (file: File | undefined) => {
-    if (!file) return;
-    try {
-      const text = await file.text();
-      const parsed = JSON.parse(text) as Partial<UserProgress>;
-      if (typeof parsed.xp === "number" && parsed.toneAccuracy) {
-        onImportProgress({ ...progress, ...parsed });
-      }
-    } catch {
-      // Ignore malformed JSON
-    }
-  };
 
   const filteredUnits = useMemo(
     () =>
@@ -303,34 +273,6 @@ export default function DashboardAndLessons({
             <p className="text-xs text-[#5A616E]">
               Đi đúng thứ tự từng giai đoạn để phát âm chuẩn ngay từ đầu và không bị hổng ngữ pháp khi tự học.
             </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleExportBackup}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-black/10 bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-[#464D59] hover:text-[#181A1F]"
-            >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              Sao lưu JSON
-            </button>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-black/10 bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-[#464D59] hover:text-[#181A1F]"
-            >
-              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-              Khôi phục
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="application/json"
-              className="hidden"
-              onChange={(e) => {
-                void handleImportFile(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
           </div>
         </div>
 

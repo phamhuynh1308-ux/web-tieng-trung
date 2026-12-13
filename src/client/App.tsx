@@ -472,17 +472,6 @@ export default function App() {
     setActiveTab(recommendedTab);
   };
 
-  const handleImportProgress = (imported: UserProgress) => {
-    setProgress(imported);
-    saveProgress(imported, authUser?.id);
-    if (authUser) {
-      void syncAuthenticatedProgress(imported).then((fresh) => {
-        if (fresh) setRoadmapAnalytics(fresh);
-      });
-    }
-    setToastMessage("Đã khôi phục tiến độ học tập thành công!");
-  };
-
   const handleAccountPillClick = () => {
     if (!authUser) {
       setAuthModalMode("login");
@@ -669,7 +658,6 @@ export default function App() {
               onLogout={() => void handleLogout()}
               onUpdateGoal={(hsk, mins) => void handleUpdateGoal(hsk, mins)}
               onCompleteLesson={handleCompleteLesson}
-              onImportProgress={handleImportProgress}
               onNavigate={setActiveTab}
               onOpenPlacementTest={() => setShowPlacementModal(true)}
               onOpenWeakSpots={() => setShowWeakSpotModal(true)}
