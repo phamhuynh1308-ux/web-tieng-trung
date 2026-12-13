@@ -186,7 +186,7 @@ export default function DashboardAndLessons({
 
         <div className="relative z-10 grid items-center gap-5 lg:grid-cols-12 lg:gap-6">
           {/* Left: Speech Score Ring + 5 Core Speech Metrics */}
-          <div className="space-y-4 lg:col-span-7">
+          <div className="min-w-0 space-y-4 lg:col-span-7">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-cyan-400/15 px-3 py-1 text-[11px] font-bold text-cyan-200 ring-1 ring-cyan-400/25">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
@@ -270,7 +270,7 @@ export default function DashboardAndLessons({
           </div>
 
           {/* Right: Today's 10-Minute Personalized Speech Study Plan */}
-          <div className="rounded-2xl bg-white p-4 text-[#0F172A] shadow-xl sm:p-5 lg:col-span-5">
+          <div className="min-w-0 rounded-2xl bg-white p-4 text-[#0F172A] shadow-xl sm:p-5 lg:col-span-5">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#4F46E5]">
                 <Mic className="h-4 w-4" aria-hidden="true" />
@@ -299,7 +299,7 @@ export default function DashboardAndLessons({
                         : "border-black/8 bg-[#F4F7FC] hover:border-[#4F46E5] hover:bg-white"
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
                       <span
                         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
                           task.done
@@ -313,8 +313,8 @@ export default function DashboardAndLessons({
                           <Icon className="h-4 w-4" aria-hidden="true" />
                         )}
                       </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-extrabold text-[#0F172A]">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-extrabold leading-snug text-[#0F172A]">
                           {task.title}
                         </p>
                         <p className="text-[11px] font-medium text-[#556070]">{task.meta}</p>

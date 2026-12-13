@@ -177,7 +177,10 @@ html.dark .bg-\[\#F3EEE5\]\/60 {
 }
 
 html.dark .bg-\[\#F4F7FA\],
-html.dark .bg-\[\#EEF2FF\] {
+html.dark .bg-\[\#EEF2FF\],
+html.dark .bg-\[\#EEF2FF\]\/60,
+html.dark .bg-\[\#EEF2FF\]\/65,
+html.dark .bg-\[\#EEF2FF\]\/70 {
   background-color: #182342 !important;
 }
 
@@ -188,12 +191,15 @@ html.dark .bg-\[\#FDF3E3\] {
 html.dark .bg-\[\#E6F5F0\],
 html.dark .bg-\[\#E6F5F0\]\/70,
 html.dark .bg-\[\#E6F5F0\]\/75,
-html.dark .bg-\[\#E6F7F5\] {
+html.dark .bg-\[\#E6F7F5\],
+html.dark .bg-\[\#E6F7F5\]\/60,
+html.dark .bg-\[\#E6F7F5\]\/70 {
   background-color: #0e2a29 !important;
 }
 
 html.dark .bg-\[\#FDECEB\],
 html.dark .bg-\[\#FDECEB\]\/60,
+html.dark .bg-\[\#FDECEB\]\/65,
 html.dark .bg-\[\#FDECEB\]\/75 {
   background-color: #2f1722 !important;
 }
