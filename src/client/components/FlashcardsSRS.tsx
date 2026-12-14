@@ -27,6 +27,7 @@ import {
   THEMATIC_VOCAB_PACKS,
 } from "../../shared/thematicVocab";
 import type {
+  GameScoreRecord,
   PronunciationResult,
   SRSCardState,
   SRSRating,
@@ -40,6 +41,16 @@ const VocabGameStudio = lazy(() => import("./VocabGameStudio"));
 interface FlashcardsSRSProps {
   srsState: Record<string, SRSCardState>;
   wrongWordIds?: string[];
+  gameStats?: Record<string, GameScoreRecord>;
+  onRecordGameScore?: (
+    gameId: string,
+    payload: {
+      pointsDelta: number;
+      sessionScore: number;
+      combo: number;
+      isCorrect: boolean;
+    }
+  ) => void;
   onRateCard: (cardId: string, rating: SRSRating) => void;
   onPracticeWrite: (char: string) => void;
   onPronunciationScored?: (card: VocabCard, result: PronunciationResult) => void;
@@ -48,7 +59,42 @@ interface FlashcardsSRSProps {
   onEarnXp?: (xp: number, message: string) => void;
 }
 
-const HSK_FILTERS: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
+const HSK_DECK_META: {
+  lvl: 0 | 1 | 2 | 3;
+  title: string;
+  subtitle: string;
+  activeCls: string;
+  barCls: string;
+}[] = [
+  {
+    lvl: 0,
+    title: "Tất cả",
+    subtitle: "Tổng hợp",
+    activeCls: "border-[#4F46E5] bg-gradient-to-br from-[#4F46E5] to-[#6366F1] text-white shadow-sm",
+    barCls: "bg-[#4F46E5]",
+  },
+  {
+    lvl: 1,
+    title: "HSK 1",
+    subtitle: "Sơ cấp",
+    activeCls: "border-[#0F8B6D] bg-gradient-to-br from-[#0F8B6D] to-[#10B981] text-white shadow-sm",
+    barCls: "bg-[#0F8B6D]",
+  },
+  {
+    lvl: 2,
+    title: "HSK 2",
+    subtitle: "Giao tiếp",
+    activeCls: "border-[#0284C7] bg-gradient-to-br from-[#0284C7] to-[#06B6D4] text-white shadow-sm",
+    barCls: "bg-[#0284C7]",
+  },
+  {
+    lvl: 3,
+    title: "HSK 3",
+    subtitle: "Trung cấp",
+    activeCls: "border-[#D93829] bg-gradient-to-br from-[#D93829] to-[#F97316] text-white shadow-sm",
+    barCls: "bg-[#D93829]",
+  },
+];
 const PAGE_SIZE = 24;
 
 function stripDiacritics(str: string): string {
@@ -63,6 +109,8 @@ function stripDiacritics(str: string): string {
 export default function FlashcardsSRS({
   srsState,
   wrongWordIds = [],
+  gameStats,
+  onRecordGameScore,
   onRateCard,
   onPracticeWrite,
   onPronunciationScored,
@@ -104,6 +152,20 @@ export default function FlashcardsSRS({
     }),
     []
   );
+
+  const hskMastered = useMemo(() => {
+    const wrongSet = new Set(wrongWordIds);
+    const counts = { 0: 0, 1: 0, 2: 0, 3: 0 };
+    for (const c of VOCAB_CARDS) {
+      if ((srsState[c.id]?.repetitions ?? 0) >= 1 && !wrongSet.has(c.id)) {
+        counts[0] += 1;
+        if (c.hsk === 1) counts[1] += 1;
+        else if (c.hsk === 2) counts[2] += 1;
+        else if (c.hsk === 3) counts[3] += 1;
+      }
+    }
+    return counts;
+  }, [srsState, wrongWordIds]);
 
   const hskFilteredCards = useMemo<VocabCard[]>(() => {
     return hskFilter === 0
@@ -286,32 +348,69 @@ export default function FlashcardsSRS({
         </div>
       </div>
 
-      {/* Compact 1-Row HSK Filter + Wrong Words Chip + Collapsible Topic Filter */}
+      {/* Redesigned Visual HSK Level Card Selector + Wrong Words / Topic Strip */}
       {(mode === "srs" || mode === "dict") && (
         <div className="space-y-2">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {HSK_FILTERS.map((lvl) => (
-              <button
-                key={lvl}
-                type="button"
-                aria-pressed={!onlyWrongMode && hskFilter === lvl}
-                onClick={() => {
-                  setOnlyWrongMode(false);
-                  setHskFilter(lvl);
-                  setTopicFilter("all");
-                  setDictPage(1);
-                  setFlipped(false);
-                }}
-                className={`min-h-[36px] shrink-0 rounded-full px-2.5 py-1.5 text-xs font-bold transition sm:px-3.5 ${
-                  !onlyWrongMode && hskFilter === lvl
-                    ? "bg-[#D93829] text-white"
-                    : "border border-black/10 bg-white text-[#5A616E]"
-                }`}
-              >
-                {lvl === 0 ? "Tất cả" : `HSK ${lvl}`}
-              </button>
-            ))}
-            {mode === "srs" && wrongWordIds.length > 0 && (
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5" role="group" aria-label="Chọn thẻ trình độ HSK">
+            {HSK_DECK_META.map((deck) => {
+              const total = hskCounts[deck.lvl];
+              const done = hskMastered[deck.lvl];
+              const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+              const isActive = !onlyWrongMode && hskFilter === deck.lvl;
+              return (
+                <button
+                  key={deck.lvl}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => {
+                    setOnlyWrongMode(false);
+                    setHskFilter(deck.lvl);
+                    setTopicFilter("all");
+                    setDictPage(1);
+                    setFlipped(false);
+                  }}
+                  className={`flex flex-col justify-between rounded-2xl border p-2 text-left transition active:scale-[0.98] sm:p-3 ${
+                    isActive
+                      ? deck.activeCls
+                      : "border-black/10 bg-white text-[#181A1F] hover:border-black/25"
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between gap-1">
+                    <span className="text-xs font-extrabold sm:text-sm">{deck.title}</span>
+                    <span
+                      className={`text-[10px] font-bold ${
+                        isActive ? "text-white/90" : "text-[#5A616E]"
+                      }`}
+                    >
+                      {total}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-[10px] font-bold">
+                    <span className={isActive ? "text-white/85" : "text-[#5A616E]"}>
+                      <span className="hidden sm:inline">{deck.subtitle} · </span>
+                      {done}/{total}
+                    </span>
+                    <span className="hidden font-mono-code sm:inline">{pct}%</span>
+                  </div>
+                  <div
+                    className={`mt-1.5 h-1.5 w-full overflow-hidden rounded-full ${
+                      isActive ? "bg-white/25" : "bg-black/8"
+                    }`}
+                  >
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        isActive ? "bg-white" : deck.barCls
+                      }`}
+                      style={{ width: `${Math.max(pct, done > 0 ? 6 : 0)}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between gap-1.5">
+            {mode === "srs" && wrongWordIds.length > 0 ? (
               <button
                 type="button"
                 aria-pressed={onlyWrongMode}
@@ -319,28 +418,33 @@ export default function FlashcardsSRS({
                   setOnlyWrongMode((v) => !v);
                   setFlipped(false);
                 }}
-                className={`inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition ${
+                className={`inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition ${
                   onlyWrongMode
                     ? "bg-[#A12317] text-white shadow-xs"
                     : "border border-[#D93829]/30 bg-[#FDECEB] text-[#A12317]"
                 }`}
               >
                 <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Từ sai ({scopedWrongCards.length})</span>
+                <span>Ôn từ sai ({scopedWrongCards.length})</span>
               </button>
+            ) : (
+              <span className="text-[11px] font-bold text-[#5A616E]">
+                Đang học: <strong className="text-[#181A1F]">{hskFilter === 0 ? "Tất cả HSK 1–3" : `HSK ${hskFilter}`}</strong>
+                {topicFilter !== "all" ? ` · ${topicFilter}` : ""}
+              </span>
             )}
             <button
               type="button"
               aria-expanded={showMobileTopics}
               onClick={() => setShowMobileTopics((v) => !v)}
-              className={`ml-auto inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition sm:ml-0 sm:px-3.5 ${
+              className={`ml-auto inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition ${
                 topicFilter !== "all" || showMobileTopics
                   ? "bg-[#1E3A5F] text-white"
                   : "border border-black/10 bg-white text-[#5A616E]"
               }`}
             >
               <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{topicFilter === "all" ? "Chủ đề" : topicFilter}</span>
+              <span>{topicFilter === "all" ? "Lọc chủ đề" : topicFilter}</span>
             </button>
           </div>
 
@@ -673,6 +777,8 @@ export default function FlashcardsSRS({
             cards={VOCAB_CARDS}
             srsState={srsState}
             wrongWordIds={wrongWordIds}
+            gameStats={gameStats}
+            onRecordGameScore={onRecordGameScore}
             onRateCard={onRateCard}
             onEarnXp={onEarnXp ?? (() => undefined)}
             onMarkWrongWord={onMarkWrongWord}

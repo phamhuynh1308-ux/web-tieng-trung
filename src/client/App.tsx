@@ -550,6 +550,52 @@ export default function App() {
     );
   };
 
+  const handleRecordGameScore = (
+    gameId: string,
+    payload: {
+      pointsDelta: number;
+      sessionScore: number;
+      combo: number;
+      isCorrect: boolean;
+    }
+  ) => {
+    const nowIso = new Date().toISOString();
+    updateProgress((prev) => {
+      const current = prev.gameStats?.[gameId] ?? {
+        highScore: 0,
+        totalScore: 0,
+        bestCombo: 0,
+        correctCount: 0,
+        wrongCount: 0,
+        plays: 0,
+        stars: 0 as const,
+      };
+      const highScore = Math.max(current.highScore, payload.sessionScore);
+      const totalScore = current.totalScore + Math.max(0, payload.pointsDelta);
+      const bestCombo = Math.max(current.bestCombo, payload.combo);
+      const correctCount = current.correctCount + (payload.isCorrect ? 1 : 0);
+      const wrongCount = current.wrongCount + (payload.isCorrect ? 0 : 1);
+      const stars: 0 | 1 | 2 | 3 =
+        highScore >= 150 ? 3 : highScore >= 80 ? 2 : highScore >= 30 ? 1 : 0;
+      return {
+        ...prev,
+        gameStats: {
+          ...(prev.gameStats ?? {}),
+          [gameId]: {
+            highScore,
+            totalScore,
+            bestCombo,
+            correctCount,
+            wrongCount,
+            plays: current.plays + (payload.sessionScore === payload.pointsDelta && payload.isCorrect ? 1 : 0),
+            stars,
+            lastPlayedAt: nowIso,
+          },
+        },
+      };
+    });
+  };
+
   const handleRecordMistake = (item: Omit<WeakSpotItem, "wrongCount" | "updatedAt">) => {
     const nowIso = new Date().toISOString();
     updateProgress((prev) => {
@@ -977,6 +1023,8 @@ export default function App() {
               cards={VOCAB_CARDS}
               srsState={progress.srs}
               wrongWordIds={progress.wrongWordIds ?? []}
+              gameStats={progress.gameStats}
+              onRecordGameScore={handleRecordGameScore}
               onRateCard={handleRateCard}
               onEarnXp={handleEarnXp}
               onMarkWrongWord={handleMarkWrongWord}
@@ -1002,6 +1050,8 @@ export default function App() {
             <FlashcardsSRS
               srsState={progress.srs}
               wrongWordIds={progress.wrongWordIds ?? []}
+              gameStats={progress.gameStats}
+              onRecordGameScore={handleRecordGameScore}
               onRateCard={handleRateCard}
               onPracticeWrite={handlePracticeWrite}
               onPronunciationScored={handleFlashcardPronunciationScored}

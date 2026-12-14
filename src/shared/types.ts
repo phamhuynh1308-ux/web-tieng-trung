@@ -265,6 +265,17 @@ export interface GrammarPointProgress {
   updatedAt?: string;
 }
 
+export interface GameScoreRecord {
+  highScore: number;
+  totalScore: number;
+  bestCombo: number;
+  correctCount: number;
+  wrongCount: number;
+  plays: number;
+  stars: 0 | 1 | 2 | 3;
+  lastPlayedAt?: string;
+}
+
 export interface UserProgress {
   xp: number;
   streak: number;
@@ -278,6 +289,7 @@ export interface UserProgress {
   srs: Record<string, SRSCardState>;
   wrongWordIds?: string[];
   grammarProgress?: Record<string, GrammarPointProgress>;
+  gameStats?: Record<string, GameScoreRecord>;
   weakSpots?: WeakSpotItem[];
   placedLevel?: 0 | 1 | 2 | 3;
   speechProfile?: SpeechSkillMetrics;

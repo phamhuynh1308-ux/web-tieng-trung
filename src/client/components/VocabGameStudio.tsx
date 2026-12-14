@@ -3,7 +3,9 @@ import {
   ArrowLeft,
   Blocks,
   CheckCircle2,
+  ChevronDown,
   CloudRain,
+  Crown,
   Flame,
   Gamepad2,
   Headphones,
@@ -12,15 +14,24 @@ import {
   RotateCcw,
   RotateCw,
   Shuffle,
+  SlidersHorizontal,
   Sparkles,
+  Star,
   Target,
   Trophy,
   Volume2,
   VolumeX,
+  X,
   XCircle,
   Zap,
 } from "lucide-react";
-import type { SRSCardState, SRSRating, VocabCard } from "../../shared/types";
+import type {
+  GameScoreRecord,
+  SRSCardState,
+  SRSRating,
+  VocabCard,
+} from "../../shared/types";
+import { THEMATIC_VOCAB_PACKS } from "../../shared/thematicVocab";
 import { speakChinese } from "../lib/speechEngine";
 import VocabExtraGames, { type ExtraGameMode } from "./VocabExtraGames";
 import VocabMoreGames, { type MoreGameMode } from "./VocabMoreGames";
@@ -29,6 +40,16 @@ export interface VocabGameStudioProps {
   cards: VocabCard[];
   srsState: Record<string, SRSCardState>;
   wrongWordIds: string[];
+  gameStats?: Record<string, GameScoreRecord>;
+  onRecordGameScore?: (
+    gameId: string,
+    payload: {
+      pointsDelta: number;
+      sessionScore: number;
+      combo: number;
+      isCorrect: boolean;
+    }
+  ) => void;
   onRateCard: (cardId: string, rating: SRSRating) => void;
   onEarnXp: (xp: number, message: string) => void;
   onMarkWrongWord?: (card: VocabCard) => void;
@@ -45,7 +66,16 @@ export type GameMode =
   | MoreGameMode;
 
 type MatchTargetType = "pinyin" | "vi";
-type PoolFilter = 0 | 1 | 2 | 3 | "new" | "review" | "mastered";
+type PoolFilter =
+  | 0
+  | 1
+  | 2
+  | 3
+  | "new"
+  | "review"
+  | "mastered"
+  | "thematic:all"
+  | `thematic:${string}`;
 
 interface MemoryTile {
   key: string;
@@ -218,6 +248,8 @@ export function VocabGameStudio({
   cards,
   srsState,
   wrongWordIds,
+  gameStats,
+  onRecordGameScore,
   onRateCard,
   onEarnXp,
   onMarkWrongWord,
@@ -226,10 +258,24 @@ export function VocabGameStudio({
 }: VocabGameStudioProps) {
   const [activeGame, setActiveGame] = useState<GameMode | null>(initialGame);
   const [poolFilter, setPoolFilter] = useState<PoolFilter>(0);
+  const [showDeckPicker, setShowDeckPicker] = useState(false);
   const [matchTargetType, setMatchTargetType] = useState<MatchTargetType>("pinyin");
   const [autoAudio, setAutoAudio] = useState<boolean>(true);
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
+  const [sessionCorrect, setSessionCorrect] = useState(0);
+  const [sessionWrong, setSessionWrong] = useState(0);
+  const [lastPointsDelta, setLastPointsDelta] = useState<number | null>(null);
+
+  const allThematicCards = useMemo<VocabCard[]>(
+    () => THEMATIC_VOCAB_PACKS.flatMap((p) => p.cards),
+    []
+  );
+
+  const allAvailableCards = useMemo<VocabCard[]>(
+    () => [...cards, ...allThematicCards],
+    [cards, allThematicCards]
+  );
 
   const wrongIdSet = useMemo(() => new Set(wrongWordIds), [wrongWordIds]);
 
@@ -237,7 +283,7 @@ export function VocabGameStudio({
     let mastered = 0;
     let review = 0;
     let fresh = 0;
-    for (const c of cards) {
+    for (const c of allAvailableCards) {
       const st = srsState[c.id];
       if (wrongIdSet.has(c.id) || (st && st.lastRating === "again")) {
         review += 1;
@@ -248,7 +294,22 @@ export function VocabGameStudio({
       }
     }
     return { mastered, review, fresh };
-  }, [cards, srsState, wrongIdSet]);
+  }, [allAvailableCards, srsState, wrongIdSet]);
+
+  const arcadeTotals = useMemo(() => {
+    let totalPoints = 0;
+    let totalStars = 0;
+    let bestCombo = 0;
+    for (const g of GAME_CATALOG) {
+      const rec = gameStats?.[g.id];
+      if (rec) {
+        totalPoints += rec.totalScore;
+        totalStars += rec.stars;
+        bestCombo = Math.max(bestCombo, rec.bestCombo);
+      }
+    }
+    return { totalPoints, totalStars, maxStars: GAME_CATALOG.length * 3, bestCombo };
+  }, [gameStats]);
 
   const getCardStatus = (cardId: string): "wrong" | "mastered" | "new" => {
     const st = srsState[cardId];
@@ -257,13 +318,36 @@ export function VocabGameStudio({
     return "new";
   };
 
+  const getPoolShortLabel = (filter: PoolFilter): string => {
+    if (filter === 0) return "Tất cả HSK";
+    if (filter === 1 || filter === 2 || filter === 3) return `HSK ${filter}`;
+    if (filter === "new") return "Chưa học";
+    if (filter === "review") return "Cần ôn";
+    if (filter === "mastered") return "Đã nhớ";
+    if (filter === "thematic:all") return "🌐 Chủ đề (100)";
+    if (typeof filter === "string" && filter.startsWith("thematic:")) {
+      const packId = filter.slice("thematic:".length);
+      const pack = THEMATIC_VOCAB_PACKS.find((p) => p.id === packId);
+      if (pack) return `${pack.icon} ${pack.title.split(",")[0].split("&")[0].trim()}`;
+    }
+    return "Tất cả HSK";
+  };
+
   const computePool = (filter: PoolFilter): VocabCard[] => {
+    if (filter === "thematic:all") {
+      return allThematicCards.length >= 4 ? allThematicCards : cards;
+    }
+    if (typeof filter === "string" && filter.startsWith("thematic:")) {
+      const packId = filter.slice("thematic:".length);
+      const pack = THEMATIC_VOCAB_PACKS.find((p) => p.id === packId);
+      return pack && pack.cards.length >= 4 ? pack.cards : allThematicCards;
+    }
     if (filter === "review") {
-      const list = cards.filter((c) => getCardStatus(c.id) === "wrong");
+      const list = allAvailableCards.filter((c) => getCardStatus(c.id) === "wrong");
       return list.length >= 1 ? list : cards;
     }
     if (filter === "mastered") {
-      const list = cards.filter((c) => getCardStatus(c.id) === "mastered");
+      const list = allAvailableCards.filter((c) => getCardStatus(c.id) === "mastered");
       return list.length >= 1 ? list : cards;
     }
     if (filter === "new") {
@@ -278,12 +362,25 @@ export function VocabGameStudio({
   const activePool = useMemo<VocabCard[]>(
     () => computePool(poolFilter),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cards, poolFilter, srsState, wrongWordIds]
+    [cards, allThematicCards, poolFilter, srsState, wrongWordIds]
   );
 
   const recordGameCorrect = (card: VocabCard, xp: number, label: string) => {
-    setScore((s) => s + 10);
-    setCombo((c) => c + 1);
+    const nextCombo = combo + 1;
+    const pointsDelta = 10 + Math.min(combo, 10) * 2;
+    const nextSessionScore = score + pointsDelta;
+    setScore(nextSessionScore);
+    setCombo(nextCombo);
+    setSessionCorrect((n) => n + 1);
+    setLastPointsDelta(pointsDelta);
+    if (activeGame) {
+      onRecordGameScore?.(activeGame, {
+        pointsDelta,
+        sessionScore: nextSessionScore,
+        combo: nextCombo,
+        isCorrect: true,
+      });
+    }
     onResolveWrongWord?.(card.id);
     onRateCard(card.id, "good");
     if (xp > 0) onEarnXp(xp, label);
@@ -291,8 +388,30 @@ export function VocabGameStudio({
 
   const recordGameWrong = (card: VocabCard) => {
     setCombo(0);
+    setSessionWrong((n) => n + 1);
+    setLastPointsDelta(null);
+    if (activeGame) {
+      onRecordGameScore?.(activeGame, {
+        pointsDelta: 0,
+        sessionScore: score,
+        combo: 0,
+        isCorrect: false,
+      });
+    }
     onMarkWrongWord?.(card);
     onRateCard(card.id, "again");
+  };
+
+  const openGame = (gameId: GameMode) => {
+    setActiveGame(gameId);
+    setScore(0);
+    setCombo(0);
+    setSessionCorrect(0);
+    setSessionWrong(0);
+    setLastPointsDelta(null);
+    setPickedQuizId(null);
+    setShowDeckPicker(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   // --- Classic 4 Game States ---
@@ -312,7 +431,7 @@ export function VocabGameStudio({
   const [memoryBusy, setMemoryBusy] = useState(false);
 
   const [quizRound, setQuizRound] = useState(() =>
-    buildQuizRound(activePool, cards, getCardStatus)
+    buildQuizRound(activePool, allAvailableCards, getCardStatus)
   );
   const [pickedQuizId, setPickedQuizId] = useState<string | null>(null);
 
@@ -336,12 +455,13 @@ export function VocabGameStudio({
     setLockedCardIds([]);
     setMemoryBusy(false);
 
-    setQuizRound(buildQuizRound(nextPool, cards, getCardStatus));
+    setQuizRound(buildQuizRound(nextPool, allAvailableCards, getCardStatus));
     setPickedQuizId(null);
   };
 
   const handleChangeFilter = (next: PoolFilter) => {
     setPoolFilter(next);
+    setShowDeckPicker(false);
     resetRoundsForPool(computePool(next));
   };
 
@@ -424,7 +544,7 @@ export function VocabGameStudio({
     if (isCorrect) {
       recordGameCorrect(quizRound.target, 8, `Chuẩn xác “${quizRound.target.hanzi}” · +8 XP!`);
       window.setTimeout(() => {
-        setQuizRound(buildQuizRound(activePool, cards, getCardStatus));
+        setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus));
         setPickedQuizId(null);
       }, 750);
     } else {
@@ -445,22 +565,33 @@ export function VocabGameStudio({
   const memoryComplete =
     lockedCardIds.length >= memoryTiles.length / 2 && memoryTiles.length > 0;
 
+  const activeGameBest = activeGame ? (gameStats?.[activeGame]?.highScore ?? 0) : 0;
+  const sessionTotal = sessionCorrect + sessionWrong;
+  const sessionAccuracy =
+    sessionTotal > 0 ? Math.round((sessionCorrect / sessionTotal) * 100) : 100;
+
   return (
-    <div className="mx-auto max-w-3xl space-y-3">
-      {/* Hub-only Live Cross-Game & SRS Mastery Sync Strip + Pool Filter Pills (Hidden during active gameplay so the game fills >= 2/3 of viewport!) */}
+    <div className="mx-auto max-w-3xl space-y-2.5">
+      {/* Hub-only Full Arcade Scoreboard + HSK & Thematic Filter Strips (Hidden during active gameplay so the game fills >= 2/3 of viewport!) */}
       {activeGame === null && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/8 bg-white px-3 py-2 text-xs font-bold shadow-xs">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="text-[#0B6650]">
-                ✓ Đã nhớ: <strong>{syncCounts.mastered}</strong>/{cards.length}
-              </span>
-              <span className="text-[#A12317]">
-                ↺ Cần ôn: <strong>{syncCounts.review}</strong>
-              </span>
-            </div>
+          <div className="space-y-2 rounded-2xl border border-black/8 bg-white p-3 text-xs font-bold shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] px-2.5 py-1 text-[11px] font-extrabold text-white">
+                  <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+                  {arcadeTotals.totalPoints} điểm
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF3E3] px-2.5 py-1 text-[11px] font-extrabold text-[#9A5511]">
+                  <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#F59E0B]" aria-hidden="true" />
+                  {arcadeTotals.totalStars}/{arcadeTotals.maxStars} sao
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#FDECEB] px-2 py-1 text-[11px] font-extrabold text-[#A12317]">
+                  <Flame className="h-3.5 w-3.5 text-[#D93829]" aria-hidden="true" />
+                  Max x{arcadeTotals.bestCombo}
+                </span>
+              </div>
 
-            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 aria-pressed={autoAudio}
@@ -478,23 +609,28 @@ export function VocabGameStudio({
                 )}
                 <span>Tự phát: {autoAudio ? "BẬT" : "TẮT"}</span>
               </button>
+            </div>
 
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF3E3] px-2 py-1 text-[11px] font-extrabold text-[#9A5511]">
-                <Flame className="h-3.5 w-3.5 text-[#D9821E]" aria-hidden="true" />
-                x{combo}
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F5F0] px-2 py-1 text-[11px] font-extrabold text-[#0B6650]">
-                <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-                {score}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/6 pt-2 text-[11px]">
+              <div className="flex items-center gap-2.5">
+                <span className="text-[#0B6650]">
+                  ✓ Đã nhớ: <strong>{syncCounts.mastered}</strong>/{allAvailableCards.length}
+                </span>
+                <span className="text-[#A12317]">
+                  ↺ Cần ôn: <strong>{syncCounts.review}</strong>
+                </span>
+              </div>
+              <span className="rounded-full bg-[#FAF8F4] px-2.5 py-0.5 font-extrabold text-[#4338CA]">
+                Bộ từ: {getPoolShortLabel(poolFilter)} ({activePool.length})
               </span>
             </div>
           </div>
 
-          {/* Synchronized Pool Filter Pills */}
+          {/* Row 1: HSK Level & SRS Filters */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
             {(
               [
-                { id: 0 as const, label: "Tất cả" },
+                { id: 0 as const, label: "Tất cả HSK" },
                 { id: 1 as const, label: "HSK 1" },
                 { id: 2 as const, label: "HSK 2" },
                 { id: 3 as const, label: "HSK 3" },
@@ -534,24 +670,59 @@ export function VocabGameStudio({
               );
             })}
           </div>
+
+          {/* Row 2: Thematic Vocab Pack Filters (100 Practical Words across 5 Topics!) */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <button
+              type="button"
+              aria-pressed={poolFilter === "thematic:all"}
+              onClick={() => handleChangeFilter("thematic:all")}
+              className={`min-h-[34px] shrink-0 rounded-full px-2.5 py-1 text-xs font-bold transition ${
+                poolFilter === "thematic:all"
+                  ? "bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] text-white shadow-xs"
+                  : "border border-[#4F46E5]/25 bg-[#EEF2FF]/70 text-[#3730A3]"
+              }`}
+            >
+              🌐 Tất cả chủ đề (100)
+            </button>
+            {THEMATIC_VOCAB_PACKS.map((pack) => {
+              const filterId: PoolFilter = `thematic:${pack.id}`;
+              const active = poolFilter === filterId;
+              const shortTitle = pack.title.split(",")[0].split("&")[0].trim();
+              return (
+                <button
+                  key={pack.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleChangeFilter(filterId)}
+                  className={`min-h-[34px] shrink-0 rounded-full px-2.5 py-1 text-xs font-bold transition ${
+                    active
+                      ? "bg-[#0F8B6D] text-white shadow-xs"
+                      : "border border-black/10 bg-white text-[#181A1F]"
+                  }`}
+                >
+                  {pack.icon} {shortTitle}
+                </button>
+              );
+            })}
+          </div>
         </>
       )}
 
-      {/* NATIVE APP ARCADE HUB HOME (10 Synchronized Games) */}
+      {/* NATIVE APP ARCADE HUB HOME (10 Synchronized Games with High Scores & Stars) */}
       {activeGame === null ? (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
           {GAME_CATALOG.map((g) => {
             const Icon = g.icon;
+            const rec = gameStats?.[g.id];
+            const best = rec?.highScore ?? 0;
+            const stars = rec?.stars ?? 0;
             return (
               <button
                 key={g.id}
                 type="button"
-                onClick={() => {
-                  setActiveGame(g.id);
-                  setPickedQuizId(null);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-                className="studio-card group flex flex-col justify-between gap-2.5 rounded-3xl p-3.5 text-left transition hover:-translate-y-0.5 active:scale-[0.98]"
+                onClick={() => openGame(g.id)}
+                className="studio-card group flex flex-col justify-between gap-2 rounded-3xl p-3.5 text-left transition hover:-translate-y-0.5 active:scale-[0.98]"
               >
                 <div className="flex items-start justify-between gap-1.5">
                   <span
@@ -567,52 +738,109 @@ export function VocabGameStudio({
                   <p className="text-sm font-extrabold text-[#181A1F]">{g.title}</p>
                   <p className="mt-0.5 text-xs leading-snug text-[#5A616E]">{g.subtitle}</p>
                 </div>
+                <div className="flex items-center justify-between gap-1 border-t border-black/6 pt-2 text-[11px] font-extrabold">
+                  <span className="inline-flex items-center gap-0.5" aria-label={`${stars} trên 3 sao`}>
+                    {[1, 2, 3].map((s) => (
+                      <Star
+                        key={s}
+                        className={`h-3 w-3 ${
+                          s <= stars
+                            ? "fill-[#F59E0B] text-[#F59E0B]"
+                            : "text-black/15"
+                        }`}
+                        aria-hidden="true"
+                      />
+                    ))}
+                  </span>
+                  <span className={best > 0 ? "text-[#0B6650]" : "text-[#5A616E]"}>
+                    {best > 0 ? `Kỷ lục: ${best}` : "Chưa chơi"}
+                  </span>
+                </div>
               </button>
             );
           })}
         </div>
       ) : (
-        /* FULL-FOCUS GAME SCREEN (>= 2/3 Viewport Height!) */
+        /* FULL-FOCUS GAME SCREEN (>= 2/3 Viewport Height + Live Score HUD + In-Game HSK/Topic Picker!) */
         <div className="space-y-2">
-          {/* Ultra-Compact Single-Line Game Top Bar */}
+          {/* Ultra-Compact Single-Line Game Top Bar with In-Game HSK/Topic Deck Switcher */}
           <div className="flex items-center justify-between gap-1.5">
             <button
               type="button"
-              onClick={() => setActiveGame(null)}
-              className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-2xl border border-black/10 bg-white px-3 py-1.5 text-xs font-extrabold text-[#181A1F] shadow-xs"
+              onClick={() => {
+                setActiveGame(null);
+                setShowDeckPicker(false);
+              }}
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-2xl border border-black/10 bg-white px-2.5 py-1.5 text-xs font-extrabold text-[#181A1F] shadow-xs"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Kho 10 Game
+              <span className="hidden sm:inline">Kho 10 Game</span>
+              <span className="sm:hidden">10 Game</span>
             </button>
-            {activeGameMeta && (
-              <span
-                className={`inline-flex min-w-0 items-center gap-1 truncate rounded-full bg-gradient-to-r px-3 py-1.5 text-xs font-extrabold text-white shadow-xs ${activeGameMeta.gradient}`}
-              >
-                <activeGameMeta.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{activeGameMeta.title}</span>
-              </span>
-            )}
-            <div className="flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                aria-pressed={autoAudio}
-                aria-label={autoAudio ? "Tắt tự động phát âm" : "Bật tự động phát âm"}
-                onClick={() => setAutoAudio((v) => !v)}
-                className={`flex h-9 w-9 items-center justify-center rounded-full transition ${
-                  autoAudio
-                    ? "bg-[#EEF2FF] text-[#4338CA]"
-                    : "border border-black/10 bg-white text-[#5A616E]"
-                }`}
-              >
-                {autoAudio ? (
-                  <Volume2 className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <VolumeX className="h-4 w-4" aria-hidden="true" />
+
+            <button
+              type="button"
+              onClick={() => setShowDeckPicker(true)}
+              aria-label="Chọn trình độ HSK hoặc chủ đề"
+              className="inline-flex min-h-[38px] min-w-0 flex-1 items-center justify-center gap-1 rounded-2xl border border-[#4F46E5]/30 bg-[#EEF2FF] px-2.5 py-1.5 text-xs font-extrabold text-[#3730A3] shadow-xs transition hover:bg-[#e0e7ff]"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{getPoolShortLabel(poolFilter)}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={autoAudio}
+              aria-label={autoAudio ? "Tắt tự động phát âm" : "Bật tự động phát âm"}
+              onClick={() => setAutoAudio((v) => !v)}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+                autoAudio
+                  ? "bg-[#EEF2FF] text-[#4338CA]"
+                  : "border border-black/10 bg-white text-[#5A616E]"
+              }`}
+            >
+              {autoAudio ? (
+                <Volume2 className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <VolumeX className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+
+          {/* Live Arcade Score HUD Strip (Điểm phiên · Kỷ lục · Combo · Tỉ lệ đúng) */}
+          <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-2xl border border-black/8 bg-white px-3 py-1.5 text-[11px] font-extrabold shadow-xs">
+            <div className="flex items-center gap-1.5">
+              {activeGameMeta && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full bg-gradient-to-r px-2 py-0.5 text-[10px] text-white ${activeGameMeta.gradient}`}
+                >
+                  <activeGameMeta.icon className="h-3 w-3" aria-hidden="true" />
+                  <span className="hidden sm:inline">{activeGameMeta.title}</span>
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1 text-[#181A1F]">
+                <Trophy className="h-3.5 w-3.5 text-[#0F8B6D]" aria-hidden="true" />
+                Điểm: <strong className="font-mono-code text-xs text-[#0B6650]">{score}</strong>
+                {lastPointsDelta !== null && (
+                  <span className="rounded bg-[#E6F5F0] px-1 text-[10px] text-[#0B6650]">
+                    +{lastPointsDelta}
+                  </span>
                 )}
-              </button>
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#E6F5F0] px-2 py-1 text-[11px] font-extrabold text-[#0B6650]">
-                <Trophy className="h-3 w-3" aria-hidden="true" />
-                {score}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#FDF3E3] px-2 py-0.5 text-[#9A5511]">
+                <Crown className="h-3 w-3 text-[#D97706]" aria-hidden="true" />
+                Kỷ lục: {Math.max(activeGameBest, score)}
+              </span>
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#FDECEB] px-2 py-0.5 text-[#A12317]">
+                <Flame className="h-3 w-3 text-[#D93829]" aria-hidden="true" />
+                x{combo}
+              </span>
+              <span className="hidden rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[#4338CA] sm:inline">
+                Đúng {sessionAccuracy}%
               </span>
             </div>
           </div>
@@ -620,9 +848,10 @@ export function VocabGameStudio({
           {/* 3 NEW 60 FPS GAMES (Bubbles, Scramble, 45s Blitz) */}
           {isMoreGame && (
             <VocabMoreGames
+              key={`${activeGame}-${String(poolFilter)}`}
               mode={activeGame}
               pool={activePool}
-              allCards={cards}
+              allCards={allAvailableCards}
               autoAudio={autoAudio}
               getCardStatus={getCardStatus}
               onCorrect={recordGameCorrect}
@@ -633,9 +862,10 @@ export function VocabGameStudio({
           {/* 3 VIVID 60 FPS GAMES (True/False, Cloze, Rain) */}
           {isExtraGame && (
             <VocabExtraGames
+              key={`${activeGame}-${String(poolFilter)}`}
               mode={activeGame}
               pool={activePool}
-              allCards={cards}
+              allCards={allAvailableCards}
               autoAudio={autoAudio}
               getCardStatus={getCardStatus}
               onCorrect={recordGameCorrect}
@@ -898,7 +1128,7 @@ export function VocabGameStudio({
                 <button
                   type="button"
                   onClick={() => {
-                    setQuizRound(buildQuizRound(activePool, cards, getCardStatus));
+                    setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus));
                     setPickedQuizId(null);
                   }}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-[#181A1F] px-5 py-2.5 text-sm font-bold text-white"
@@ -970,7 +1200,7 @@ export function VocabGameStudio({
                 <button
                   type="button"
                   onClick={() => {
-                    setQuizRound(buildQuizRound(activePool, cards, getCardStatus));
+                    setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus));
                     setPickedQuizId(null);
                   }}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-[#181A1F] px-5 py-2.5 text-sm font-bold text-white"
@@ -981,6 +1211,169 @@ export function VocabGameStudio({
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* IN-GAME DECK PICKER SHEET (Switch HSK Level or Thematic Vocab Pack without leaving the game!) */}
+      {showDeckPicker && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Chọn trình độ HSK hoặc chủ đề từ vựng cho trò chơi"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowDeckPicker(false);
+          }}
+        >
+          <div className="max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-[#FAF8F4] p-4 shadow-2xl sm:rounded-3xl sm:p-6">
+            <div className="flex items-center justify-between gap-2 border-b border-black/8 pb-3">
+              <div>
+                <h2 className="text-base font-extrabold text-[#181A1F]">
+                  Chọn bộ từ cho trò chơi
+                </h2>
+                <p className="text-xs text-[#5A616E]">
+                  Đổi ngay sang trình độ HSK hoặc 5 chủ đề thực chiến (đồng bộ SRS)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDeckPicker(false)}
+                aria-label="Đóng bảng chọn bộ từ"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#5A616E] ring-1 ring-black/10"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              {/* Section 1: HSK Levels & SRS Smart Pools */}
+              <div>
+                <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-[#5A616E]">
+                  Trình độ HSK &amp; Ôn tập thông minh
+                </p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {(
+                    [
+                      { id: 0 as const, title: "Tất cả HSK", sub: `${cards.length} từ` },
+                      {
+                        id: 1 as const,
+                        title: "HSK 1",
+                        sub: `${cards.filter((c) => c.hsk === 1).length} từ sơ cấp`,
+                      },
+                      {
+                        id: 2 as const,
+                        title: "HSK 2",
+                        sub: `${cards.filter((c) => c.hsk === 2).length} từ giao tiếp`,
+                      },
+                      {
+                        id: 3 as const,
+                        title: "HSK 3",
+                        sub: `${cards.filter((c) => c.hsk === 3).length} từ trung cấp`,
+                      },
+                      { id: "new" as const, title: "✨ Chưa học", sub: `${syncCounts.fresh} từ mới` },
+                      ...(syncCounts.review > 0
+                        ? [
+                            {
+                              id: "review" as const,
+                              title: "↺ Cần ôn lại",
+                              sub: `${syncCounts.review} từ sai`,
+                            },
+                          ]
+                        : []),
+                    ]
+                  ).map((item) => {
+                    const active = poolFilter === item.id;
+                    return (
+                      <button
+                        key={String(item.id)}
+                        type="button"
+                        onClick={() => handleChangeFilter(item.id)}
+                        className={`rounded-2xl border p-3 text-left transition active:scale-[0.98] ${
+                          active
+                            ? "border-[#4F46E5] bg-[#4F46E5] text-white shadow-xs"
+                            : "border-black/10 bg-white text-[#181A1F] hover:border-[#4F46E5]/50"
+                        }`}
+                      >
+                        <p className="text-sm font-extrabold">{item.title}</p>
+                        <p
+                          className={`mt-0.5 text-[11px] font-semibold ${
+                            active ? "text-white/85" : "text-[#5A616E]"
+                          }`}
+                        >
+                          {item.sub}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Section 2: 5 Real-life Thematic Packs */}
+              <div>
+                <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-[#5A616E]">
+                  Học từ vựng theo Chủ đề thực chiến ({allThematicCards.length} từ)
+                </p>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => handleChangeFilter("thematic:all")}
+                    className={`flex w-full items-center justify-between rounded-2xl border p-3 text-left transition ${
+                      poolFilter === "thematic:all"
+                        ? "border-[#0F8B6D] bg-[#0F8B6D] text-white shadow-xs"
+                        : "border-[#0F8B6D]/25 bg-[#E6F5F0]/60 text-[#0B6650]"
+                    }`}
+                  >
+                    <span className="text-sm font-extrabold">🌐 Tất cả 5 chủ đề thực chiến</span>
+                    <span className="rounded-full bg-black/10 px-2.5 py-0.5 text-xs font-bold">
+                      {allThematicCards.length} từ
+                    </span>
+                  </button>
+
+                  {THEMATIC_VOCAB_PACKS.map((pack) => {
+                    const filterId: PoolFilter = `thematic:${pack.id}`;
+                    const active = poolFilter === filterId;
+                    return (
+                      <button
+                        key={pack.id}
+                        type="button"
+                        onClick={() => handleChangeFilter(filterId)}
+                        className={`flex w-full items-center justify-between gap-2 rounded-2xl border p-3 text-left transition active:scale-[0.99] ${
+                          active
+                            ? "border-[#0F8B6D] bg-[#0F8B6D] text-white shadow-xs"
+                            : "border-black/10 bg-white text-[#181A1F] hover:border-[#0F8B6D]/50"
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="text-2xl" aria-hidden="true">
+                            {pack.icon}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-extrabold">{pack.title}</p>
+                            <p
+                              className={`truncate text-xs ${
+                                active ? "text-white/85" : "text-[#5A616E]"
+                              }`}
+                            >
+                              {pack.subtitle}
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                            active
+                              ? "bg-white/20 text-white"
+                              : "bg-[#EEF2FF] text-[#4338CA]"
+                          }`}
+                        >
+                          {pack.cards.length} từ
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>
