@@ -173,15 +173,27 @@ export function detectPitchAutocorrelation(
 }
 
 /**
- * Chuẩn hóa chuỗi mẫu Hz sang thang 5 bậc Chao (1.0–5.0) dựa trên dải giọng cá nhân (log-frequency).
+ * Chuẩn hóa chuỗi mẫu Hz sang thang 5 bậc Chao (1.0–5.0) dựa trên dải giọng cá nhân (log-frequency),
+ * có lọc trung vị 3 điểm (median filter) để triệt tiêu nhiễu nhảy quãng tám từ micro điện thoại.
  */
+function smoothHzMedian(hzSamples: number[]): number[] {
+  if (hzSamples.length < 3) return hzSamples;
+  const out: number[] = [hzSamples[0]];
+  for (let i = 1; i < hzSamples.length - 1; i++) {
+    const trio = [hzSamples[i - 1], hzSamples[i], hzSamples[i + 1]].sort((a, b) => a - b);
+    out.push(trio[1]);
+  }
+  out.push(hzSamples[hzSamples.length - 1]);
+  return out;
+}
+
 export function normalizePitchToChaoScale(
   hzSamples: number[],
   targetLength: number
 ): number[] {
   if (hzSamples.length === 0 || targetLength <= 0) return [];
 
-  const validSamples = hzSamples.filter((h) => h >= 70 && h <= 500);
+  const validSamples = smoothHzMedian(hzSamples.filter((h) => h >= 70 && h <= 500));
   if (validSamples.length < 4) return [];
 
   const sorted = [...validSamples].sort((a, b) => a - b);
@@ -213,6 +225,175 @@ export function normalizePitchToChaoScale(
   }
 
   return result;
+}
+
+function stripPinyinTone(py: string): string {
+  return py
+    .toLowerCase()
+    .replace(/[āáǎà]/g, "a")
+    .replace(/[ēéěè]/g, "e")
+    .replace(/[īíǐì]/g, "i")
+    .replace(/[ōóǒò]/g, "o")
+    .replace(/[ūúǔù]/g, "u")
+    .replace(/[ǖǘǚǜü]/g, "v")
+    .replace(/[^a-z]/g, "");
+}
+
+function detectPinyinTone(py: string): ToneNumber {
+  if (/[āēīōūǖ]/.test(py)) return 1;
+  if (/[áéíóúǘ]/.test(py)) return 2;
+  if (/[ǎěǐǒǔǚ]/.test(py)) return 3;
+  if (/[àèìòùǜ]/.test(py)) return 4;
+  return 5;
+}
+
+let charPinyinLookup: Map<string, { base: string; tone: ToneNumber }[]> | null = null;
+
+function getCharPinyinLookup(): Map<string, { base: string; tone: ToneNumber }[]> {
+  if (charPinyinLookup) return charPinyinLookup;
+  const map = new Map<string, { base: string; tone: ToneNumber }[]>();
+  const addEntry = (ch: string, py: string, toneOverride?: ToneNumber) => {
+    const base = stripPinyinTone(py);
+    if (!base) return;
+    const tone = toneOverride ?? detectPinyinTone(py);
+    const list = map.get(ch) ?? [];
+    if (!list.some((x) => x.base === base && x.tone === tone)) {
+      list.push({ base, tone });
+      map.set(ch, list);
+    }
+  };
+  // Common single-char homophones frequently swapped by zh-CN SpeechRecognition
+  const commonHomophones: [string, string][] = [
+    ["他", "tā"], ["她", "tā"], ["它", "tā"],
+    ["的", "de"], ["得", "de"], ["地", "de"],
+    ["在", "zài"], ["再", "zài"],
+    ["是", "shì"], ["事", "shì"], ["市", "shì"],
+    ["一", "yī"], ["衣", "yī"], ["医", "yī"],
+    ["不", "bù"], ["步", "bù"], ["部", "bù"],
+    ["做", "zuò"], ["作", "zuò"], ["坐", "zuò"], ["座", "zuò"],
+    ["那", "nà"], ["哪", "nǎ"], ["拿", "ná"],
+    ["和", "hé"], ["河", "hé"], ["喝", "hē"],
+    ["买", "mǎi"], ["卖", "mài"], ["妈", "mā"], ["马", "mǎ"], ["吗", "ma"],
+    ["有", "yǒu"], ["友", "yǒu"], ["又", "yòu"],
+    ["想", "xiǎng"], ["向", "xiàng"], ["像", "xiàng"],
+    ["知", "zhī"], ["只", "zhǐ"], ["之", "zhī"],
+    ["道", "dào"], ["到", "dào"],
+  ];
+  for (const [ch, py] of commonHomophones) addEntry(ch, py);
+
+  for (const card of VOCAB_CARDS) {
+    const chars = Array.from(card.hanzi);
+    const pyParts = card.pinyin.trim().split(/\s+/).filter(Boolean);
+    if (chars.length === pyParts.length) {
+      for (let i = 0; i < chars.length; i++) {
+        addEntry(chars[i], pyParts[i], card.tones[i]);
+      }
+    } else if (chars.length === 1) {
+      addEntry(chars[0], card.pinyin, card.tones[0]);
+    }
+  }
+  charPinyinLookup = map;
+  return map;
+}
+
+function compareSpokenCharToTarget(
+  spokenChar: string,
+  targetHanzi: string,
+  targetBase: string,
+  targetTone: ToneNumber
+): { sim: number; kind: "exact" | "homophone" | "same_base" | "diff"; spokenTone?: ToneNumber } {
+  if (spokenChar === targetHanzi) return { sim: 100, kind: "exact", spokenTone: targetTone };
+  const lookup = getCharPinyinLookup();
+  const entries = lookup.get(spokenChar);
+  if (!entries) return { sim: 0, kind: "diff" };
+  for (const e of entries) {
+    if (e.base === targetBase && e.tone === targetTone) {
+      return { sim: 94, kind: "homophone", spokenTone: e.tone };
+    }
+  }
+  for (const e of entries) {
+    if (e.base === targetBase) {
+      return { sim: 74, kind: "same_base", spokenTone: e.tone };
+    }
+  }
+  return { sim: 0, kind: "diff" };
+}
+
+/**
+ * Căn chỉnh tuần tự (Dynamic Programming) giữa chuỗi người nói và câu đích
+ * để nếu người học bỏ sót/thêm 1 chữ sẽ KHÔNG làm lệch điểm toàn bộ các chữ phía sau.
+ */
+function alignSpokenToTarget(
+  spokenChars: string[],
+  targets: { hanzi: string; base: string; tone: ToneNumber }[]
+): ({ char: string; sim: number; kind: "exact" | "homophone" | "same_base" | "diff"; spokenTone?: ToneNumber } | null)[] {
+  const m = targets.length;
+  const n = spokenChars.length;
+  if (m === 0) return [];
+  if (n === 0) return Array(m).fill(null);
+
+  const dp: number[][] = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cmp = compareSpokenCharToTarget(
+        spokenChars[j - 1],
+        targets[i - 1].hanzi,
+        targets[i - 1].base,
+        targets[i - 1].tone
+      );
+      const matchScore = dp[i - 1][j - 1] + (cmp.sim > 0 ? cmp.sim : -15);
+      const skipTarget = dp[i - 1][j];
+      const skipSpoken = dp[i][j - 1];
+      dp[i][j] = Math.max(matchScore, skipTarget, skipSpoken);
+    }
+  }
+
+  const aligned: ({ char: string; sim: number; kind: "exact" | "homophone" | "same_base" | "diff"; spokenTone?: ToneNumber } | null)[] =
+    Array(m).fill(null);
+  let i = m;
+  let j = n;
+  while (i > 0 && j > 0) {
+    const cmp = compareSpokenCharToTarget(
+      spokenChars[j - 1],
+      targets[i - 1].hanzi,
+      targets[i - 1].base,
+      targets[i - 1].tone
+    );
+    if (cmp.sim > 0 && dp[i][j] === dp[i - 1][j - 1] + cmp.sim) {
+      aligned[i - 1] = { char: spokenChars[j - 1], ...cmp };
+      i -= 1;
+      j -= 1;
+    } else if (dp[i][j] === dp[i - 1][j]) {
+      i -= 1;
+    } else {
+      j -= 1;
+    }
+  }
+  return aligned;
+}
+
+function evaluateToneShapeBonus(spokenSeg: number[], effectiveTone: ToneNumber): number {
+  if (spokenSeg.length < 4) return 0;
+  const first = (spokenSeg[0] + spokenSeg[1]) / 2;
+  const last = (spokenSeg[spokenSeg.length - 1] + spokenSeg[spokenSeg.length - 2]) / 2;
+  const mid = spokenSeg[Math.floor(spokenSeg.length / 2)];
+  const slope = last - first;
+
+  switch (effectiveTone) {
+    case 1: {
+      const spread = Math.max(...spokenSeg) - Math.min(...spokenSeg);
+      return spread <= 1.2 && first >= 3.2 ? 8 : 0;
+    }
+    case 2:
+      return slope >= 0.55 ? 9 : slope < -0.5 ? -8 : 0;
+    case 3:
+      return mid <= first - 0.35 && mid <= 2.6 ? 9 : 0;
+    case 4:
+      return slope <= -0.65 ? 9 : slope > 0.45 ? -8 : 0;
+    case 5:
+    default:
+      return 4;
+  }
 }
 
 function toneNameVi(tone: ToneNumber): string {
@@ -321,12 +502,14 @@ export function evaluatePronunciationLocal(
     };
   }
 
-  // --- Chế độ Micro Trực Tiếp (Phân tích giọng nói & F0 thực tế) ---
+  // --- Chế độ Micro Trực Tiếp (Phân tích giọng nói, căn chỉnh đồng âm & F0 thực tế) ---
   const normalizedPitch = normalizePitchToChaoScale(
     rawHzSamples,
     targetPitchPoints.length
   );
   const hasRealPitch = normalizedPitch.length === targetPitchPoints.length;
+  const spokenChars = Array.from(cleanSpoken);
+  const hasAnyVoice = spokenChars.length > 0 || rawHzSamples.length >= 6;
 
   const finalPitchPoints = hasRealPitch
     ? normalizedPitch
@@ -334,36 +517,42 @@ export function evaluatePronunciationLocal(
         Number(
           Math.max(
             1.0,
-            Math.min(5.0, val + (cleanSpoken.length > 0 ? Math.sin(idx * 0.4) * 0.45 : -0.8))
+            Math.min(5.0, val + (spokenChars.length > 0 ? Math.sin(idx * 0.4) * 0.45 : -0.8))
           ).toFixed(2)
         )
       );
+
+  const aligned = alignSpokenToTarget(
+    spokenChars,
+    sentence.syllables.map((s) => ({
+      hanzi: s.hanzi,
+      base: stripPinyinTone(s.pinyin),
+      tone: s.tone,
+    }))
+  );
 
   let perfectCount = 0;
   let totalScoreSum = 0;
   let totalPitchSum = 0;
 
   const syllables: SyllableScore[] = sentence.syllables.map((targetSyl, sIndex) => {
-    // Khớp chữ Hán trong bản nhận diện giọng nói (ưu tiên gần đúng vị trí)
-    const exactAtPos = cleanSpoken[sIndex] === targetSyl.hanzi;
-    const nearbySlice = cleanSpoken.slice(
-      Math.max(0, sIndex - 2),
-      Math.min(cleanSpoken.length, sIndex + 3)
-    );
-    const foundNearby = nearbySlice.includes(targetSyl.hanzi);
-    const foundAnywhere = cleanSpoken.includes(targetSyl.hanzi);
+    const effectiveTone: ToneNumber =
+      targetSyl.tone === 3 &&
+      sIndex + 1 < syllableCount &&
+      sentence.syllables[sIndex + 1].tone === 3
+        ? 2
+        : targetSyl.tone;
 
-    const textMatchScore = exactAtPos
-      ? 100
-      : foundNearby
-        ? 88
-        : foundAnywhere
-          ? 70
-          : cleanSpoken.length > 0
-            ? 25
-            : 0;
+    const match = aligned[sIndex];
+    const textMatchScore = match
+      ? match.sim
+      : spokenChars.length > 0
+        ? 28
+        : hasRealPitch
+          ? 52
+          : 0;
 
-    // So khớp đường cao độ F0 từng âm tiết (MAE + tương quan độ dốc Pearson)
+    // So khớp đường cao độ F0 từng âm tiết (MAE + Pearson + hình dáng thanh điệu đặc trưng)
     const startIdx = sIndex * 12;
     const endIdx = Math.min(startIdx + 12, targetPitchPoints.length);
     const targetSeg = targetPitchPoints.slice(startIdx, endIdx);
@@ -388,36 +577,52 @@ export function evaluatePronunciationLocal(
         sumYY += y * y;
       }
       const avgMae = mae / targetSeg.length;
-      const maeScore = Math.max(0, 100 - avgMae * 38);
+      const maeScore = Math.max(0, 100 - avgMae * 34);
 
       const n = targetSeg.length;
       const num = n * sumXY - sumX * sumY;
       const den = Math.sqrt((n * sumXX - sumX * sumX) * (n * sumYY - sumY * sumY));
-      const corr = den > 0.001 ? Math.max(-1, Math.min(1, num / den)) : 0.4;
+      const corr = den > 0.001 ? Math.max(-1, Math.min(1, num / den)) : 0.45;
       const corrScore = ((corr + 1) / 2) * 100;
+      const shapeBonus = evaluateToneShapeBonus(spokenSeg, effectiveTone);
 
-      pitchMatch = Math.round(maeScore * 0.55 + corrScore * 0.45);
+      pitchMatch = Math.max(
+        10,
+        Math.min(100, Math.round(maeScore * 0.55 + corrScore * 0.45 + shapeBonus))
+      );
     } else if (textMatchScore > 0) {
-      pitchMatch = Math.round(textMatchScore * 0.85);
+      pitchMatch = Math.round(textMatchScore * (match?.kind === "same_base" ? 0.72 : 0.9));
     }
 
-    const score = hasRealPitch
-      ? Math.round(textMatchScore * 0.5 + pitchMatch * 0.5)
-      : Math.round(textMatchScore * 0.9);
+    const score = !hasAnyVoice
+      ? 0
+      : hasRealPitch
+        ? Math.round(textMatchScore * 0.58 + pitchMatch * 0.42)
+        : Math.round(textMatchScore * 0.94);
 
     const status: SyllableScore["status"] =
-      score >= 85 ? "perfect" : score >= 60 ? "close" : "needs_work";
+      score >= 85 ? "perfect" : score >= 62 ? "close" : "needs_work";
 
     if (status === "perfect") perfectCount++;
     totalScoreSum += score;
     totalPitchSum += pitchMatch;
 
-    let feedback =
-      status === "perfect"
-        ? `Chuẩn xác! ${toneNameVi(targetSyl.tone)} thể hiện rõ và tự nhiên.`
-        : status === "close"
-          ? `Khá tốt ở "${targetSyl.hanzi}" (${targetSyl.pinyin}), chỉ cần tinh chỉnh độ dốc ${toneNameVi(targetSyl.tone)} thêm chút nữa.`
-          : `Cần sửa "${targetSyl.hanzi}" (${targetSyl.pinyin}): chưa khớp rõ âm hoặc ${toneNameVi(targetSyl.tone)}. Hãy nghe mẫu chậm 0.7x và lặp lại.`;
+    let feedback = "";
+    if (!hasAnyVoice) {
+      feedback = `Chưa thu được âm thanh cho "${targetSyl.hanzi}" (${targetSyl.pinyin}). Hãy nói gần micro hơn.`;
+    } else if (match?.kind === "homophone" && status === "perfect") {
+      feedback = `Phát âm chuẩn (đồng âm chuẩn xác "${match.char}" — ${toneNameVi(effectiveTone)}).`;
+    } else if (match?.kind === "same_base") {
+      feedback = `Đúng âm đầu & vần ở "${targetSyl.hanzi}" (${targetSyl.pinyin}), chỉ lệch thanh điệu (nghe gần "${match.char}"${
+        match.spokenTone ? ` · Thanh ${match.spokenTone}` : ""
+      }). Hãy chỉnh về ${toneNameVi(effectiveTone)}!`;
+    } else if (status === "perfect") {
+      feedback = `Chuẩn xác! ${toneNameVi(effectiveTone)} thể hiện rõ và tự nhiên.`;
+    } else if (status === "close") {
+      feedback = `Khá tốt ở "${targetSyl.hanzi}" (${targetSyl.pinyin}), chỉ cần tinh chỉnh độ dốc ${toneNameVi(effectiveTone)} thêm chút nữa.`;
+    } else {
+      feedback = `Cần sửa "${targetSyl.hanzi}" (${targetSyl.pinyin}): chưa khớp rõ âm hoặc ${toneNameVi(effectiveTone)}. Hãy bấm nghe mẫu chậm 0.7x và đọc lại.`;
+    }
 
     if (targetSyl.sandhiNote) {
       feedback = `${feedback} Lưu ý: ${targetSyl.sandhiNote}`;
@@ -438,17 +643,20 @@ export function evaluatePronunciationLocal(
 
   const overallScore = Math.round(totalScoreSum / Math.max(1, syllableCount));
   const toneScore = Math.round(totalPitchSum / Math.max(1, syllableCount));
-  const articulationScore = Math.min(
-    100,
-    Math.round(overallScore * 0.85 + (cleanSpoken.length > 0 ? 12 : 0))
-  );
-  const fluencyScore = Math.min(
-    100,
-    Math.round(
-      (Math.min(cleanSpoken.length, syllableCount) / Math.max(1, syllableCount)) * 100
-    )
-  );
-  const intonationScore = Math.round(toneScore * 0.7 + fluencyScore * 0.3);
+  const articulationScore = !hasAnyVoice
+    ? 0
+    : Math.min(100, Math.round(overallScore * 0.88 + (spokenChars.length > 0 ? 10 : 0)));
+  const fluencyScore = !hasAnyVoice
+    ? 0
+    : Math.min(
+        100,
+        Math.round(
+          (Math.min(spokenChars.length || (hasRealPitch ? syllableCount : 0), syllableCount) /
+            Math.max(1, syllableCount)) *
+            100
+        )
+      );
+  const intonationScore = !hasAnyVoice ? 0 : Math.round(toneScore * 0.7 + fluencyScore * 0.3);
 
   const weakSyllables = syllables
     .filter((s) => s.status === "needs_work")
@@ -457,13 +665,13 @@ export function evaluatePronunciationLocal(
     .join(", ");
 
   let coachAdvice = "";
-  if (cleanSpoken.length === 0 && !hasRealPitch) {
+  if (!hasAnyVoice) {
     coachAdvice =
-      "Chưa thu rõ giọng nói. Hãy nói gần micro hơn, hoặc bấm nút 'Chấm thử giọng mẫu' để xem minh họa chấm phát âm.";
+      "Chưa thu rõ giọng bạn. Hãy nói to hơn gần micro rồi bấm DỪNG, hoặc bấm 'Chấm thử' để xem chấm mẫu ngay!";
   } else if (perfectCount === syllableCount) {
-    coachAdvice = "Xuất sắc! Toàn bộ câu đều đạt chuẩn xanh về cả âm và thanh điệu.";
+    coachAdvice = "Xuất sắc! Toàn bộ câu đều đạt chuẩn xanh về cả âm tiết, đồng âm và thanh điệu.";
   } else if (weakSyllables) {
-    coachAdvice = `Điểm tổng ${overallScore}%. Hãy bấm vào các âm đỏ (${weakSyllables}) để nghe mẫu chậm và chỉnh khẩu hình nhé!`;
+    coachAdvice = `Điểm tổng ${overallScore}%. Hãy bấm vào các âm đỏ (${weakSyllables}) để nghe mẫu chậm 0.7x và chỉnh thanh điệu nhé!`;
   } else {
     coachAdvice = `Rất tốt (${overallScore}%)! Chỉ còn vài âm màu vàng cần trau chuốt độ lên-xuống của thanh điệu cho thật tự nhiên.`;
   }
@@ -474,7 +682,7 @@ export function evaluatePronunciationLocal(
     articulationScore,
     fluencyScore,
     intonationScore,
-    transcript: cleanSpoken || "(Chưa nhận diện được chữ Hán)",
+    transcript: cleanSpoken || (hasRealPitch ? "(Đã thu cao độ giọng nói F0)" : "(Chưa nhận diện được giọng nói)"),
     syllables,
     pitchPoints: finalPitchPoints,
     targetPitchPoints,

@@ -12,7 +12,6 @@ import {
   Sparkles,
   Square,
   Target,
-  Users,
   Volume2,
 } from "lucide-react";
 import { PRONUNCIATION_SENTENCES } from "../../shared/curriculum";
@@ -207,6 +206,16 @@ export default function PronunciationCoach({
   const sessionIdRef = useRef<number>(0);
   const activeTargetSentenceRef = useRef<PronunciationSentence>(ALL_SENTENCES[0]);
   const stopAndEvaluateRef = useRef<() => void>(() => undefined);
+  const dialogueActiveBubbleRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (studioMode === "dialogue" && dialogueActiveBubbleRef.current) {
+      dialogueActiveBubbleRef.current.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }
+  }, [studioMode, activeTurnIdx, playingSeqIdx, selectedDialogue.id]);
 
   const availableTopics = useMemo(() => {
     const set = new Set<string>();
@@ -810,79 +819,58 @@ export default function PronunciationCoach({
             </ul>
           </aside>
 
-          {/* Right: Interactive 2-Way Stage + ELSA Recorder */}
-          <section className="space-y-5 lg:col-span-8">
-            <div className="studio-card rounded-3xl p-5 sm:p-6 space-y-4">
-              {/* Top Controls: Role Switcher + Full Shadowing Play */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/8 pb-4">
-                <div>
-                  <h2 className="text-lg font-extrabold text-[#181A1F]">
-                    {selectedDialogue.icon} {selectedDialogue.title}
-                  </h2>
-                  <p className="text-xs text-[#5A616E]">
-                    A: {selectedDialogue.roleA.name} ↔ B: {selectedDialogue.roleB.name}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <div
-                    className="flex items-center gap-1 rounded-full border border-black/10 bg-[#FAF8F4] p-1 text-[11px] font-bold"
-                    role="group"
-                    aria-label="Chọn vai đối đáp"
-                  >
-                    <button
-                      type="button"
-                      aria-pressed={userRole === "B"}
-                      onClick={() => handleSwitchRole("B")}
-                      className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs transition ${
-                        userRole === "B" ? "bg-[#D93829] text-white" : "text-[#5A616E]"
-                      }`}
-                    >
-                      Tôi đóng vai B
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={userRole === "A"}
-                      onClick={() => handleSwitchRole("A")}
-                      className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs transition ${
-                        userRole === "A" ? "bg-[#1E3A5F] text-white" : "text-[#5A616E]"
-                      }`}
-                    >
-                      Tôi đóng vai A
-                    </button>
-                  </div>
-
+          {/* Right: Zero-Scroll Native Chat + Pinned ELSA Speak Dock */}
+          <section className="space-y-4 lg:col-span-8">
+            <div className="studio-card overflow-hidden rounded-3xl p-3.5 sm:p-5 space-y-3">
+              {/* Compact 1-Line Header: Role Switcher + Full Play */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/8 pb-2.5">
+                <div className="flex items-center gap-1 rounded-full border border-black/10 bg-[#FAF8F4] p-0.5 text-[11px] font-extrabold" role="group" aria-label="Chọn vai đối đáp">
                   <button
                     type="button"
-                    onClick={() => void handlePlayFullDialogue(0.95)}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#0F8B6D] px-4 py-2 text-xs font-bold text-white hover:bg-[#0B6F57]"
+                    aria-pressed={userRole === "B"}
+                    onClick={() => handleSwitchRole("B")}
+                    className={`min-h-[32px] rounded-full px-3 py-1 transition ${
+                      userRole === "B" ? "bg-[#4F46E5] text-white shadow-2xs" : "text-[#5A616E]"
+                    }`}
                   >
-                    {playingSeqIdx >= 0 ? (
-                      <>
-                        <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                        Dừng nghe
-                      </>
-                    ) : (
-                      <>
-                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                        Nghe cả hội thoại (Nam↔Nữ)
-                      </>
-                    )}
+                    Vai B
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={userRole === "A"}
+                    onClick={() => handleSwitchRole("A")}
+                    className={`min-h-[32px] rounded-full px-3 py-1 transition ${
+                      userRole === "A" ? "bg-[#1E3A5F] text-white shadow-2xs" : "text-[#5A616E]"
+                    }`}
+                  >
+                    Vai A
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handlePlayFullDialogue(0.95)}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#0F8B6D] px-3.5 py-1 text-xs font-extrabold text-white hover:bg-[#0B6F57]"
+                >
+                  {playingSeqIdx >= 0 ? (
+                    <>
+                      <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                      Dừng
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                      Nghe cả bài
+                    </>
+                  )}
+                </button>
               </div>
 
-              {/* Culture Tip */}
-              <div className="flex items-start gap-2 rounded-2xl border border-[#D9821E]/25 bg-[#FDF3E3] px-4 py-2.5 text-xs text-[#9A5511]">
-                <Users className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <p>
-                  <strong className="font-extrabold">Văn hóa giao tiếp thực tế: </strong>
-                  {selectedDialogue.cultureNote}
-                </p>
-              </div>
-
-              {/* Conversation Script Bubbles (Click any line to practice or listen!) */}
-              <div className="space-y-2.5">
+              {/* Compact Auto-Scrolling Chat Stream (Always leaves room for Speak Dock below — 0 page scrolling!) */}
+              <div
+                aria-label="Kịch bản hội thoại đối đáp"
+                className="max-h-[25dvh] space-y-2 overflow-y-auto rounded-2xl bg-[#FAF8F4] p-2.5 sm:max-h-[32dvh] sm:p-3"
+              >
                 {selectedDialogue.turns.map((turn, idx) => {
                   const isMyRole = turn.speaker === userRole;
                   const isActiveTurn = idx === activeTurnIdx;
@@ -891,159 +879,233 @@ export default function PronunciationCoach({
                   return (
                     <div
                       key={turn.id}
+                      ref={isActiveTurn || isSeqPlaying ? dialogueActiveBubbleRef : null}
                       onClick={() => {
                         setActiveTurnIdx(idx);
                         setResult(null);
+                        setMicError("");
                       }}
-                      className={`flex cursor-pointer flex-col rounded-2xl border p-3.5 transition ${
-                        isSeqPlaying
-                          ? "border-[#0F8B6D] bg-[#E6F5F0] ring-2 ring-[#0F8B6D]/30"
-                          : isActiveTurn
-                            ? "border-[#D93829] bg-white shadow-sm ring-1 ring-[#D93829]/25"
-                            : isMyRole
-                              ? "border-black/10 bg-[#FAF8F4] hover:border-[#D93829]/45"
-                              : "border-black/8 bg-[#F4F7FA]/80 hover:border-black/20"
-                      }`}
+                      className={`flex cursor-pointer flex-col ${isMyRole ? "items-end" : "items-start"}`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 text-[11px] font-extrabold">
-                          <span
-                            className={`rounded-md px-2 py-0.5 ${
-                              turn.speaker === "A"
-                                ? "bg-[#1E3A5F] text-white"
-                                : "bg-[#D93829] text-white"
-                            }`}
-                          >
-                            {turn.speaker} · {turn.gender === "female" ? "Nữ" : "Nam"}
+                      <div
+                        className={`max-w-[88%] rounded-2xl border px-3 py-2 transition ${
+                          isSeqPlaying
+                            ? "border-[#0F8B6D] bg-[#E6F5F0] ring-2 ring-[#0F8B6D]/30"
+                            : isActiveTurn
+                              ? isMyRole
+                                ? "border-[#4F46E5] bg-[#EEF2FF] shadow-xs ring-2 ring-[#4F46E5]/20"
+                                : "border-[#D9821E] bg-[#FDF3E3] shadow-xs ring-2 ring-[#D9821E]/20"
+                              : isMyRole
+                                ? "border-black/10 bg-white"
+                                : "border-black/8 bg-[#F1F5F9]"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[10px] font-extrabold">
+                          <span className={isMyRole ? "text-[#4338CA]" : "text-[#475569]"}>
+                            {isMyRole ? `Bạn (${turn.speaker})` : `Đối phương (${turn.speaker})`}
+                            {score !== undefined ? ` · ${score}%` : ""}
                           </span>
-                          <span className="text-[#464D59]">
-                            {isMyRole ? "Lượt nói của BẠN" : "Đối phương nói"}
-                          </span>
-                          {score !== undefined && (
-                            <span className="rounded-full bg-[#E6F5F0] px-2 py-0.5 text-[#0B6650]">
-                              Điểm {score}%
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               void speakChinese(turn.hanzi, 1.0, turn.gender);
                             }}
-                            className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[#181A1F] ring-1 ring-black/10 hover:bg-[#F3EEE5]"
+                            aria-label={`Nghe câu ${turn.hanzi}`}
+                            className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-[#4F46E5] ring-1 ring-black/10"
                           >
-                            <Volume2 className="h-3.5 w-3.5 text-[#D93829]" aria-hidden="true" />
-                            1.0x
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void speakChinese(turn.hanzi, 0.75, turn.gender);
-                            }}
-                            className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[#181A1F] ring-1 ring-black/10 hover:bg-[#F3EEE5]"
-                          >
-                            0.75x
+                            <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                         </div>
+                        <p lang="zh-Hans" className="mt-0.5 font-hanzi text-lg font-bold leading-snug text-[#181A1F]">
+                          {turn.hanzi}
+                        </p>
+                        <p className="font-mono-code text-[11px] font-semibold text-[#475569]">
+                          {turn.pinyin} · <span className="font-sans font-normal">{turn.vietnamese}</span>
+                        </p>
                       </div>
-
-                      <p lang="zh-Hans" className="mt-1.5 font-hanzi text-xl font-bold text-[#181A1F]">
-                        {turn.hanzi}
-                      </p>
-                      <p className="font-mono-code text-xs font-semibold text-[#1E3A5F]">
-                        {turn.pinyin}
-                      </p>
-                      <p className="mt-0.5 text-xs text-[#5A616E]">{turn.vietnamese}</p>
                     </div>
                   );
                 })}
               </div>
 
-              {/* Active Turn Practice Action Bar */}
-              <div className="rounded-2xl border border-[#D93829]/20 bg-[#FAF8F4] p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-extrabold text-[#181A1F]">
-                    Đang luyện câu {activeTurnIdx + 1}/{selectedDialogue.turns.length}:{" "}
-                    <span lang="zh-Hans" className="font-hanzi text-[#D93829]">
-                      {currentDialogueTurn.hanzi}
-                    </span>
+              {/* ALWAYS-VISIBLE PINNED ELSA SPEAK DOCK (Zero Scrolling Needed!) */}
+              <div className="rounded-3xl border-2 border-[#4F46E5]/20 bg-white p-3.5 shadow-sm sm:p-5 space-y-3">
+                {/* Active Turn Header */}
+                <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
+                  <span className="rounded-full bg-[#EEF2FF] px-2.5 py-1 text-[#4338CA]">
+                    Lượt {activeTurnIdx + 1}/{selectedDialogue.turns.length} ·{" "}
+                    {currentDialogueTurn.speaker === userRole ? "Đến lượt BẠN nói" : "Tập câu đối phương"}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => void handlePartnerThenMyTurn()}
-                    className="inline-flex items-center gap-1 font-bold text-[#1E3A5F] hover:underline"
-                  >
-                    <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Nghe đối phương mở lời
-                  </button>
-                </div>
-                <p className="text-xs text-[#464D59]">
-                  <strong className="font-bold text-[#0F8B6D]">Mẹo nói tự nhiên: </strong>
-                  {currentDialogueTurn.tip}
-                </p>
-
-                {isRecording && (
-                  <div className="rounded-xl border border-[#D93829]/25 bg-[#FDECEB]/60 p-3">
-                    <div className="flex h-12 items-end justify-center gap-1" aria-hidden="true">
-                      {liveBars.map((val, idx) => (
-                        <span
-                          key={idx}
-                          className="w-1.5 rounded-full bg-[#D93829] transition-all duration-75"
-                          style={{ height: `${val}%` }}
-                        />
-                      ))}
-                    </div>
-                    <p className="mt-1.5 text-center text-xs font-semibold text-[#B42619]">
-                      Đang thu giọng của bạn…{" "}
-                      {liveTranscript && <span lang="zh-Hans">“{liveTranscript}”</span>}
-                    </p>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {!isRecording ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => void startRecording()}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#D93829] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#B42619]"
-                      >
-                        <Mic className="h-4 w-4" aria-hidden="true" />
-                        Nói lượt này &amp; Chấm phát âm
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleDemoEvaluate}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#181A1F] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#2B2F38]"
-                      >
-                        <Sparkles className="h-3.5 w-3.5 text-[#F4B942]" aria-hidden="true" />
-                        Chấm thử mẫu
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleNextUserTurn}
-                        className="ml-auto inline-flex items-center gap-1 rounded-full border border-black/12 bg-white px-4 py-2 text-xs font-bold text-[#181A1F] hover:bg-[#F3EEE5]"
-                      >
-                        Lượt đối đáp kế tiếp →
-                      </button>
-                    </>
+                  {result ? (
+                    <span
+                      className={`rounded-full px-2.5 py-1 ${
+                        result.overallScore >= 85
+                          ? "bg-[#E6F5F0] text-[#0B6650]"
+                          : result.overallScore >= 62
+                            ? "bg-[#FDF3E3] text-[#9A5511]"
+                            : "bg-[#FDECEB] text-[#A12317]"
+                      }`}
+                    >
+                      Điểm: {result.overallScore}%
+                    </span>
                   ) : (
                     <button
                       type="button"
-                      onClick={stopAndEvaluate}
-                      className="inline-flex items-center gap-2 rounded-full bg-[#181A1F] px-6 py-2.5 text-xs font-bold text-white"
+                      onClick={() => void handlePartnerThenMyTurn()}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#FAF8F4] px-2.5 py-1 text-[11px] font-bold text-[#1E3A5F] ring-1 ring-black/10"
                     >
-                      <MicOff className="h-4 w-4 text-[#D93829]" aria-hidden="true" />
-                      Dừng &amp; Chấm điểm ngay
+                      <Volume2 className="h-3.5 w-3.5 text-[#4F46E5]" aria-hidden="true" />
+                      Nghe dẫn lời
                     </button>
                   )}
                 </div>
 
+                {/* Active Turn Giant Hanzi / Inline Color-Coded Syllable Tiles */}
+                <div className="py-1 text-center">
+                  {result ? (
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      {result.syllables.map((syl, idx) => {
+                        const cls =
+                          syl.status === "perfect"
+                            ? "border-[#0F8B6D]/40 bg-[#E6F5F0] text-[#0B6650]"
+                            : syl.status === "close"
+                              ? "border-[#D9821E]/40 bg-[#FDF3E3] text-[#9A5511]"
+                              : "border-[#D93829]/40 bg-[#FDECEB] text-[#A12317]";
+                        return (
+                          <button
+                            key={`${syl.hanzi}-${idx}`}
+                            type="button"
+                            onClick={() => {
+                              setActiveSyllableIndex(idx);
+                              void speakChinese(syl.hanzi, 0.72, currentDialogueTurn.gender);
+                            }}
+                            className={`flex flex-col items-center rounded-2xl border-2 px-2 py-1.5 transition active:scale-95 ${cls}`}
+                          >
+                            <span lang="zh-Hans" className="font-hanzi text-2xl font-extrabold leading-none sm:text-3xl">
+                              {syl.hanzi}
+                            </span>
+                            <span className="mt-0.5 font-mono-code text-[10px] font-bold">{syl.pinyin}</span>
+                            <span className="text-[9px] font-black">{syl.score}%</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <>
+                      <p lang="zh-Hans" className="font-hanzi text-3xl font-extrabold leading-snug text-[#181A1F] sm:text-4xl">
+                        {currentDialogueTurn.hanzi}
+                      </p>
+                      <p className="mt-1 font-mono-code text-sm font-bold text-[#4F46E5]">
+                        {currentDialogueTurn.pinyin}
+                      </p>
+                    </>
+                  )}
+                  <p className="vi-text mt-1 text-xs font-bold text-[#0B6650] sm:text-sm">
+                    {currentDialogueTurn.vietnamese}
+                  </p>
+                </div>
+
+                {/* Live Waveform while recording */}
+                {isRecording && (
+                  <div className="rounded-2xl bg-[#FDECEB] px-3 py-2 text-center">
+                    <div className="flex h-8 items-end justify-center gap-1" aria-hidden="true">
+                      {liveBars.map((val, idx) => (
+                        <span
+                          key={idx}
+                          className="w-1.5 rounded-full bg-[#E11D48]"
+                          style={{ height: `${val}%` }}
+                        />
+                      ))}
+                    </div>
+                    <p className="mt-1 text-[11px] font-extrabold text-[#B42619]">
+                      Đang lắng nghe… {liveTranscript && <span lang="zh-Hans">“{liveTranscript}”</span>}
+                    </p>
+                  </div>
+                )}
+
+                {/* 3 Big Circular ELSA Action Buttons — ALWAYS ON SCREEN */}
+                <div className="flex items-center justify-center gap-5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => void speakChinese(currentDialogueTurn.hanzi, 1.0, currentDialogueTurn.gender)}
+                    aria-label="Nghe mẫu 1.0x"
+                    className="btn-3d btn-3d-white flex h-13 w-13 flex-col items-center justify-center rounded-full text-[#181A1F]"
+                  >
+                    <Volume2 className="h-4.5 w-4.5 text-[#4F46E5]" aria-hidden="true" />
+                    <span className="text-[10px] font-extrabold">1.0x</span>
+                  </button>
+
+                  {!isRecording ? (
+                    <button
+                      type="button"
+                      onClick={() => void startRecording()}
+                      aria-label="Nhấn để nói lượt này và chấm phát âm"
+                      className="flex h-18 w-18 flex-col items-center justify-center rounded-full bg-gradient-to-br from-[#4F46E5] to-[#06B6D4] text-white shadow-xl shadow-[#4F46E5]/30 transition active:scale-95"
+                    >
+                      <Mic className="h-7 w-7" aria-hidden="true" />
+                      <span className="mt-0.5 text-[10px] font-extrabold">NÓI</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={stopAndEvaluate}
+                      aria-label="Dừng ghi âm và chấm điểm ngay"
+                      className="mic-pulse flex h-18 w-18 flex-col items-center justify-center rounded-full bg-[#E11D48] text-white shadow-xl transition active:scale-95"
+                    >
+                      <MicOff className="h-7 w-7" aria-hidden="true" />
+                      <span className="mt-0.5 text-[10px] font-extrabold">DỪNG</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => void speakChinese(currentDialogueTurn.hanzi, 0.7, currentDialogueTurn.gender)}
+                    aria-label="Nghe chậm 0.7x"
+                    className="btn-3d btn-3d-white flex h-13 w-13 flex-col items-center justify-center rounded-full text-[#181A1F]"
+                  >
+                    <Volume2 className="h-4.5 w-4.5 text-[#0F8B6D]" aria-hidden="true" />
+                    <span className="text-[10px] font-extrabold">0.7x</span>
+                  </button>
+                </div>
+
+                {/* Quick Turn Stepper + Demo Score */}
+                <div className="flex items-center justify-between gap-2 border-t border-black/8 pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const prevIdx =
+                        (activeTurnIdx - 1 + selectedDialogue.turns.length) %
+                        selectedDialogue.turns.length;
+                      setActiveTurnIdx(prevIdx);
+                      setResult(null);
+                      setMicError("");
+                    }}
+                    className="rounded-xl border border-black/10 bg-[#FAF8F4] px-3 py-2 text-xs font-extrabold text-[#181A1F]"
+                  >
+                    ← Câu trước
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleDemoEvaluate}
+                    className="inline-flex items-center gap-1 rounded-xl bg-[#FDF3E3] px-3 py-2 text-xs font-extrabold text-[#9A5511]"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    Chấm thử
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleNextUserTurn}
+                    className="rounded-xl bg-[#181A1F] px-3 py-2 text-xs font-extrabold text-white"
+                  >
+                    Lượt tiếp →
+                  </button>
+                </div>
+
                 {micError && (
-                  <p role="alert" className="text-xs font-semibold text-[#A12317]">
+                  <p role="alert" className="text-center text-xs font-semibold text-[#A12317]">
                     {micError}
                   </p>
                 )}
@@ -1415,12 +1477,42 @@ export default function PronunciationCoach({
               <CheckCircle2 className="h-3.5 w-3.5 text-[#0F8B6D]" aria-hidden="true" />
               {result.evaluatedBy === "sample-demo" ? "Chế độ Demo mẫu" : "Thu từ Micro"}
             </span>
-            {recordedAudioUrl && (
-              <div className="mt-3 w-full">
-                <p className="mb-1 text-[11px] font-bold text-[#1E3A5F]">Nghe lại giọng của bạn:</p>
-                <audio controls src={recordedAudioUrl} className="h-8 w-full" />
-              </div>
+            {result.transcript && (
+              <p className="mt-1.5 rounded-xl bg-white px-2.5 py-1 text-[11px] font-semibold text-[#475569] ring-1 ring-black/6">
+                Máy nghe: <span lang="zh-Hans" className="font-hanzi font-bold text-[#181A1F]">{result.transcript}</span>
+              </p>
             )}
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void speakChinese(activeTargetSentence.hanzi, 1.0, voiceGender)}
+                className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-[11px] font-extrabold text-[#4338CA] ring-1 ring-black/10"
+              >
+                <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Mẫu 1.0x
+              </button>
+              <button
+                type="button"
+                onClick={() => void speakChinese(activeTargetSentence.hanzi, 0.7, voiceGender)}
+                className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-[11px] font-extrabold text-[#0B6650] ring-1 ring-black/10"
+              >
+                <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Chậm 0.7x
+              </button>
+              {recordedAudioUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const a = new Audio(recordedAudioUrl);
+                    void a.play().catch(() => undefined);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#181A1F] px-3 py-1.5 text-[11px] font-extrabold text-white"
+                >
+                  <Play className="h-3 w-3" aria-hidden="true" />
+                  Giọng bạn
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:col-span-8">
