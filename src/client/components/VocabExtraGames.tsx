@@ -439,7 +439,7 @@ export function VocabExtraGames({
               type="button"
               disabled={tfFeedback !== null}
               onClick={() => handleTrueFalsePick(false)}
-              className="inline-flex min-h-[72px] items-center justify-center gap-2 rounded-2xl border-2 border-[#D93829]/30 bg-[#FDECEB] px-4 py-3 text-xl font-extrabold text-[#A12317] transition hover:bg-[#fbdad7] active:scale-95"
+              className="btn-3d btn-3d-red inline-flex min-h-[76px] items-center justify-center gap-2 rounded-2xl px-4 py-3 text-xl font-extrabold"
             >
               <XCircle className="h-6 w-6" aria-hidden="true" />
               SAI
@@ -448,7 +448,7 @@ export function VocabExtraGames({
               type="button"
               disabled={tfFeedback !== null}
               onClick={() => handleTrueFalsePick(true)}
-              className="inline-flex min-h-[72px] items-center justify-center gap-2 rounded-2xl bg-[#0F8B6D] px-4 py-3 text-xl font-extrabold text-white shadow-sm transition hover:bg-[#0B6F57] active:scale-95"
+              className="btn-3d btn-3d-green inline-flex min-h-[76px] items-center justify-center gap-2 rounded-2xl px-4 py-3 text-xl font-extrabold"
             >
               <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
               ĐÚNG
@@ -625,33 +625,42 @@ export function VocabExtraGames({
           </div>
         ) : (
           <>
-            {rain.bubbles.map((b) => {
-              const yPx = Math.min(368, ((rainProgress + b.offsetY) / 100) * 440);
-              const isTarget = b.card.id === rain.target.id;
-              return (
-                <button
-                  key={b.card.id}
-                  type="button"
-                  onClick={() => handleRainBubbleTap(b.card)}
-                  lang="zh-Hans"
-                  style={{
-                    left: `${b.leftPct}%`,
-                    top: 0,
-                    transform: `translate3d(0, ${yPx.toFixed(1)}px, 0)`,
-                    willChange: "transform",
-                  }}
-                  className={`absolute flex min-h-[68px] min-w-[78px] items-center justify-center rounded-2xl bg-gradient-to-br px-3.5 py-2.5 font-hanzi text-3xl font-extrabold text-white shadow-lg ring-2 ring-white/25 active:scale-90 ${
-                    rainFlash === "hit" && isTarget
-                      ? "from-[#10B981] to-[#059669] ring-white"
-                      : rainFlash === "miss" && isTarget
-                        ? "from-[#10B981] to-[#059669] ring-[#F4B942]"
-                        : b.colorCls
-                  }`}
-                >
-                  {b.card.hanzi}
-                </button>
-              );
-            })}
+            {/* 4 Strict Non-Overlapping Lanes for Falling Rain Bubbles */}
+            <div className="grid h-full grid-cols-4 gap-2 px-2 pt-2">
+              {rain.bubbles.map((b) => {
+                const yPx = Math.min(362, ((rainProgress + b.offsetY) / 100) * 430);
+                const isTarget = b.card.id === rain.target.id;
+                const charLen = b.card.hanzi.length;
+                return (
+                  <div key={b.card.id} className="relative h-full">
+                    <button
+                      type="button"
+                      onClick={() => handleRainBubbleTap(b.card)}
+                      lang="zh-Hans"
+                      style={{
+                        transform: `translate3d(0, ${yPx.toFixed(1)}px, 0)`,
+                        willChange: "transform",
+                      }}
+                      className={`btn-3d flex min-h-[68px] w-full items-center justify-center rounded-2xl border-2 border-white/30 bg-gradient-to-br px-1 py-2 text-center font-hanzi font-extrabold leading-tight text-white shadow-lg ${
+                        charLen >= 4
+                          ? "text-base sm:text-xl"
+                          : charLen === 3
+                            ? "text-lg sm:text-2xl"
+                            : "text-2xl sm:text-3xl"
+                      } ${
+                        rainFlash === "hit" && isTarget
+                          ? "from-[#10B981] to-[#059669] ring-2 ring-white"
+                          : rainFlash === "miss" && isTarget
+                            ? "from-[#10B981] to-[#059669] ring-2 ring-[#F4B942]"
+                            : b.colorCls
+                      }`}
+                    >
+                      {b.card.hanzi}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
 
             {rainFlash && (
               <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center">

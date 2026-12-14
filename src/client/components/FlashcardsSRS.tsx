@@ -124,6 +124,7 @@ export default function FlashcardsSRS({
   const [onlyWrongMode, setOnlyWrongMode] = useState(false);
   const [showMobileTopics, setShowMobileTopics] = useState(false);
   const [activePackId, setActivePackId] = useState<string | null>(null);
+  const [packSearch, setPackSearch] = useState("");
   const [showPinyinFront, setShowPinyinFront] = useState(true);
   const [flipped, setFlipped] = useState(false);
   const [freeIndex, setFreeIndex] = useState(0);
@@ -857,41 +858,66 @@ export default function FlashcardsSRS({
         </div>
       )}
 
-      {/* MODE C: 5 PRACTICAL THEMATIC VOCAB PACKS (Instant Drill-Down — Tap topic -> shows words IMMEDIATELY at top!) */}
+      {/* MODE C: 30 PRACTICAL THEMATIC VOCAB PACKS (Instant Drill-Down + Fast Search!) */}
       {mode === "thematic" && (
         <div className="space-y-4">
           {!activePack ? (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {THEMATIC_VOCAB_PACKS.map((pack) => (
-                <button
-                  key={pack.id}
-                  type="button"
-                  onClick={() => {
-                    setActivePackId(pack.id);
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                  className="studio-card flex flex-col justify-between gap-3 rounded-3xl p-5 text-left transition hover:-translate-y-0.5 hover:border-[#4F46E5]/40 active:scale-[0.99]"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-3xl" aria-hidden="true">
-                      {pack.icon}
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="studio-card flex min-w-[220px] flex-1 items-center gap-2 rounded-2xl px-3.5 py-2.5">
+                  <Search className="h-4 w-4 text-[#5A616E]" aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={packSearch}
+                    onChange={(e) => setPackSearch(e.target.value)}
+                    placeholder={`Tìm trong ${THEMATIC_VOCAB_PACKS.length} chủ đề (VD: du lịch, ẩm thực, công sở, sức khỏe...)`}
+                    className="w-full bg-transparent text-sm font-medium text-[#181A1F] outline-none placeholder:text-[#5A616E]"
+                  />
+                </div>
+                <span className="rounded-full bg-[#EEF2FF] px-3 py-1.5 text-xs font-extrabold text-[#3730A3]">
+                  {THEMATIC_VOCAB_PACKS.length} chủ đề · {totalThematicCount} từ
+                </span>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {THEMATIC_VOCAB_PACKS.filter((pack) => {
+                  const q = stripDiacritics(packSearch.trim());
+                  if (!q) return true;
+                  return (
+                    stripDiacritics(pack.title).includes(q) ||
+                    stripDiacritics(pack.subtitle).includes(q)
+                  );
+                }).map((pack) => (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    onClick={() => {
+                      setActivePackId(pack.id);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    className="btn-3d btn-3d-white flex flex-col justify-between gap-2.5 rounded-3xl p-4 text-left"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-3xl" aria-hidden="true">
+                        {pack.icon}
+                      </span>
+                      <span className="rounded-full bg-[#EEF2FF] px-3 py-1 text-xs font-extrabold text-[#4338CA]">
+                        {pack.cards.length} từ
+                      </span>
+                    </div>
+                    <div>
+                      <p className="text-base font-extrabold text-[#181A1F] sm:text-lg">{pack.title}</p>
+                      <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-[#5A616E] sm:text-sm">
+                        {pack.subtitle}
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#4F46E5]">
+                      Mở bộ từ vựng ngay →
                     </span>
-                    <span className="rounded-full bg-[#EEF2FF] px-3 py-1 text-xs font-extrabold text-[#4338CA]">
-                      {pack.cards.length} từ vựng
-                    </span>
-                  </div>
-                  <div>
-                    <p className="text-lg font-extrabold text-[#181A1F]">{pack.title}</p>
-                    <p className="mt-1 text-sm leading-relaxed text-[#5A616E]">
-                      {pack.subtitle}
-                    </p>
-                  </div>
-                  <span className="inline-flex items-center gap-1 text-sm font-extrabold text-[#4F46E5]">
-                    Mở bộ từ vựng ngay →
-                  </span>
-                </button>
-              ))}
-            </div>
+                  </button>
+                ))}
+              </div>
+            </>
           ) : (
             <div className="space-y-4">
               {/* Instant Back Bar + Active Topic Title */}

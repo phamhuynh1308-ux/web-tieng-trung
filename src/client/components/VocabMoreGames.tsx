@@ -453,34 +453,42 @@ export function VocabMoreGames({
             </div>
           ) : (
             <>
-              {wave.bubbles.map((b) => {
-                const yPx = Math.max(-20, b.startY - elapsedSec * b.speedPxPerSec);
-                const xWobble = Math.sin(elapsedSec * 2.6 + b.phase) * 7;
-                const isTarget = b.card.id === wave.target.id;
-                return (
-                  <button
-                    key={b.card.id}
-                    type="button"
-                    onClick={() => handlePopBubble(b.card)}
-                    lang="zh-Hans"
-                    style={{
-                      left: `${b.lanePct}%`,
-                      top: 0,
-                      transform: `translate3d(${xWobble.toFixed(1)}px, ${yPx.toFixed(1)}px, 0)`,
-                      willChange: "transform",
-                    }}
-                    className={`absolute flex h-[66px] min-w-[72px] items-center justify-center rounded-full bg-gradient-to-br px-3 font-hanzi text-2xl font-extrabold text-white shadow-xl ring-2 ring-white/35 active:scale-90 ${
-                      bubbleFlash === "hit" && isTarget
-                        ? "from-[#10B981] to-[#059669] ring-white"
-                        : bubbleFlash === "miss" && isTarget
-                          ? "from-[#10B981] to-[#059669] ring-[#F4B942]"
-                          : b.colorCls
-                    }`}
-                  >
-                    {b.card.hanzi}
-                  </button>
-                );
-              })}
+              {/* 4 Strict Non-Overlapping Lanes for 60 FPS Rising Bubbles */}
+              <div className="grid h-full grid-cols-4 gap-2 px-2">
+                {wave.bubbles.map((b) => {
+                  const yPx = Math.max(-16, b.startY - elapsedSec * b.speedPxPerSec);
+                  const isTarget = b.card.id === wave.target.id;
+                  const charLen = b.card.hanzi.length;
+                  return (
+                    <div key={b.card.id} className="relative h-full">
+                      <button
+                        type="button"
+                        onClick={() => handlePopBubble(b.card)}
+                        lang="zh-Hans"
+                        style={{
+                          transform: `translate3d(0, ${yPx.toFixed(1)}px, 0)`,
+                          willChange: "transform",
+                        }}
+                        className={`btn-3d flex min-h-[70px] w-full items-center justify-center rounded-3xl border-2 border-white/35 bg-gradient-to-br px-1 py-2 text-center font-hanzi font-extrabold leading-tight text-white shadow-xl ${
+                          charLen >= 4
+                            ? "text-base sm:text-xl"
+                            : charLen === 3
+                              ? "text-lg sm:text-2xl"
+                              : "text-2xl sm:text-3xl"
+                        } ${
+                          bubbleFlash === "hit" && isTarget
+                            ? "from-[#10B981] to-[#059669] ring-2 ring-white"
+                            : bubbleFlash === "miss" && isTarget
+                              ? "from-[#10B981] to-[#059669] ring-2 ring-[#F4B942]"
+                              : b.colorCls
+                        }`}
+                      >
+                        {b.card.hanzi}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
 
               {bubbleFlash && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-2.5 flex justify-center">
@@ -717,7 +725,7 @@ export function VocabMoreGames({
                   type="button"
                   disabled={blitzFeedback !== null}
                   onClick={() => handleBlitzPick(opt)}
-                  className={`flex min-h-[76px] items-center justify-center rounded-2xl border-2 px-3 py-3 text-center text-base font-extrabold leading-snug transition active:scale-95 ${cls}`}
+                  className={`btn-3d flex min-h-[78px] items-center justify-center rounded-2xl border-2 px-3 py-3 text-center text-base font-extrabold leading-snug ${cls}`}
                 >
                   {blitzFeedback === "hit" && isRight && (
                     <CheckCircle2 className="mr-1.5 h-4 w-4 shrink-0" aria-hidden="true" />

@@ -1,5 +1,6 @@
 import type { VocabCard } from "./types";
 import { expandCompactVocab } from "./hsk2Vocab";
+import { EXTRA_THEMATIC_VOCAB_PACKS } from "./thematicVocabExtra";
 
 export interface ThematicPack {
   id: string;
@@ -187,6 +188,7 @@ export const THEMATIC_VOCAB_PACKS: ThematicPack[] = [
       3
     ),
   },
+  ...EXTRA_THEMATIC_VOCAB_PACKS,
 ];
 
 /**
