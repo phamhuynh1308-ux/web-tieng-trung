@@ -5,9 +5,12 @@ import {
   CheckCircle2,
   ChevronDown,
   CloudRain,
+  Crosshair,
+  Disc3,
   Flame,
   Gamepad2,
   Headphones,
+  Music,
   Puzzle,
   Rocket,
   Search,
@@ -15,6 +18,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
+  Swords,
   Target,
   Trophy,
   Volume2,
@@ -31,10 +35,17 @@ import type {
 } from "../../shared/types";
 import { THEMATIC_VOCAB_PACKS } from "../../shared/thematicVocab";
 import { speakChinese } from "../lib/speechEngine";
+import {
+  getSfxEnabled,
+  playSfxCorrect,
+  playSfxWrong,
+  setSfxEnabled,
+} from "../lib/gameSfx";
 import GameRoundSummaryModal from "./GameRoundSummaryModal";
 import FontScaleButton from "./FontScaleButton";
 import VocabExtraGames, { type ExtraGameMode } from "./VocabExtraGames";
 import VocabMoreGames, { type MoreGameMode } from "./VocabMoreGames";
+import VocabArcadeProGames, { type ProGameMode } from "./VocabArcadeProGames";
 
 export interface VocabGameStudioProps {
   cards: VocabCard[];
@@ -63,8 +74,10 @@ export type GameMode =
   | "listen"
   | "tone"
   | ExtraGameMode
-  | MoreGameMode;
+  | MoreGameMode
+  | ProGameMode;
 
+type GameCategory = "all" | "action" | "audio" | "brain";
 type MatchTargetType = "pinyin" | "vi";
 type PoolFilter =
   | 0
@@ -82,14 +95,43 @@ const GAME_CATALOG: {
   title: string;
   subtitle: string;
   badge: string;
+  category: Exclude<GameCategory, "all">;
   gradient: string;
   icon: typeof Gamepad2;
 }[] = [
+  {
+    id: "boss",
+    title: "Đấu Boss Thanh Điệu",
+    subtitle: "Đánh Boss RPG bằng 4 thanh điệu + Siêu đòn Combo",
+    badge: "HOT · RPG",
+    category: "audio",
+    gradient: "from-[#DC2626] to-[#F97316]",
+    icon: Swords,
+  },
+  {
+    id: "shooter",
+    title: "Phi Thuyền Bắn Từ",
+    subtitle: "Bắn tia laser 60 FPS phá thiên thạch chữ Hán",
+    badge: "HOT · 60 FPS",
+    category: "action",
+    gradient: "from-[#0284C7] to-[#4F46E5]",
+    icon: Crosshair,
+  },
+  {
+    id: "wheel",
+    title: "Vòng Quay Thử Thách",
+    subtitle: "Quay may mắn nhận thử thách nhân điểm x2 / x3",
+    badge: "HOT · x3",
+    category: "brain",
+    gradient: "from-[#7C3AED] to-[#EC4899]",
+    icon: Disc3,
+  },
   {
     id: "match",
     title: "Ghép 2 bên",
     subtitle: "Nối nhanh Hán ↔ Pinyin / Nghĩa",
     badge: "Duolingo #1",
+    category: "brain",
     gradient: "from-[#0F8B6D] to-[#06B6D4]",
     icon: Gamepad2,
   },
@@ -97,7 +139,8 @@ const GAME_CATALOG: {
     id: "meaning",
     title: "Nhìn Nghĩa Bắn Hán",
     subtitle: "Đọc nghĩa Việt + Hán-Việt → chọn chữ Hán siêu tốc",
-    badge: "MỚI · 3D",
+    badge: "3D",
+    category: "brain",
     gradient: "from-[#4F46E5] to-[#6366F1]",
     icon: Sparkles,
   },
@@ -106,6 +149,7 @@ const GAME_CATALOG: {
     title: "Nghe chọn nhanh",
     subtitle: "Tự phát âm bản xứ → chọn Hán",
     badge: "Tự phát âm",
+    category: "audio",
     gradient: "from-[#0284C7] to-[#38BDF8]",
     icon: Headphones,
   },
@@ -114,6 +158,7 @@ const GAME_CATALOG: {
     title: "Săn Pinyin",
     subtitle: "Nhìn Hán chọn đúng thanh điệu",
     badge: "Thanh điệu",
+    category: "audio",
     gradient: "from-[#D97706] to-[#F59E0B]",
     icon: Sparkles,
   },
@@ -122,6 +167,7 @@ const GAME_CATALOG: {
     title: "Đúng / Sai 8s",
     subtitle: "Phản xạ chớp nhoáng 60 FPS",
     badge: "60 FPS",
+    category: "action",
     gradient: "from-[#E11D48] to-[#F43F5E]",
     icon: Zap,
   },
@@ -130,6 +176,7 @@ const GAME_CATALOG: {
     title: "Điền vào câu",
     subtitle: "Hoàn thành câu ví dụ HSK thật",
     badge: "Ngữ cảnh",
+    category: "brain",
     gradient: "from-[#7C3AED] to-[#A855F7]",
     icon: Puzzle,
   },
@@ -138,6 +185,7 @@ const GAME_CATALOG: {
     title: "Mưa Chữ Hán",
     subtitle: "Bắt bong bóng rơi mượt 60 FPS",
     badge: "60 FPS",
+    category: "action",
     gradient: "from-[#1E3A8A] to-[#0284C7]",
     icon: CloudRain,
   },
@@ -145,7 +193,8 @@ const GAME_CATALOG: {
     id: "bubbles",
     title: "Bắn Bong Bóng",
     subtitle: "Chạm bong bóng bay mượt 60 FPS",
-    badge: "MỚI · 60 FPS",
+    badge: "60 FPS",
+    category: "action",
     gradient: "from-[#0D9488] to-[#10B981]",
     icon: Target,
   },
@@ -153,7 +202,8 @@ const GAME_CATALOG: {
     id: "scramble",
     title: "Ghép Chữ Hán",
     subtitle: "Xếp từ ghép 2–4 chữ chuẩn xác",
-    badge: "MỚI",
+    badge: "Tư duy",
+    category: "brain",
     gradient: "from-[#EA580C] to-[#F59E0B]",
     icon: Blocks,
   },
@@ -161,7 +211,8 @@ const GAME_CATALOG: {
     id: "blitz",
     title: "Chạy Đua 45s",
     subtitle: "Đua tốc độ phá kỷ lục cá nhân",
-    badge: "MỚI · 60 FPS",
+    badge: "60 FPS",
+    category: "action",
     gradient: "from-[#4338CA] to-[#06B6D4]",
     icon: Rocket,
   },
@@ -231,12 +282,14 @@ export function VocabGameStudio({
   initialGame = null,
 }: VocabGameStudioProps) {
   const [activeGame, setActiveGame] = useState<GameMode | null>(initialGame);
+  const [gameCategory, setGameCategory] = useState<GameCategory>("all");
   const [poolFilter, setPoolFilter] = useState<PoolFilter>(0);
   const [showDeckPicker, setShowDeckPicker] = useState(false);
   const [deckSearch, setDeckSearch] = useState("");
   const [showSummary, setShowSummary] = useState(false);
   const [matchTargetType, setMatchTargetType] = useState<MatchTargetType>("pinyin");
   const [autoAudio, setAutoAudio] = useState<boolean>(true);
+  const [sfxOn, setSfxOn] = useState<boolean>(() => getSfxEnabled());
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
   const [sessionCorrect, setSessionCorrect] = useState(0);
@@ -341,14 +394,26 @@ export function VocabGameStudio({
     [cards, allThematicCards, poolFilter, srsState, wrongWordIds]
   );
 
+  const toggleSfx = () => {
+    setSfxOn((prev) => {
+      const next = !prev;
+      setSfxEnabled(next);
+      return next;
+    });
+  };
+
+  const feverMultiplier = combo >= 10 ? 3 : combo >= 5 ? 2 : 1;
+
   const recordGameCorrect = (card: VocabCard, xp: number, label: string) => {
     const nextCombo = combo + 1;
-    const pointsDelta = 10 + Math.min(combo, 10) * 2;
+    const mult = nextCombo >= 10 ? 3 : nextCombo >= 5 ? 2 : 1;
+    const pointsDelta = (10 + Math.min(combo, 10) * 2) * mult;
     const nextSessionScore = score + pointsDelta;
     setScore(nextSessionScore);
     setCombo(nextCombo);
     setSessionCorrect((n) => n + 1);
     setLastPointsDelta(pointsDelta);
+    playSfxCorrect(nextCombo);
     if (activeGame) {
       onRecordGameScore?.(activeGame, {
         pointsDelta,
@@ -366,6 +431,7 @@ export function VocabGameStudio({
     setCombo(0);
     setSessionWrong((n) => n + 1);
     setLastPointsDelta(null);
+    playSfxWrong();
     if (activeGame) {
       onRecordGameScore?.(activeGame, {
         pointsDelta: 0,
@@ -493,6 +559,16 @@ export function VocabGameStudio({
     activeGame === "truefalse" || activeGame === "cloze" || activeGame === "rain";
   const isMoreGame =
     activeGame === "bubbles" || activeGame === "scramble" || activeGame === "blitz";
+  const isProGame =
+    activeGame === "boss" || activeGame === "shooter" || activeGame === "wheel";
+
+  const filteredCatalog = useMemo(
+    () =>
+      gameCategory === "all"
+        ? GAME_CATALOG
+        : GAME_CATALOG.filter((g) => g.category === gameCategory),
+    [gameCategory]
+  );
 
   const matchComplete = matchedIds.length >= matchRound.left.length && matchRound.left.length > 0;
 
@@ -521,6 +597,19 @@ export function VocabGameStudio({
             <FontScaleButton />
             <button
               type="button"
+              aria-pressed={sfxOn}
+              aria-label={sfxOn ? "Tắt hiệu ứng âm thanh game" : "Bật hiệu ứng âm thanh game"}
+              onClick={toggleSfx}
+              className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
+                sfxOn
+                  ? "bg-[#FEF3C7] text-[#B45309]"
+                  : "border border-black/10 bg-[#FAF8F4] text-[#5A616E]"
+              }`}
+            >
+              <Music className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
               aria-pressed={autoAudio}
               aria-label={autoAudio ? "Tắt tự động phát âm" : "Bật tự động phát âm"}
               onClick={() => setAutoAudio((v) => !v)}
@@ -540,10 +629,36 @@ export function VocabGameStudio({
         </div>
       )}
 
-      {/* NATIVE APP ARCADE HUB HOME (10 Synchronized Games with High Scores & Stars) */}
+      {/* NATIVE APP ARCADE HUB HOME (13 Synchronized Games + Category Pills + High Scores & Stars) */}
       {activeGame === null ? (
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-          {GAME_CATALOG.map((g) => {
+        <div className="space-y-2.5">
+          {/* Compact 4-pill Category Filter Row */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {(
+              [
+                { id: "all" as const, label: `Tất cả (${GAME_CATALOG.length})` },
+                { id: "action" as const, label: "⚡ Phản xạ 60fps" },
+                { id: "audio" as const, label: "🔊 Nghe & Thanh" },
+                { id: "brain" as const, label: "🧠 Ghép & Quay" },
+              ]
+            ).map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setGameCategory(cat.id)}
+                className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-extrabold transition ${
+                  gameCategory === cat.id
+                    ? "bg-[#181A1F] text-white shadow-2xs"
+                    : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+            {filteredCatalog.map((g) => {
             const Icon = g.icon;
             const rec = gameStats?.[g.id];
             const best = rec?.highScore ?? 0;
@@ -590,6 +705,7 @@ export function VocabGameStudio({
               </button>
             );
           })}
+          </div>
         </div>
       ) : (
         /* FULL-FOCUS GAME SCREEN (>= 2/3 Viewport Height + Unified Single-Line Game HUD!) */
@@ -603,11 +719,11 @@ export function VocabGameStudio({
                 setShowDeckPicker(false);
                 setShowSummary(false);
               }}
-              aria-label="Quay lại Kho 10 Game"
+              aria-label="Quay lại Kho 13 Game"
               className="btn-3d btn-3d-white inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-extrabold text-[#181A1F]"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Kho 10 Game</span>
+              <span className="hidden sm:inline">Kho 13 Game</span>
             </button>
 
             <button
@@ -631,10 +747,37 @@ export function VocabGameStudio({
                   </span>
                 )}
               </span>
-              <span className="inline-flex min-h-[34px] items-center gap-0.5 rounded-xl bg-[#FDECEB] px-2 py-1 text-[#A12317]">
-                <Flame className="h-3.5 w-3.5 text-[#D93829]" aria-hidden="true" />
+              <span
+                className={`inline-flex min-h-[34px] items-center gap-0.5 rounded-xl px-2 py-1 ${
+                  feverMultiplier >= 2
+                    ? "bg-gradient-to-r from-[#EA580C] to-[#E11D48] text-white shadow-xs"
+                    : "bg-[#FDECEB] text-[#A12317]"
+                }`}
+              >
+                <Flame
+                  className={`h-3.5 w-3.5 ${feverMultiplier >= 2 ? "text-[#FDE047]" : "text-[#D93829]"}`}
+                  aria-hidden="true"
+                />
                 x{combo}
+                {feverMultiplier >= 2 && (
+                  <span className="ml-0.5 rounded bg-black/25 px-1 text-[9px] font-black">
+                    FEVER x{feverMultiplier}
+                  </span>
+                )}
               </span>
+              <button
+                type="button"
+                aria-pressed={sfxOn}
+                aria-label={sfxOn ? "Tắt hiệu ứng âm thanh" : "Bật hiệu ứng âm thanh"}
+                onClick={toggleSfx}
+                className={`hidden h-9 w-9 items-center justify-center rounded-xl transition sm:flex ${
+                  sfxOn
+                    ? "bg-[#FEF3C7] text-[#B45309]"
+                    : "border border-black/10 bg-[#FAF8F4] text-[#5A616E]"
+                }`}
+              >
+                <Music className="h-4 w-4" aria-hidden="true" />
+              </button>
               <button
                 type="button"
                 aria-pressed={autoAudio}
@@ -654,6 +797,20 @@ export function VocabGameStudio({
               </button>
             </div>
           </div>
+
+          {/* 3 NEW INTERACTIVE PRO GAMES (Tone Boss Battle, 60 FPS Space Shooter, Lucky Challenge Wheel) */}
+          {isProGame && (
+            <VocabArcadeProGames
+              key={`${activeGame}-${String(poolFilter)}`}
+              mode={activeGame}
+              pool={activePool}
+              allCards={allAvailableCards}
+              autoAudio={autoAudio}
+              getCardStatus={getCardStatus}
+              onCorrect={recordGameCorrect}
+              onWrong={recordGameWrong}
+            />
+          )}
 
           {/* 3 NEW 60 FPS GAMES (Bubbles, Scramble, 45s Blitz) */}
           {isMoreGame && (

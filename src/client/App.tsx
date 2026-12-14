@@ -96,7 +96,7 @@ const NAV_ITEMS: NavItem[] = [
     id: "games",
     label: "Trò chơi",
     shortLabel: "Trò chơi",
-    pageTitle: "Kho 10 Trò chơi Từ vựng & Pinyin",
+    pageTitle: "Kho 13 Trò chơi Từ vựng & Pinyin",
     icon: Gamepad2,
   },
   {
@@ -894,7 +894,7 @@ export default function App() {
           {/* Compact Gamification Stats + User Account Pill + Theme Toggle */}
           <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-bold">
             <div
-              className="hidden sm:flex items-center gap-1 whitespace-nowrap rounded-full border border-[#D9821E]/25 bg-[#FDF3E3] px-2.5 py-1.5 text-[#9A5511]"
+              className="hidden 2xl:flex items-center gap-1 whitespace-nowrap rounded-full border border-[#D9821E]/25 bg-[#FDF3E3] px-2.5 py-1.5 text-[#9A5511]"
               aria-label={`Chuỗi ${progress.streak} ngày học liên tiếp`}
             >
               <Flame className="h-3.5 w-3.5 shrink-0 text-[#D9821E]" aria-hidden="true" />
