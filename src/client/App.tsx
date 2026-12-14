@@ -52,6 +52,7 @@ import {
   type ActivityPayload,
 } from "./lib/authApi";
 import FlashcardsSRS from "./components/FlashcardsSRS";
+import { initFontScales } from "./components/FontScaleButton";
 
 const DashboardAndLessons = lazy(() => import("./components/DashboardAndLessons"));
 const VocabGameStudio = lazy(() => import("./components/VocabGameStudio"));
@@ -169,6 +170,10 @@ export default function App() {
       return false;
     }
   });
+
+  useEffect(() => {
+    initFontScales();
+  }, []);
 
   useEffect(() => {
     progressRef.current = progress;

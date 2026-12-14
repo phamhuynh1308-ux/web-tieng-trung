@@ -1,15 +1,15 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Compass,
   Eye,
   EyeOff,
   Filter,
-  Gamepad2,
   Layers,
   Mic,
   PenTool,
@@ -18,6 +18,7 @@ import {
   Search,
   Shapes,
   Volume2,
+  X,
   XCircle,
 } from "lucide-react";
 import { VOCAB_CARDS } from "../../shared/curriculum";
@@ -35,8 +36,7 @@ import type {
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
 import FlashcardPronunciationWidget from "./FlashcardPronunciationWidget";
-
-const VocabGameStudio = lazy(() => import("./VocabGameStudio"));
+import FontScaleButton from "./FontScaleButton";
 
 interface FlashcardsSRSProps {
   srsState: Record<string, SRSCardState>;
@@ -109,20 +109,18 @@ function stripDiacritics(str: string): string {
 export default function FlashcardsSRS({
   srsState,
   wrongWordIds = [],
-  gameStats,
-  onRecordGameScore,
   onRateCard,
   onPracticeWrite,
   onPronunciationScored,
   onMarkWrongWord,
   onResolveWrongWord,
-  onEarnXp,
 }: FlashcardsSRSProps) {
-  const [mode, setMode] = useState<"srs" | "game" | "dict" | "thematic" | "radicals">("srs");
+  const [mode, setMode] = useState<"srs" | "thematic" | "dict">("srs");
+  const [dictView, setDictView] = useState<"words" | "radicals">("words");
   const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
   const [topicFilter, setTopicFilter] = useState<string>("all");
   const [onlyWrongMode, setOnlyWrongMode] = useState(false);
-  const [showMobileTopics, setShowMobileTopics] = useState(false);
+  const [showDeckModal, setShowDeckModal] = useState(false);
   const [activePackId, setActivePackId] = useState<string | null>(null);
   const [packSearch, setPackSearch] = useState("");
   const [showPinyinFront, setShowPinyinFront] = useState(true);
@@ -316,13 +314,11 @@ export default function FlashcardsSRS({
           </p>
         </div>
 
-        <div className="grid grid-cols-5 gap-1 rounded-2xl border border-black/10 bg-white p-1 sm:flex sm:flex-wrap sm:items-center">
+        <div className="grid grid-cols-3 gap-1 rounded-2xl border border-black/10 bg-white p-1 sm:flex sm:items-center">
           {[
             { id: "srs" as const, shortLabel: "Thẻ lật", label: `Thẻ lật (${dueDeck.length})`, icon: RotateCw },
-            { id: "game" as const, shortLabel: "Game", label: "Chơi game", icon: Gamepad2 },
-            { id: "dict" as const, shortLabel: "Từ điển", label: `Từ điển (${VOCAB_CARDS.length})`, icon: BookOpen },
-            { id: "thematic" as const, shortLabel: "Chủ đề", label: `Chủ đề (${totalThematicCount})`, icon: Compass },
-            { id: "radicals" as const, shortLabel: "Bộ thủ", label: "Bộ thủ", icon: Shapes },
+            { id: "thematic" as const, shortLabel: `Chủ đề (${THEMATIC_VOCAB_PACKS.length})`, label: `Chủ đề (${THEMATIC_VOCAB_PACKS.length})`, icon: Compass },
+            { id: "dict" as const, shortLabel: "Tra từ", label: `Tra từ (${VOCAB_CARDS.length})`, icon: BookOpen },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = mode === tab.id;
@@ -332,16 +328,14 @@ export default function FlashcardsSRS({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setMode(tab.id)}
-                className={`inline-flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-bold transition sm:min-h-[40px] sm:flex-row sm:gap-1.5 sm:px-3 sm:py-2 sm:text-xs ${
+                className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-extrabold transition sm:px-3.5 ${
                   active
-                    ? tab.id === "game"
-                      ? "bg-gradient-to-r from-[#0F8B6D] to-[#06B6D4] text-white shadow-xs"
-                      : "bg-[#4F46E5] text-white shadow-xs"
+                    ? "bg-[#4F46E5] text-white shadow-xs"
                     : "text-[#5A616E] hover:text-[#181A1F]"
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                <span className="leading-none sm:hidden">{tab.shortLabel}</span>
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate sm:hidden">{tab.shortLabel}</span>
                 <span className="hidden sm:inline">{tab.label}</span>
               </button>
             );
@@ -349,69 +343,29 @@ export default function FlashcardsSRS({
         </div>
       </div>
 
-      {/* Redesigned Visual HSK Level Card Selector + Wrong Words / Topic Strip */}
+      {/* Ultra-Clean Single-Row Control Bar: 1-Tap HSK Deck Picker + Wrong Words Chip + Aa Font Scaler */}
       {(mode === "srs" || mode === "dict") && (
-        <div className="space-y-2">
-          <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5" role="group" aria-label="Chọn thẻ trình độ HSK">
-            {HSK_DECK_META.map((deck) => {
-              const total = hskCounts[deck.lvl];
-              const done = hskMastered[deck.lvl];
-              const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-              const isActive = !onlyWrongMode && hskFilter === deck.lvl;
-              return (
-                <button
-                  key={deck.lvl}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => {
-                    setOnlyWrongMode(false);
-                    setHskFilter(deck.lvl);
-                    setTopicFilter("all");
-                    setDictPage(1);
-                    setFlipped(false);
-                  }}
-                  className={`flex flex-col justify-between rounded-2xl border p-2 text-left transition active:scale-[0.98] sm:p-3 ${
-                    isActive
-                      ? deck.activeCls
-                      : "border-black/10 bg-white text-[#181A1F] hover:border-black/25"
-                  }`}
-                >
-                  <div className="flex items-baseline justify-between gap-1">
-                    <span className="text-xs font-extrabold sm:text-sm">{deck.title}</span>
-                    <span
-                      className={`text-[10px] font-bold ${
-                        isActive ? "text-white/90" : "text-[#5A616E]"
-                      }`}
-                    >
-                      {total}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex items-center justify-between text-[10px] font-bold">
-                    <span className={isActive ? "text-white/85" : "text-[#5A616E]"}>
-                      <span className="hidden sm:inline">{deck.subtitle} · </span>
-                      {done}/{total}
-                    </span>
-                    <span className="hidden font-mono-code sm:inline">{pct}%</span>
-                  </div>
-                  <div
-                    className={`mt-1.5 h-1.5 w-full overflow-hidden rounded-full ${
-                      isActive ? "bg-white/25" : "bg-black/8"
-                    }`}
-                  >
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        isActive ? "bg-white" : deck.barCls
-                      }`}
-                      style={{ width: `${Math.max(pct, done > 0 ? 6 : 0)}%` }}
-                    />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowDeckModal(true)}
+              aria-label="Chọn trình độ HSK và chủ đề thẻ từ vựng"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#4F46E5]/30 bg-[#EEF2FF] px-3 py-1.5 text-xs font-extrabold text-[#3730A3] transition hover:bg-[#e0e7ff]"
+            >
+              <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                {onlyWrongMode
+                  ? `Từ sai (${scopedWrongCards.length})`
+                  : hskFilter === 0
+                    ? `Tất cả HSK (${hskCounts[0]})`
+                    : `HSK ${hskFilter} (${hskCounts[hskFilter]})`}
+                {topicFilter !== "all" ? ` · ${topicFilter}` : ""}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            </button>
 
-          <div className="flex items-center justify-between gap-1.5">
-            {mode === "srs" && wrongWordIds.length > 0 ? (
+            {mode === "srs" && wrongWordIds.length > 0 && (
               <button
                 type="button"
                 aria-pressed={onlyWrongMode}
@@ -419,76 +373,136 @@ export default function FlashcardsSRS({
                   setOnlyWrongMode((v) => !v);
                   setFlipped(false);
                 }}
-                className={`inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition ${
+                className={`inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-extrabold transition ${
                   onlyWrongMode
-                    ? "bg-[#A12317] text-white shadow-xs"
+                    ? "bg-[#A12317] text-white"
                     : "border border-[#D93829]/30 bg-[#FDECEB] text-[#A12317]"
                 }`}
               >
                 <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Ôn từ sai ({scopedWrongCards.length})</span>
+                <span>Sai ({scopedWrongCards.length})</span>
               </button>
-            ) : (
-              <span className="text-[11px] font-bold text-[#5A616E]">
-                Đang học: <strong className="text-[#181A1F]">{hskFilter === 0 ? "Tất cả HSK 1–3" : `HSK ${hskFilter}`}</strong>
-                {topicFilter !== "all" ? ` · ${topicFilter}` : ""}
-              </span>
             )}
-            <button
-              type="button"
-              aria-expanded={showMobileTopics}
-              onClick={() => setShowMobileTopics((v) => !v)}
-              className={`ml-auto inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-bold transition ${
-                topicFilter !== "all" || showMobileTopics
-                  ? "bg-[#1E3A5F] text-white"
-                  : "border border-black/10 bg-white text-[#5A616E]"
-              }`}
-            >
-              <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{topicFilter === "all" ? "Lọc chủ đề" : topicFilter}</span>
-            </button>
           </div>
 
-          {showMobileTopics && (
-            <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-black/8 bg-white p-2.5 shadow-xs">
+          <FontScaleButton />
+        </div>
+      )}
+
+      {/* Clean Modal for HSK Deck Cards & Topic Filter */}
+      {showDeckModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Chọn bộ thẻ HSK và chủ đề"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowDeckModal(false);
+          }}
+        >
+          <div className="max-h-[82dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-[#FAF8F4] p-5 shadow-2xl sm:rounded-3xl">
+            <div className="flex items-center justify-between border-b border-black/8 pb-3">
+              <div>
+                <h2 className="text-base font-extrabold text-[#181A1F]">Chọn trình độ HSK</h2>
+                <p className="text-xs text-[#5A616E]">Theo dõi tiến độ đã nhớ theo từng cấp</p>
+              </div>
               <button
                 type="button"
-                aria-pressed={topicFilter === "all"}
-                onClick={() => {
-                  setTopicFilter("all");
-                  setDictPage(1);
-                  setShowMobileTopics(false);
-                }}
-                className={`min-h-[34px] rounded-full px-3 py-1 text-xs font-bold ${
-                  topicFilter === "all"
-                    ? "bg-[#181A1F] text-white"
-                    : "border border-black/10 bg-[#FAF8F4] text-[#5A616E]"
-                }`}
+                onClick={() => setShowDeckModal(false)}
+                aria-label="Đóng chọn trình độ"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#5A616E] ring-1 ring-black/10"
               >
-                Tất cả chủ đề
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
-              {availableTopics.slice(0, 14).map((topic) => (
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-2.5" role="group" aria-label="Chọn thẻ trình độ HSK">
+              {HSK_DECK_META.map((deck) => {
+                const total = hskCounts[deck.lvl];
+                const done = hskMastered[deck.lvl];
+                const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+                const isActive = !onlyWrongMode && hskFilter === deck.lvl;
+                return (
+                  <button
+                    key={deck.lvl}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      setOnlyWrongMode(false);
+                      setHskFilter(deck.lvl);
+                      setTopicFilter("all");
+                      setDictPage(1);
+                      setFlipped(false);
+                      setShowDeckModal(false);
+                    }}
+                    className={`flex flex-col justify-between rounded-2xl border p-3 text-left transition ${
+                      isActive
+                        ? deck.activeCls
+                        : "border-black/10 bg-white text-[#181A1F] hover:border-black/25"
+                    }`}
+                  >
+                    <div className="flex items-baseline justify-between gap-1">
+                      <span className="text-sm font-extrabold">{deck.title}</span>
+                      <span className={`text-xs font-bold ${isActive ? "text-white/90" : "text-[#5A616E]"}`}>
+                        {total} từ
+                      </span>
+                    </div>
+                    <p className={`mt-1 text-[11px] font-semibold ${isActive ? "text-white/85" : "text-[#5A616E]"}`}>
+                      {deck.subtitle} · Đã nhớ {done}/{total}
+                    </p>
+                    <div className={`mt-2 h-1.5 w-full overflow-hidden rounded-full ${isActive ? "bg-white/25" : "bg-black/8"}`}>
+                      <div
+                        className={`h-full rounded-full ${isActive ? "bg-white" : deck.barCls}`}
+                        style={{ width: `${Math.max(pct, done > 0 ? 6 : 0)}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 border-t border-black/8 pt-3.5">
+              <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-[#5A616E]">
+                Lọc nhanh theo nhóm từ
+              </p>
+              <div className="flex flex-wrap gap-1.5">
                 <button
-                  key={topic}
                   type="button"
-                  aria-pressed={topicFilter === topic}
                   onClick={() => {
-                    setTopicFilter(topic);
+                    setTopicFilter("all");
                     setDictPage(1);
-                    setFlipped(false);
-                    setShowMobileTopics(false);
+                    setShowDeckModal(false);
                   }}
                   className={`min-h-[34px] rounded-full px-3 py-1 text-xs font-bold ${
-                    topicFilter === topic
-                      ? "bg-[#1E3A5F] text-white"
-                      : "border border-black/10 bg-[#FAF8F4] text-[#5A616E]"
+                    topicFilter === "all"
+                      ? "bg-[#181A1F] text-white"
+                      : "border border-black/10 bg-white text-[#5A616E]"
                   }`}
                 >
-                  {topic}
+                  Tất cả nhóm
                 </button>
-              ))}
+                {availableTopics.slice(0, 12).map((topic) => (
+                  <button
+                    key={topic}
+                    type="button"
+                    onClick={() => {
+                      setTopicFilter(topic);
+                      setDictPage(1);
+                      setFlipped(false);
+                      setShowDeckModal(false);
+                    }}
+                    className={`min-h-[34px] rounded-full px-3 py-1 text-xs font-bold ${
+                      topicFilter === topic
+                        ? "bg-[#1E3A5F] text-white"
+                        : "border border-black/10 bg-white text-[#5A616E]"
+                    }`}
+                  >
+                    {topic}
+                  </button>
+                ))}
+              </div>
             </div>
-          )}
+          </div>
         </div>
       )}
 
@@ -765,32 +779,37 @@ export default function FlashcardsSRS({
         </div>
       )}
 
-      {/* MODE GAME: DUOLINGO-STYLE VOCAB & PINYIN ARCADE */}
-      {mode === "game" && (
-        <Suspense
-          fallback={
-            <div className="studio-card rounded-3xl p-8 text-center text-sm font-semibold text-[#5A616E]">
-              Đang mở khu trò chơi từ vựng…
-            </div>
-          }
-        >
-          <VocabGameStudio
-            cards={VOCAB_CARDS}
-            srsState={srsState}
-            wrongWordIds={wrongWordIds}
-            gameStats={gameStats}
-            onRecordGameScore={onRecordGameScore}
-            onRateCard={onRateCard}
-            onEarnXp={onEarnXp ?? (() => undefined)}
-            onMarkWrongWord={onMarkWrongWord}
-            onResolveWrongWord={onResolveWrongWord}
-          />
-        </Suspense>
-      )}
-
-      {/* MODE B: SEARCHABLE HSK 1-3 DICTIONARY */}
+      {/* MODE B: SEARCHABLE HSK 1-3 DICTIONARY + RADICALS SUB-TOGGLE */}
       {mode === "dict" && (
-        <div className="space-y-5">
+        <div className="space-y-4">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setDictView("words")}
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
+                dictView === "words"
+                  ? "bg-[#181A1F] text-white"
+                  : "border border-black/10 bg-white text-[#5A616E]"
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+              Từ điển ({VOCAB_CARDS.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setDictView("radicals")}
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
+                dictView === "radicals"
+                  ? "bg-[#4F46E5] text-white"
+                  : "border border-black/10 bg-white text-[#5A616E]"
+              }`}
+            >
+              <Shapes className="h-3.5 w-3.5" aria-hidden="true" />
+              Bộ thủ &amp; Lượng từ
+            </button>
+          </div>
+          {dictView === "words" && (
+          <>
           <div className="flex flex-wrap items-center gap-3">
             <div className="min-w-[260px] flex-1">
               <label htmlFor="hsk-dict-search" className="visually-hidden">
@@ -855,6 +874,8 @@ export default function FlashcardsSRS({
               )}
             </>
           )}
+          </>
+          )}
         </div>
       )}
 
@@ -877,6 +898,7 @@ export default function FlashcardsSRS({
                 <span className="rounded-full bg-[#EEF2FF] px-3 py-1.5 text-xs font-extrabold text-[#3730A3]">
                   {THEMATIC_VOCAB_PACKS.length} chủ đề · {totalThematicCount} từ
                 </span>
+                <FontScaleButton />
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -956,7 +978,7 @@ export default function FlashcardsSRS({
       )}
 
       {/* MODE D: 24 CORE RADICALS & 16 ESSENTIAL MEASURE WORDS */}
-      {mode === "radicals" && (
+      {mode === "dict" && dictView === "radicals" && (
         <div className="space-y-8">
           <section className="studio-card rounded-3xl p-6">
             <h2 className="text-lg font-extrabold text-[#181A1F]">
@@ -1163,10 +1185,10 @@ function VocabGridCard({
           <span className="rounded-md bg-[#FDF3E3] px-2 py-0.5 text-xs font-extrabold text-[#9A5511]">
             {card.hanViet}
           </span>
-          <span className="text-base font-bold text-[#0F8B6D]">{card.vietnamese}</span>
+          <span className="vi-text text-base font-bold text-[#0F8B6D]">{card.vietnamese}</span>
         </div>
 
-        <p className="mt-2.5 text-[13px] text-[#5A616E]">{card.mnemonic}</p>
+        <p className="vi-text mt-2.5 text-[13px] text-[#5A616E]">{card.mnemonic}</p>
       </div>
 
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-black/8 pt-3">

@@ -10,7 +10,6 @@ import {
   Headphones,
   Puzzle,
   Rocket,
-  RotateCcw,
   Search,
   Shuffle,
   SlidersHorizontal,
@@ -33,6 +32,7 @@ import type {
 import { THEMATIC_VOCAB_PACKS } from "../../shared/thematicVocab";
 import { speakChinese } from "../lib/speechEngine";
 import GameRoundSummaryModal from "./GameRoundSummaryModal";
+import FontScaleButton from "./FontScaleButton";
 import VocabExtraGames, { type ExtraGameMode } from "./VocabExtraGames";
 import VocabMoreGames, { type MoreGameMode } from "./VocabMoreGames";
 
@@ -503,141 +503,41 @@ export function VocabGameStudio({
 
   return (
     <div className="mx-auto max-w-3xl space-y-2.5">
-      {/* Hub-only Full Arcade Scoreboard + HSK & Thematic Filter Strips (Hidden during active gameplay so the game fills >= 2/3 of viewport!) */}
+      {/* Ultra-Clean Single-Line Hub Bar (No noisy filter rows outside — HSK/30-Topic picker lives right inside each game!) */}
       {activeGame === null && (
-        <>
-          <div className="space-y-2 rounded-2xl border border-black/8 bg-white p-3 text-xs font-bold shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] px-2.5 py-1 text-[11px] font-extrabold text-white">
-                  <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-                  {arcadeTotals.totalPoints} điểm
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF3E3] px-2.5 py-1 text-[11px] font-extrabold text-[#9A5511]">
-                  <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#F59E0B]" aria-hidden="true" />
-                  {arcadeTotals.totalStars}/{arcadeTotals.maxStars} sao
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#FDECEB] px-2 py-1 text-[11px] font-extrabold text-[#A12317]">
-                  <Flame className="h-3.5 w-3.5 text-[#D93829]" aria-hidden="true" />
-                  Max x{arcadeTotals.bestCombo}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                aria-pressed={autoAudio}
-                onClick={() => setAutoAudio((v) => !v)}
-                className={`inline-flex min-h-[32px] items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold transition ${
-                  autoAudio
-                    ? "bg-[#EEF2FF] text-[#4338CA]"
-                    : "border border-black/10 bg-[#FAF8F4] text-[#5A616E]"
-                }`}
-              >
-                {autoAudio ? (
-                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                <span>Tự phát: {autoAudio ? "BẬT" : "TẮT"}</span>
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/6 pt-2 text-[11px]">
-              <div className="flex items-center gap-2.5">
-                <span className="text-[#0B6650]">
-                  ✓ Đã nhớ: <strong>{syncCounts.mastered}</strong>/{allAvailableCards.length}
-                </span>
-                <span className="text-[#A12317]">
-                  ↺ Cần ôn: <strong>{syncCounts.review}</strong>
-                </span>
-              </div>
-              <span className="rounded-full bg-[#FAF8F4] px-2.5 py-0.5 font-extrabold text-[#4338CA]">
-                Bộ từ: {getPoolShortLabel(poolFilter)} ({activePool.length})
-              </span>
-            </div>
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-black/8 bg-white px-3 py-2 text-xs font-extrabold shadow-xs">
+          <div className="flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] px-2.5 py-1 text-[11px] text-white">
+              <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+              {arcadeTotals.totalPoints} điểm
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF3E3] px-2.5 py-1 text-[11px] text-[#9A5511]">
+              <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#F59E0B]" aria-hidden="true" />
+              {arcadeTotals.totalStars}/{arcadeTotals.maxStars}
+            </span>
           </div>
 
-          {/* Row 1: HSK Level & SRS Filters */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {(
-              [
-                { id: 0 as const, label: "Tất cả HSK" },
-                { id: 1 as const, label: "HSK 1" },
-                { id: 2 as const, label: "HSK 2" },
-                { id: 3 as const, label: "HSK 3" },
-                { id: "new" as const, label: `Chưa học (${syncCounts.fresh})` },
-                ...(syncCounts.review > 0
-                  ? [{ id: "review" as const, label: `Cần ôn (${syncCounts.review})` }]
-                  : []),
-                ...(syncCounts.mastered > 0
-                  ? [{ id: "mastered" as const, label: `Đã nhớ (${syncCounts.mastered})` }]
-                  : []),
-              ]
-            ).map((f) => {
-              const active = poolFilter === f.id;
-              return (
-                <button
-                  key={String(f.id)}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => handleChangeFilter(f.id)}
-                  className={`min-h-[34px] shrink-0 rounded-full px-2.5 py-1 text-xs font-bold transition ${
-                    active
-                      ? f.id === "review"
-                        ? "bg-[#A12317] text-white"
-                        : f.id === "mastered"
-                          ? "bg-[#0F8B6D] text-white"
-                          : "bg-[#181A1F] text-white"
-                      : f.id === "review"
-                        ? "border border-[#D93829]/30 bg-[#FDECEB] text-[#A12317]"
-                        : "border border-black/10 bg-white text-[#5A616E]"
-                  }`}
-                >
-                  {f.id === "review" && (
-                    <RotateCcw className="mr-1 inline h-3 w-3" aria-hidden="true" />
-                  )}
-                  {f.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Row 2: Thematic Vocab Pack Filters (100 Practical Words across 5 Topics!) */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <div className="flex items-center gap-1.5">
+            <FontScaleButton />
             <button
               type="button"
-              aria-pressed={poolFilter === "thematic:all"}
-              onClick={() => handleChangeFilter("thematic:all")}
-              className={`min-h-[34px] shrink-0 rounded-full px-2.5 py-1 text-xs font-bold transition ${
-                poolFilter === "thematic:all"
-                  ? "bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] text-white shadow-xs"
-                  : "border border-[#4F46E5]/25 bg-[#EEF2FF]/70 text-[#3730A3]"
+              aria-pressed={autoAudio}
+              aria-label={autoAudio ? "Tắt tự động phát âm" : "Bật tự động phát âm"}
+              onClick={() => setAutoAudio((v) => !v)}
+              className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
+                autoAudio
+                  ? "bg-[#EEF2FF] text-[#4338CA]"
+                  : "border border-black/10 bg-[#FAF8F4] text-[#5A616E]"
               }`}
             >
-              🌐 Tất cả {THEMATIC_VOCAB_PACKS.length} chủ đề ({allThematicCards.length})
+              {autoAudio ? (
+                <Volume2 className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <VolumeX className="h-4 w-4" aria-hidden="true" />
+              )}
             </button>
-            {THEMATIC_VOCAB_PACKS.map((pack) => {
-              const filterId: PoolFilter = `thematic:${pack.id}`;
-              const active = poolFilter === filterId;
-              const shortTitle = pack.title.split(",")[0].split("&")[0].trim();
-              return (
-                <button
-                  key={pack.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => handleChangeFilter(filterId)}
-                  className={`min-h-[34px] shrink-0 rounded-full px-2.5 py-1 text-xs font-bold transition ${
-                    active
-                      ? "bg-[#0F8B6D] text-white shadow-xs"
-                      : "border border-black/10 bg-white text-[#181A1F]"
-                  }`}
-                >
-                  {pack.icon} {shortTitle}
-                </button>
-              );
-            })}
           </div>
-        </>
+        </div>
       )}
 
       {/* NATIVE APP ARCADE HUB HOME (10 Synchronized Games with High Scores & Stars) */}
@@ -901,7 +801,7 @@ export function VocabGameStudio({
                 <p className="mt-4 text-xs font-bold uppercase tracking-wider text-[#5A616E]">
                   Chọn chữ Hán đúng với nghĩa:
                 </p>
-                <p className="mt-1.5 text-3xl font-extrabold leading-snug text-[#181A1F] sm:text-4xl">
+                <p className="vi-text mt-1.5 text-3xl font-extrabold leading-snug text-[#181A1F] sm:text-4xl">
                   {quizRound.target.vietnamese}
                 </p>
                 <p className="mt-2 font-mono-code text-base font-bold text-[#1E3A5F]">

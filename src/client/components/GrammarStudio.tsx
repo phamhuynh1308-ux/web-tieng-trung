@@ -27,6 +27,7 @@ import type {
 import { speakChinese } from "../lib/speechEngine";
 import MobileItemPicker from "./MobileItemPicker";
 import { GrammarGameArena } from "./GrammarGameArena";
+import FontScaleButton from "./FontScaleButton";
 
 export interface GrammarProgressPatch {
   formulaRead?: boolean;
@@ -276,8 +277,9 @@ export default function GrammarStudio({
         </div>
       </div>
 
-      {/* Mode Switcher (3 Modes: Ngữ pháp · Game Ngữ pháp · Từ dễ nhầm) */}
-      <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+      {/* Mode Switcher (3 Modes: Ngữ pháp · Game Ngữ pháp · Từ dễ nhầm) + Aa Font Scaler */}
+      <div className="flex items-center gap-1.5 sm:flex-wrap sm:gap-2">
+        <div className="grid flex-1 grid-cols-3 gap-1.5 sm:flex sm:flex-none sm:flex-wrap sm:items-center sm:gap-2">
         <button
           type="button"
           onClick={() => setStudioMode("grammar")}
@@ -317,6 +319,8 @@ export default function GrammarStudio({
           <span className="truncate sm:hidden">Dễ nhầm</span>
           <span className="hidden sm:inline">Phân biệt Từ Dễ Nhầm ({CONFUSING_WORDS.length})</span>
         </button>
+        </div>
+        <FontScaleButton className="min-h-[42px]" />
       </div>
 
       {studioMode === "game" ? (
@@ -1020,7 +1024,7 @@ export default function GrammarStudio({
                           )}
                         </div>
                         <p className="mt-0.5 font-mono-code text-xs text-[#1E3A5F]">{ex.pinyin}</p>
-                        <p className="text-[13px] text-[#5A616E]">{ex.vi}</p>
+                        <p className="vi-text text-[13px] text-[#5A616E]">{ex.vi}</p>
                       </div>
                       <button
                         type="button"

@@ -30,6 +30,23 @@
     scroll-behavior: smooth;
     overscroll-behavior-y: none;
     -webkit-tap-highlight-color: transparent;
+    --scale-hanzi: 1;
+    --scale-pinyin: 1;
+    --scale-vi: 1;
+  }
+
+  /* Independent 3-Channel Font Scaling (Hanzi · Pinyin · Vietnamese) */
+  :is([lang="zh-Hans"], .font-hanzi) {
+    zoom: var(--scale-hanzi, 1);
+  }
+  :is([lang="zh-Hans"], .font-hanzi) :is([lang="zh-Hans"], .font-hanzi) {
+    zoom: 1;
+  }
+  .font-mono-code {
+    zoom: var(--scale-pinyin, 1);
+  }
+  .vi-text {
+    zoom: var(--scale-vi, 1);
   }
 
   button,

@@ -23,6 +23,7 @@ import type {
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
 import MobileItemPicker from "./MobileItemPicker";
+import FontScaleButton from "./FontScaleButton";
 
 interface ReadingAndExamProps {
   onEarnXp: (xp: number, message: string) => void;
@@ -357,6 +358,7 @@ export default function ReadingAndExam({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
+                  <FontScaleButton />
                   <button
                     type="button"
                     aria-pressed={showPinyin}
@@ -432,7 +434,7 @@ export default function ReadingAndExam({
                       </button>
                     </div>
                   </div>
-                  <p className="mt-1 text-sm font-extrabold text-[#0F8B6D]">
+                  <p className="vi-text mt-1 text-sm font-extrabold text-[#0F8B6D]">
                     {selectedToken.vi}
                   </p>
                 </div>
