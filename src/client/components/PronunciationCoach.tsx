@@ -1168,77 +1168,37 @@ export default function PronunciationCoach({
           </div>
         </div>
       ) : (
-        /* MODE 2: TOPIC SENTENCE PRACTICE (8 TOPICS, 39+ SENTENCES) */
-        <div className="space-y-3.5 sm:space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap">
-              {([0, 1, 2, 3] as const).map((lvl) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  aria-pressed={hskFilter === lvl}
-                  onClick={() => setHskFilter(lvl)}
-                  className={`min-h-[36px] shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                    hskFilter === lvl
-                      ? "bg-[#D93829] text-white"
-                      : "border border-black/10 bg-white text-[#5A616E]"
-                  }`}
-                >
-                  {lvl === 0 ? "Tất cả" : `HSK ${lvl}`}
-                </button>
-              ))}
-              <span className="mx-1 hidden text-black/15 sm:inline">|</span>
+        /* MODE 2: TOPIC SENTENCE PRACTICE — ZERO-SCROLL 1-SCREEN ELSA SPEAK */
+        <div className="space-y-2.5 sm:space-y-4">
+          {/* Desktop-only topic filter pills (HSK level is controlled cleanly by the Global HSK Bar above!) */}
+          <div className="hidden flex-wrap items-center gap-1.5 lg:flex">
+            <button
+              type="button"
+              aria-pressed={topicFilter === "all"}
+              onClick={() => setTopicFilter("all")}
+              className={`min-h-[34px] shrink-0 rounded-full px-3 py-1 text-xs font-bold transition ${
+                topicFilter === "all"
+                  ? "bg-[#181A1F] text-white"
+                  : "border border-black/10 bg-white text-[#5A616E]"
+              }`}
+            >
+              Tất cả chủ đề
+            </button>
+            {availableTopics.map((tp) => (
               <button
+                key={tp}
                 type="button"
-                aria-pressed={topicFilter === "all"}
-                onClick={() => setTopicFilter("all")}
-                className={`hidden min-h-[36px] shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition sm:inline-flex ${
-                  topicFilter === "all"
-                    ? "bg-[#181A1F] text-white"
+                aria-pressed={topicFilter === tp}
+                onClick={() => setTopicFilter(tp)}
+                className={`min-h-[34px] shrink-0 rounded-full px-3 py-1 text-xs font-bold transition ${
+                  topicFilter === tp
+                    ? "bg-[#1E3A5F] text-white"
                     : "border border-black/10 bg-white text-[#5A616E]"
                 }`}
               >
-                Tất cả chủ đề
+                {tp}
               </button>
-              {availableTopics.map((tp) => (
-                <button
-                  key={tp}
-                  type="button"
-                  aria-pressed={topicFilter === tp}
-                  onClick={() => setTopicFilter(tp)}
-                  className={`hidden min-h-[36px] shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition sm:inline-flex ${
-                    topicFilter === tp
-                      ? "bg-[#1E3A5F] text-white"
-                      : "border border-black/10 bg-white text-[#5A616E]"
-                  }`}
-                >
-                  {tp}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-1 rounded-full border border-black/10 bg-white p-1 text-[11px] font-bold">
-              <button
-                type="button"
-                onClick={() => {
-                  setVoiceGender("female");
-                  setPreferredVoiceGender("female");
-                }}
-                className={`rounded-full px-2.5 py-1 ${voiceGender === "female" ? "bg-[#D93829] text-white" : "text-[#5A616E]"}`}
-              >
-                Nữ
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setVoiceGender("male");
-                  setPreferredVoiceGender("male");
-                }}
-                className={`rounded-full px-2.5 py-1 ${voiceGender === "male" ? "bg-[#1E3A5F] text-white" : "text-[#5A616E]"}`}
-              >
-                Nam
-              </button>
-            </div>
+            ))}
           </div>
 
           {/* Mobile Compact Sentence Picker (Replaces tall 40-item sidebar on < lg!) */}
@@ -1312,34 +1272,54 @@ export default function PronunciationCoach({
             </aside>
 
             <section className="space-y-4 lg:col-span-8">
-              {/* 1-SCREEN ELSA SPEAK CARD */}
-              <div className="studio-card flex min-h-[64dvh] flex-col justify-between rounded-3xl p-5 sm:p-8">
-                {/* Top Minimal Metadata */}
+              {/* 1-SCREEN ELSA SPEAK CARD — Micro immediately visible at scrollY = 0! */}
+              <div className="studio-card flex flex-col justify-between gap-3 rounded-3xl p-4 sm:p-7">
+                {/* Top Minimal Metadata + Compact Voice Gender Toggle */}
                 <div className="flex items-center justify-between gap-2 text-xs font-bold">
-                  <span className="rounded-full bg-[#EEF2FF] px-3 py-1 text-[#3730A3]">
+                  <span className="truncate rounded-full bg-[#EEF2FF] px-3 py-1 text-[#3730A3]">
                     HSK {selectedSentence.hsk} · {selectedSentence.topic}
                   </span>
-                  {result ? (
-                    <span
-                      className={`rounded-full px-3 py-1 font-extrabold ${
-                        result.overallScore >= 85
-                          ? "bg-[#E6F5F0] text-[#0B6650]"
-                          : result.overallScore >= 65
-                            ? "bg-[#FDF3E3] text-[#9A5511]"
-                            : "bg-[#FDECEB] text-[#A12317]"
-                      }`}
-                    >
-                      Điểm: {result.overallScore}%
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-[#FAF8F4] px-3 py-1 text-[#5A616E]">
-                      {selectedSentence.difficulty}
-                    </span>
-                  )}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {result && (
+                      <span
+                        className={`rounded-full px-2.5 py-1 font-extrabold ${
+                          result.overallScore >= 85
+                            ? "bg-[#E6F5F0] text-[#0B6650]"
+                            : result.overallScore >= 65
+                              ? "bg-[#FDF3E3] text-[#9A5511]"
+                              : "bg-[#FDECEB] text-[#A12317]"
+                        }`}
+                      >
+                        {result.overallScore}%
+                      </span>
+                    )}
+                    <div className="flex items-center gap-0.5 rounded-full border border-black/10 bg-[#FAF8F4] p-0.5 text-[10px] font-extrabold">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVoiceGender("female");
+                          setPreferredVoiceGender("female");
+                        }}
+                        className={`rounded-full px-2 py-0.5 ${voiceGender === "female" ? "bg-[#4F46E5] text-white" : "text-[#5A616E]"}`}
+                      >
+                        Nữ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVoiceGender("male");
+                          setPreferredVoiceGender("male");
+                        }}
+                        className={`rounded-full px-2 py-0.5 ${voiceGender === "male" ? "bg-[#1E3A5F] text-white" : "text-[#5A616E]"}`}
+                      >
+                        Nam
+                      </button>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Center Focus: Giant Hanzi Sentence with Inline ELSA Color-Coded Syllable Scores */}
-                <div className="my-6 text-center">
+                <div className="my-2 text-center sm:my-5">
                   {result && result.syllables.length > 0 ? (
                     <div className="flex flex-wrap items-end justify-center gap-2">
                       {result.syllables.map((sy, idx) => {
@@ -1372,18 +1352,18 @@ export default function PronunciationCoach({
                     </div>
                   ) : (
                     <>
-                      <p lang="zh-Hans" className="font-hanzi text-4xl font-extrabold leading-snug tracking-wide text-[#181A1F] sm:text-5xl">
+                      <p lang="zh-Hans" className="font-hanzi text-3xl font-extrabold leading-snug tracking-wide text-[#181A1F] sm:text-5xl">
                         {selectedSentence.hanzi}
                       </p>
-                      <p className="mt-3 font-mono-code text-lg font-bold text-[#1E3A5F]">
+                      <p className="mt-1.5 font-mono-code text-base font-bold text-[#1E3A5F] sm:text-lg">
                         {selectedSentence.pinyin}
                       </p>
                     </>
                   )}
-                  <p className="vi-text mt-2 text-base font-bold text-[#0F8B6D]">
+                  <p className="vi-text mt-1.5 text-sm font-bold text-[#0F8B6D] sm:text-base">
                     {selectedSentence.vietnamese}
                   </p>
-                  <p className="vi-text mx-auto mt-2 max-w-md text-xs text-[#5A616E]">
+                  <p className="vi-text mx-auto mt-1.5 line-clamp-2 max-w-md text-xs text-[#5A616E]">
                     💡 {selectedSentence.focusTip}
                   </p>
                 </div>
