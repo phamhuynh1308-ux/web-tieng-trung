@@ -19,6 +19,7 @@ import {
   V8_EXTRA_DIALOGUES,
   V8_EXTRA_PRONUNCIATION_SENTENCES,
 } from "../../shared/pronunciationExtraV8";
+import { QWEN_EXTRA_DIALOGUES } from "../../shared/dialoguesQwenPack";
 import { GRAMMAR_POINTS } from "../../shared/grammar";
 import { READING_PASSAGES } from "../../shared/readersAndExam";
 
@@ -35,7 +36,11 @@ const ALL_SENTENCES = [
   ...V8_EXTRA_PRONUNCIATION_SENTENCES,
 ];
 
-const ALL_DIALOGUES = [...INTERACTIVE_DIALOGUES, ...V8_EXTRA_DIALOGUES];
+const ALL_DIALOGUES = [
+  ...INTERACTIVE_DIALOGUES,
+  ...V8_EXTRA_DIALOGUES,
+  ...QWEN_EXTRA_DIALOGUES,
+];
 
 const LEVEL_META: Record<
   0 | 1 | 2 | 3,
@@ -138,23 +143,23 @@ export function HskRoadmapBar({
             type="button"
             onClick={() => setOpen(true)}
             aria-label="Mở lộ trình HSK và xem tiến độ chi tiết"
-            className="flex min-w-0 items-center gap-2 rounded-full bg-[#FAF8F4] py-1 pr-2.5 pl-1.5 text-xs font-extrabold text-[#181A1F] ring-1 ring-black/10 transition hover:ring-[#4F46E5]/50"
+            className="flex min-w-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#FAF8F4] py-1 pr-2 pl-1 text-xs font-extrabold text-[#181A1F] ring-1 ring-black/10 transition hover:ring-[#4F46E5]/50 sm:gap-2 sm:pr-2.5 sm:pl-1.5"
           >
-            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold ${meta.badgeCls}`}>
-              <Target className="h-3 w-3" aria-hidden="true" />
+            <span className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-extrabold ${meta.badgeCls}`}>
+              <Target className="h-3 w-3 shrink-0" aria-hidden="true" />
               {meta.short}
             </span>
             <span className="hidden text-[11px] text-[#5A616E] sm:inline">
               Tiến độ lộ trình:
             </span>
-            <span className="h-1.5 w-14 overflow-hidden rounded-full bg-black/10 sm:w-24">
+            <span className="h-1.5 w-10 shrink-0 overflow-hidden rounded-full bg-black/10 sm:w-24">
               <span
                 className={`block h-full rounded-full ${meta.barCls}`}
                 style={{ width: `${Math.max(4, stats.overallPct)}%` }}
               />
             </span>
-            <span className="text-[11px] font-black text-[#181A1F]">{stats.overallPct}%</span>
-            <ChevronDown className="h-3.5 w-3.5 text-[#5A616E]" aria-hidden="true" />
+            <span className="shrink-0 text-[11px] font-black text-[#181A1F]">{stats.overallPct}%</span>
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#5A616E]" aria-hidden="true" />
           </button>
 
           {/* 1-Tap Quick HSK Level Switcher Pills */}

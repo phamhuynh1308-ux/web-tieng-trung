@@ -6,6 +6,7 @@ import {
 } from "./readersAndExamExtra";
 import { V8_EXTRA_READING_PASSAGES } from "./readersExtraV8";
 import { QWEN_EXTRA_READING_PASSAGES } from "./readersQwenPack";
+import { QWEN_HSK_MOCK_EXAM } from "./examQwenPack";
 export { CHENGYU_LIST };
 
 /**
@@ -811,6 +812,7 @@ const BASE_HSK_MOCK_EXAM: HSKMockQuestion[] = [
 export const HSK_MOCK_EXAM: HSKMockQuestion[] = [
   ...BASE_HSK_MOCK_EXAM,
   ...EXTRA_HSK_MOCK_EXAM,
+  ...QWEN_HSK_MOCK_EXAM,
 ];
 
 export const CHENGYU_COUNT = CHENGYU_LIST.length;

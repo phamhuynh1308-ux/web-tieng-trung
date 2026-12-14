@@ -315,8 +315,8 @@ export default function ReadingAndExam({
       {/* MODE A: TAP-TO-TRANSLATE GRADED READERS */}
       {mode === "reader" ? (
         <div className="space-y-3.5 sm:space-y-6">
-          {/* HSK Filter for Passages */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Lọc bài đọc theo cấp HSK">
+          {/* HSK Filter for Passages (Desktop only — Mobile uses Global HSK Roadmap Bar above!) */}
+          <div className="hidden items-center gap-1.5 overflow-x-auto pb-0.5 lg:flex" role="group" aria-label="Lọc bài đọc theo cấp HSK">
             {([0, 1, 2, 3] as const).map((lvl) => (
               <button
                 key={lvl}

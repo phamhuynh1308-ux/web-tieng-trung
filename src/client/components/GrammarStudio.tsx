@@ -494,7 +494,7 @@ export default function GrammarStudio({
         </div>
       </div>
 
-      <div className="space-y-2 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:space-y-0">
+      <div className="hidden space-y-2 lg:flex lg:flex-wrap lg:items-center lg:justify-between lg:gap-3 lg:space-y-0">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Lọc ngữ pháp theo HSK">
           {HSK_OPTIONS.map((lvl) => {
             const count =

@@ -25,6 +25,7 @@ import {
   V8_EXTRA_DIALOGUES,
   V8_EXTRA_PRONUNCIATION_SENTENCES,
 } from "../../shared/pronunciationExtraV8";
+import { QWEN_EXTRA_DIALOGUES } from "../../shared/dialoguesQwenPack";
 import type {
   FreeSpeechAnalysisResult,
   PronunciationResult,
@@ -103,6 +104,7 @@ interface WindowWithSpeech extends Window {
 const ALL_DIALOGUES: InteractiveDialogue[] = [
   ...INTERACTIVE_DIALOGUES,
   ...V8_EXTRA_DIALOGUES,
+  ...QWEN_EXTRA_DIALOGUES,
 ].sort((a, b) => a.hsk - b.hsk);
 
 const ALL_SENTENCES: PronunciationSentence[] = [
