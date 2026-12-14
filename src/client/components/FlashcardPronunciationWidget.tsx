@@ -73,7 +73,7 @@ export function FlashcardPronunciationWidget({
       .filter(Boolean);
     return buildSentenceFromParts({
       id: card.id,
-      hsk: card.hsk,
+      hsk: card.hsk === 4 ? 3 : card.hsk,
       topic: card.topic,
       hanzi: card.hanzi,
       pinyin: card.pinyin,

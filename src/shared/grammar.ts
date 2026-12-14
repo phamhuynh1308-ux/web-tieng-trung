@@ -1,9 +1,14 @@
 import type { GrammarPoint } from "./types";
-import { EXTRA_GRAMMAR_POINTS, CONFUSING_WORDS } from "./grammarExtra";
+import {
+  EXTRA_GRAMMAR_POINTS,
+  CONFUSING_WORDS as BASE_CONFUSING_WORDS,
+} from "./grammarExtra";
+import { QWEN_EXTRA_CONFUSING_WORDS } from "./confusingQwenPack";
 import { GRAMMAR_EXAMPLES_A } from "./grammarExamplesA";
 import { GRAMMAR_EXAMPLES_B } from "./grammarExamplesB";
 import { NEW_V8_GRAMMAR_POINTS } from "./grammarNewV8";
-export { CONFUSING_WORDS, type ConfusingWordPair } from "./grammarExtra";
+export { type ConfusingWordPair } from "./grammarExtra";
+export const CONFUSING_WORDS = [...BASE_CONFUSING_WORDS, ...QWEN_EXTRA_CONFUSING_WORDS];
 
 /**
  * Thư viện 28 chủ điểm Ngữ pháp HSK 1–3 cho người Việt + 8 cặp từ dễ nhầm (Confusing Words)

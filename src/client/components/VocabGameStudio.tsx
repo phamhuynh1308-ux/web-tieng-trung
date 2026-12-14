@@ -48,7 +48,7 @@ import VocabMoreGames, { type MoreGameMode } from "./VocabMoreGames";
 import VocabArcadeProGames, { type ProGameMode } from "./VocabArcadeProGames";
 
 export interface VocabGameStudioProps {
-  globalHskLevel?: 0 | 1 | 2 | 3;
+  globalHskLevel?: 0 | 1 | 2 | 3 | 4;
   cards: VocabCard[];
   srsState: Record<string, SRSCardState>;
   wrongWordIds: string[];
@@ -85,6 +85,7 @@ type PoolFilter =
   | 1
   | 2
   | 3
+  | 4
   | "new"
   | "review"
   | "mastered"
@@ -357,7 +358,7 @@ export function VocabGameStudio({
 
   const getPoolShortLabel = (filter: PoolFilter): string => {
     if (filter === 0) return "Tất cả HSK";
-    if (filter === 1 || filter === 2 || filter === 3) return `HSK ${filter}`;
+    if (filter === 1 || filter === 2 || filter === 3 || filter === 4) return `HSK ${filter}`;
     if (filter === "new") return "Chưa học";
     if (filter === "review") return "Cần ôn";
     if (filter === "mastered") return "Đã nhớ";
@@ -1235,6 +1236,11 @@ export function VocabGameStudio({
                         id: 3 as const,
                         title: "HSK 3",
                         sub: `${cards.filter((c) => c.hsk === 3).length} từ trung cấp`,
+                      },
+                      {
+                        id: 4 as const,
+                        title: "HSK 4",
+                        sub: `${cards.filter((c) => c.hsk === 4).length} từ nâng cao`,
                       },
                       { id: "new" as const, title: "✨ Chưa học", sub: `${syncCounts.fresh} từ mới` },
                       ...(syncCounts.review > 0

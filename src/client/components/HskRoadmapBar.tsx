@@ -24,9 +24,9 @@ import { GRAMMAR_POINTS } from "../../shared/grammar";
 import { READING_PASSAGES } from "../../shared/readersAndExam";
 
 interface HskRoadmapBarProps {
-  activeHskLevel: 0 | 1 | 2 | 3;
+  activeHskLevel: 0 | 1 | 2 | 3 | 4;
   progress: UserProgress;
-  onChangeHskLevel: (lvl: 0 | 1 | 2 | 3) => void;
+  onChangeHskLevel: (lvl: 0 | 1 | 2 | 3 | 4) => void;
   onNavigateTab: (tab: AppTab) => void;
 }
 
@@ -43,13 +43,13 @@ const ALL_DIALOGUES = [
 ];
 
 const LEVEL_META: Record<
-  0 | 1 | 2 | 3,
+  0 | 1 | 2 | 3 | 4,
   { label: string; short: string; desc: string; badgeCls: string; barCls: string }
 > = {
   0: {
-    label: "Tất cả HSK 1–3",
-    short: "Tất cả HSK",
-    desc: "Mở toàn bộ kho học liệu HSK 1–3",
+    label: "Tất cả HSK 1–4",
+    short: "Tất cả",
+    desc: "Mở toàn bộ kho học liệu HSK 1–4",
     badgeCls: "bg-[#4F46E5] text-white",
     barCls: "bg-[#4F46E5]",
   },
@@ -74,6 +74,13 @@ const LEVEL_META: Record<
     badgeCls: "bg-[#D97706] text-white",
     barCls: "bg-[#D97706]",
   },
+  4: {
+    label: "Lộ trình HSK 4",
+    short: "HSK 4",
+    desc: "972 từ vựng HSK 4 (Trung-Cao cấp) + ôn nâng cao",
+    badgeCls: "bg-[#9333EA] text-white",
+    barCls: "bg-[#9333EA]",
+  },
 };
 
 export function HskRoadmapBar({
@@ -86,13 +93,15 @@ export function HskRoadmapBar({
 
   const stats = useMemo(() => {
     const matchLvl = (hsk: number) => activeHskLevel === 0 || hsk === activeHskLevel;
+    const matchContentLvl = (hsk: number) =>
+      activeHskLevel === 0 || hsk === (activeHskLevel === 4 ? 3 : activeHskLevel);
 
     // 1. Vocab
     const vocabList = VOCAB_CARDS.filter((c) => matchLvl(c.hsk));
     const vocabDone = vocabList.filter((c) => (progress.srs[c.id]?.repetitions ?? 0) >= 1).length;
 
     // 2. Grammar
-    const grammarList = GRAMMAR_POINTS.filter((g) => matchLvl(g.hsk));
+    const grammarList = GRAMMAR_POINTS.filter((g) => matchContentLvl(g.hsk));
     const grammarDone = grammarList.filter(
       (g) => (progress.grammarProgress?.[g.id]?.masteryPct ?? 0) >= 40
     ).length;
@@ -103,8 +112,8 @@ export function HskRoadmapBar({
       ...progress.pronunciationHistory.map((h) => h.sentenceId),
     ]);
     const dlgDoneSet = new Set<string>(progress.completedDialogueIds ?? []);
-    const sentList = ALL_SENTENCES.filter((s) => matchLvl(s.hsk));
-    const dlgList = ALL_DIALOGUES.filter((d) => matchLvl(d.hsk));
+    const sentList = ALL_SENTENCES.filter((s) => matchContentLvl(s.hsk));
+    const dlgList = ALL_DIALOGUES.filter((d) => matchContentLvl(d.hsk));
     const speakTotal = sentList.length + dlgList.length;
     const speakDone =
       sentList.filter((s) => sentDoneSet.has(s.id)).length +
@@ -113,7 +122,7 @@ export function HskRoadmapBar({
 
     // 4. Stories
     const storyDoneSet = new Set<string>(progress.completedStoryIds ?? []);
-    const storyList = READING_PASSAGES.filter((p) => matchLvl(p.hsk));
+    const storyList = READING_PASSAGES.filter((p) => matchContentLvl(p.hsk));
     const storyDone = storyList.filter((p) => storyDoneSet.has(p.id)).length;
 
     const pVocab = vocabList.length > 0 ? vocabDone / vocabList.length : 0;
@@ -163,8 +172,8 @@ export function HskRoadmapBar({
           </button>
 
           {/* 1-Tap Quick HSK Level Switcher Pills */}
-          <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Chọn nhanh lộ trình HSK toàn ứng dụng">
-            {([1, 2, 3, 0] as const).map((lvl) => {
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1" role="group" aria-label="Chọn nhanh lộ trình HSK toàn ứng dụng">
+            {([1, 2, 3, 4, 0] as const).map((lvl) => {
               const active = activeHskLevel === lvl;
               return (
                 <button
@@ -172,7 +181,7 @@ export function HskRoadmapBar({
                   type="button"
                   aria-pressed={active}
                   onClick={() => onChangeHskLevel(lvl)}
-                  className={`min-h-[28px] rounded-full px-2 py-0.5 text-[11px] font-extrabold transition sm:px-2.5 ${
+                  className={`min-h-[28px] whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-extrabold transition sm:px-2.5 sm:text-[11px] ${
                     active
                       ? LEVEL_META[lvl].badgeCls
                       : "bg-[#FAF8F4] text-[#5A616E] hover:text-[#181A1F]"
@@ -219,7 +228,7 @@ export function HskRoadmapBar({
 
             {/* Level Selector Grid */}
             <div className="mt-3 grid grid-cols-2 gap-2">
-              {([1, 2, 3, 0] as const).map((lvl) => {
+              {([1, 2, 3, 4, 0] as const).map((lvl) => {
                 const m = LEVEL_META[lvl];
                 const isSelected = activeHskLevel === lvl;
                 return (

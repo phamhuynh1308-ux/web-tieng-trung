@@ -40,7 +40,7 @@ import FlashcardPronunciationWidget from "./FlashcardPronunciationWidget";
 import FontScaleButton from "./FontScaleButton";
 
 interface FlashcardsSRSProps {
-  globalHskLevel?: 0 | 1 | 2 | 3;
+  globalHskLevel?: 0 | 1 | 2 | 3 | 4;
   srsState: Record<string, SRSCardState>;
   wrongWordIds?: string[];
   gameStats?: Record<string, GameScoreRecord>;
@@ -62,7 +62,7 @@ interface FlashcardsSRSProps {
 }
 
 const HSK_DECK_META: {
-  lvl: 0 | 1 | 2 | 3;
+  lvl: 0 | 1 | 2 | 3 | 4;
   title: string;
   subtitle: string;
   activeCls: string;
@@ -96,6 +96,13 @@ const HSK_DECK_META: {
     activeCls: "border-[#D93829] bg-gradient-to-br from-[#D93829] to-[#F97316] text-white shadow-sm",
     barCls: "bg-[#D93829]",
   },
+  {
+    lvl: 4,
+    title: "HSK 4",
+    subtitle: "Trung-Cao cấp",
+    activeCls: "border-[#9333EA] bg-gradient-to-br from-[#9333EA] to-[#EC4899] text-white shadow-sm",
+    barCls: "bg-[#9333EA]",
+  },
 ];
 const PAGE_SIZE = 24;
 
@@ -120,7 +127,7 @@ export default function FlashcardsSRS({
 }: FlashcardsSRSProps) {
   const [mode, setMode] = useState<"srs" | "thematic" | "dict">("srs");
   const [dictView, setDictView] = useState<"words" | "radicals">("words");
-  const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(globalHskLevel ?? 0);
+  const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3 | 4>(globalHskLevel ?? 0);
 
   useEffect(() => {
     if (globalHskLevel !== undefined) {
@@ -165,19 +172,21 @@ export default function FlashcardsSRS({
       1: VOCAB_CARDS.filter((c) => c.hsk === 1).length,
       2: VOCAB_CARDS.filter((c) => c.hsk === 2).length,
       3: VOCAB_CARDS.filter((c) => c.hsk === 3).length,
+      4: VOCAB_CARDS.filter((c) => c.hsk === 4).length,
     }),
     []
   );
 
   const hskMastered = useMemo(() => {
     const wrongSet = new Set(wrongWordIds);
-    const counts = { 0: 0, 1: 0, 2: 0, 3: 0 };
+    const counts = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
     for (const c of VOCAB_CARDS) {
       if ((srsState[c.id]?.repetitions ?? 0) >= 1 && !wrongSet.has(c.id)) {
         counts[0] += 1;
         if (c.hsk === 1) counts[1] += 1;
         else if (c.hsk === 2) counts[2] += 1;
         else if (c.hsk === 3) counts[3] += 1;
+        else if (c.hsk === 4) counts[4] += 1;
       }
     }
     return counts;

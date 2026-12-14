@@ -50,7 +50,7 @@ export interface PronunciationResult {
 
 export interface VocabCard {
   id: string;
-  hsk: 1 | 2 | 3;
+  hsk: 1 | 2 | 3 | 4;
   topic: string;
   hanzi: string;
   pinyin: string;
@@ -250,7 +250,7 @@ export interface FreeSpeechAnalysisResult {
   syllablesPerSec: number;
   paceLabel: "Hơi chậm" | "Tự nhiên chuẩn bản xứ" | "Hơi nhanh";
   cefrBand: "HSK 1 · Khởi đầu" | "HSK 2 · Giao tiếp" | "HSK 3 · Tự tin" | "HSK 3+ · Rất tự nhiên";
-  detectedVocab: { hanzi: string; pinyin: string; hsk: 1 | 2 | 3; vi: string }[];
+  detectedVocab: { hanzi: string; pinyin: string; hsk: 1 | 2 | 3 | 4; vi: string }[];
   nativeUpgrades: { original: string; upgraded: string; pinyin: string; reason: string }[];
   coachSummary: string;
   evaluatedBy: "live-mic" | "sample-demo";
@@ -292,7 +292,7 @@ export interface UserProgress {
   gameStats?: Record<string, GameScoreRecord>;
   weakSpots?: WeakSpotItem[];
   placedLevel?: 0 | 1 | 2 | 3;
-  activeHskLevel?: 0 | 1 | 2 | 3;
+  activeHskLevel?: 0 | 1 | 2 | 3 | 4;
   completedSentenceIds?: string[];
   completedDialogueIds?: string[];
   completedStoryIds?: string[];

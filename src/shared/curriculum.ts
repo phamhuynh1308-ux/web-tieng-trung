@@ -11,6 +11,7 @@ import { HSK3_EXTRA_VOCAB } from "./hsk3Vocab";
 import { HSK30_BAND1_VOCAB } from "./hsk30Band1";
 import { HSK30_BAND2_VOCAB } from "./hsk30Band2";
 import { HSK30_BAND3_VOCAB } from "./hsk30Band3";
+import { HSK30_BAND4_VOCAB } from "./hsk30Band4";
 import { EXTRA_LESSON_UNITS } from "./lessonsExtra";
 
 /**
@@ -917,6 +918,7 @@ const RAW_VOCAB_CARDS: VocabCard[] = [
   ...HSK30_BAND2_VOCAB,
   ...HSK3_EXTRA_VOCAB,
   ...HSK30_BAND3_VOCAB,
+  ...HSK30_BAND4_VOCAB,
 ];
 
 export const VOCAB_CARDS: VocabCard[] = dedupeVocabByLevel(RAW_VOCAB_CARDS);

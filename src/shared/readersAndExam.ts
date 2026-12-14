@@ -1,13 +1,14 @@
 import type { HSKMockQuestion, ReadingPassage } from "./types";
 import {
-  CHENGYU_LIST,
+  CHENGYU_LIST as BASE_CHENGYU_LIST,
   EXTRA_HSK_MOCK_EXAM,
   EXTRA_READING_PASSAGES,
 } from "./readersAndExamExtra";
 import { V8_EXTRA_READING_PASSAGES } from "./readersExtraV8";
 import { QWEN_EXTRA_READING_PASSAGES } from "./readersQwenPack";
 import { QWEN_HSK_MOCK_EXAM } from "./examQwenPack";
-export { CHENGYU_LIST };
+import { QWEN_EXTRA_CHENGYU } from "./chengyuQwenPack";
+export const CHENGYU_LIST = [...BASE_CHENGYU_LIST, ...QWEN_EXTRA_CHENGYU];
 
 /**
  * Kho 12 bài Đọc Hiểu chạm từng từ (Graded Readers HSK 1–3), 10 Thành ngữ 成语 & 36 câu Thi Thử HSK

@@ -1105,7 +1105,7 @@ export function analyzeFreeSpeech(params: {
       : Math.max(60, Math.min(95, Math.round(68 + Math.min(2.4, pitchSpread) * 11)));
 
   // Detect HSK vocabulary actually used in the spoken transcript
-  const detectedMap = new Map<string, { hanzi: string; pinyin: string; hsk: 1 | 2 | 3; vi: string }>();
+  const detectedMap = new Map<string, { hanzi: string; pinyin: string; hsk: 1 | 2 | 3 | 4; vi: string }>();
   for (const card of VOCAB_CARDS) {
     if (card.hanzi.length >= 2 && rawText.includes(card.hanzi) && !detectedMap.has(card.hanzi)) {
       detectedMap.set(card.hanzi, {

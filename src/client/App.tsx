@@ -292,13 +292,13 @@ export default function App() {
     }
   };
 
-  const activeHskLevel: 0 | 1 | 2 | 3 = progress.activeHskLevel ?? 0;
+  const activeHskLevel: 0 | 1 | 2 | 3 | 4 = progress.activeHskLevel ?? 0;
 
-  const handleChangeGlobalHskLevel = (lvl: 0 | 1 | 2 | 3) => {
+  const handleChangeGlobalHskLevel = (lvl: 0 | 1 | 2 | 3 | 4) => {
     updateProgress(
       (prev) => ({ ...prev, activeHskLevel: lvl }),
       lvl === 0
-        ? "Đã mở toàn bộ học liệu HSK 1–3"
+        ? "Đã mở toàn bộ học liệu HSK 1–4"
         : `Đã khóa lộ trình HSK ${lvl} — mọi phòng học tự đồng bộ HSK ${lvl}!`
     );
   };
@@ -1065,7 +1065,7 @@ export default function App() {
           )}
           {activeTab === "speak" && (
             <PronunciationCoach
-              globalHskLevel={activeHskLevel}
+              globalHskLevel={activeHskLevel === 4 ? 3 : activeHskLevel}
               initialMode={speakMode}
               completedSoundDrillIds={progress.speechProfile?.completedSoundDrillIds ?? []}
               completedSentenceIds={Array.from(
@@ -1089,7 +1089,7 @@ export default function App() {
           )}
           {activeTab === "grammar" && (
             <GrammarStudio
-              globalHskLevel={activeHskLevel}
+              globalHskLevel={activeHskLevel === 4 ? 3 : activeHskLevel}
               grammarProgress={progress.grammarProgress}
               onUpdateGrammarProgress={handleUpdateGrammarProgress}
               onExerciseCorrect={handleGrammarCorrect}
@@ -1112,7 +1112,7 @@ export default function App() {
           )}
           {activeTab === "read" && (
             <ReadingAndExam
-              globalHskLevel={activeHskLevel}
+              globalHskLevel={activeHskLevel === 4 ? 3 : activeHskLevel}
               completedStoryIds={progress.completedStoryIds ?? []}
               onCompleteStory={handleCompleteStory}
               onEarnXp={handleEarnXp}
