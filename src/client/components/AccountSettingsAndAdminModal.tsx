@@ -3,6 +3,8 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  Copy,
+  Dices,
   KeyRound,
   RefreshCw,
   ShieldCheck,
@@ -12,9 +14,11 @@ import {
 } from "lucide-react";
 import type { AuthUser } from "../../shared/types";
 import {
+  adminResetUserPassword,
   changeUserPassword,
   claimAdminRole,
   fetchAdminOverview,
+  type AdminLearnerRow,
   type AdminOverviewData,
 } from "../lib/authApi";
 
@@ -37,6 +41,55 @@ export default function AccountSettingsAndAdminModal({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);
   const [adminLoading, setAdminLoading] = useState(false);
+  const [resetTarget, setResetTarget] = useState<AdminLearnerRow | null>(null);
+  const [resetPasswordInput, setResetPasswordInput] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
+  const [lastResetResult, setLastResetResult] = useState<{
+    email: string;
+    displayName: string;
+    password: string;
+  } | null>(null);
+  const [copiedPwd, setCopiedPwd] = useState(false);
+
+  const generateRandomPassword = () => {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let out = "HN-";
+    for (let i = 0; i < 6; i += 1) {
+      out += chars[Math.floor(Math.random() * chars.length)];
+    }
+    setResetPasswordInput(out);
+  };
+
+  const handleAdminResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetTarget) return;
+    const pwd = resetPasswordInput.trim();
+    if (pwd.length < 6) {
+      setError("Mật khẩu mới phải có ít nhất 6 ký tự.");
+      return;
+    }
+    setError(null);
+    setSuccessMsg(null);
+    setResetBusy(true);
+    const res = await adminResetUserPassword({
+      userId: resetTarget.id,
+      newPassword: pwd,
+    });
+    setResetBusy(false);
+    if (res.ok) {
+      setSuccessMsg(res.message);
+      setLastResetResult({
+        email: resetTarget.email,
+        displayName: resetTarget.displayName,
+        password: pwd,
+      });
+      setCopiedPwd(false);
+      setResetTarget(null);
+      setResetPasswordInput("");
+    } else {
+      setError(res.error);
+    }
+  };
 
   const loadAdminOverview = async () => {
     setAdminLoading(true);
@@ -344,6 +397,85 @@ export default function AccountSettingsAndAdminModal({
                     </div>
                   </div>
 
+                  {resetTarget && (
+                    <form
+                      onSubmit={(e) => void handleAdminResetSubmit(e)}
+                      className="space-y-3 rounded-2xl border-2 border-[#4F46E5]/30 bg-[#EEF2FF]/70 p-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-extrabold text-[#3730A3]">
+                            🔑 Đặt lại mật khẩu cho: {resetTarget.displayName}
+                          </p>
+                          <p className="text-[11px] font-semibold text-[#4338CA]">
+                            {resetTarget.email} (sẽ tự đăng xuất các thiết bị cũ)
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetTarget(null);
+                            setResetPasswordInput("");
+                          }}
+                          className="rounded-full bg-white p-1.5 text-[#5A616E] ring-1 ring-black/10"
+                          aria-label="Hủy đặt lại mật khẩu"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          required
+                          minLength={6}
+                          value={resetPasswordInput}
+                          onChange={(e) => setResetPasswordInput(e.target.value)}
+                          placeholder="Nhập mật khẩu mới (≥ 6 ký tự)..."
+                          className="min-w-[180px] flex-1 rounded-xl border border-black/15 bg-white px-3 py-2 font-mono-code text-sm font-bold text-[#181A1F] outline-none focus:border-[#4F46E5]"
+                        />
+                        <button
+                          type="button"
+                          onClick={generateRandomPassword}
+                          className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-[#4F46E5]/25 bg-white px-3 py-2 text-xs font-bold text-[#3730A3] hover:bg-[#FAF8F4]"
+                        >
+                          <Dices className="h-3.5 w-3.5" aria-hidden="true" />
+                          Tạo ngẫu nhiên
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={resetBusy}
+                          className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-[#4F46E5] px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#4338CA] disabled:opacity-50"
+                        >
+                          {resetBusy ? "Đang lưu..." : "Lưu mật khẩu mới"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {lastResetResult && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#0F8B6D]/30 bg-[#E6F5F0] px-4 py-3 text-xs">
+                      <div>
+                        <p className="font-extrabold text-[#0B6650]">
+                          Mật khẩu mới của {lastResetResult.displayName} ({lastResetResult.email}):
+                        </p>
+                        <p className="mt-0.5 font-mono-code text-base font-extrabold text-[#181A1F]">
+                          {lastResetResult.password}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(lastResetResult.password);
+                          setCopiedPwd(true);
+                        }}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-[#0F8B6D] px-3.5 py-1.5 text-xs font-extrabold text-white"
+                      >
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        {copiedPwd ? "Đã sao chép!" : "Sao chép MK"}
+                      </button>
+                    </div>
+                  )}
+
                   <div className="overflow-x-auto rounded-2xl border border-black/8 bg-white">
                     <table className="w-full text-left text-xs">
                       <thead className="border-b border-black/8 bg-[#FAF8F4] text-[11px] font-bold uppercase text-[#5A616E]">
@@ -354,6 +486,7 @@ export default function AccountSettingsAndAdminModal({
                           <th className="px-3 py-2.5">Bài / Từ</th>
                           <th className="px-3 py-2.5">Phát âm</th>
                           <th className="px-3 py-2.5">Đăng nhập</th>
+                          <th className="px-3.5 py-2.5 text-right">Cấp lại MK</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-black/6">
@@ -384,6 +517,22 @@ export default function AccountSettingsAndAdminModal({
                             </td>
                             <td className="px-3 py-2.5 text-[#5A616E]">
                               {formatLastLogin(l.lastLoginAt)}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setResetTarget(l);
+                                  setLastResetResult(null);
+                                  setError(null);
+                                  setSuccessMsg(null);
+                                  generateRandomPassword();
+                                }}
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl border border-[#4F46E5]/30 bg-[#EEF2FF] px-2.5 py-1.5 text-[11px] font-extrabold text-[#3730A3] hover:bg-[#4F46E5] hover:text-white"
+                              >
+                                <KeyRound className="h-3 w-3" aria-hidden="true" />
+                                Reset MK
+                              </button>
                             </td>
                           </tr>
                         ))}

@@ -1123,8 +1123,7 @@ export function registerMultiUserRoutes(app: Hono<{ Bindings: Env }>): void {
             ok: false,
             code: "EMAIL_DOMAIN_NOT_CONFIGURED",
             error:
-              `Không gửi được email OTP qua Cloudflare Email Sending từ địa chỉ "${fromEmail}". ` +
-              "Quản trị viên cần kích hoạt tên miền gửi trong Cloudflare Dashboard → Compute & AI → Email Service → Email Sending và cập nhật EMAIL_FROM trong wrangler.jsonc.",
+              "Hệ thống gửi email OTP tự động chưa gắn tên miền riêng. Vui lòng liên hệ Quản trị viên để được đặt lại mật khẩu mới ngay trong mục Quản trị học viên (Admin)!",
             detail,
           },
           503
@@ -1405,6 +1404,82 @@ export function registerMultiUserRoutes(app: Hono<{ Bindings: Env }>): void {
     } catch (err) {
       console.error(JSON.stringify({ event: "admin_overview_error", error: String(err) }));
       return c.json({ ok: false, error: "Không thể tải dữ liệu quản trị." }, 500);
+    }
+  });
+
+  // 10. POST /api/admin/reset-password (Admin-only direct password reset when custom email domain is not yet connected)
+  app.post("/api/admin/reset-password", async (c) => {
+    const auth = await getAuthenticatedUser(c);
+    if (!auth) {
+      return c.json({ ok: false, error: "Vui lòng đăng nhập." }, 401);
+    }
+    if (auth.user.role !== "admin") {
+      return c.json(
+        { ok: false, error: "Chỉ Quản trị viên (Admin) mới có quyền đặt lại mật khẩu cho học viên." },
+        403
+      );
+    }
+
+    let body: Record<string, unknown>;
+    try {
+      const raw: unknown = await c.req.json();
+      if (!raw || typeof raw !== "object") {
+        return c.json({ ok: false, error: "Dữ liệu không hợp lệ." }, 400);
+      }
+      body = raw as Record<string, unknown>;
+    } catch {
+      return c.json({ ok: false, error: "JSON không hợp lệ." }, 400);
+    }
+
+    const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+    const email = typeof body.email === "string" ? normalizeEmail(body.email) : "";
+    const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
+
+    if (!userId && !isValidEmail(email)) {
+      return c.json({ ok: false, error: "Cần chọn học viên hoặc nhập email hợp lệ." }, 400);
+    }
+    if (newPassword.length < 6 || newPassword.length > 100) {
+      return c.json({ ok: false, error: "Mật khẩu mới phải có từ 6 đến 100 ký tự." }, 400);
+    }
+
+    try {
+      const targetUser = userId
+        ? await c.env.DB.prepare("SELECT id, email, display_name FROM users WHERE id = ?1")
+            .bind(userId)
+            .first<{ id: string; email: string; display_name: string }>()
+        : await c.env.DB.prepare("SELECT id, email, display_name FROM users WHERE email = ?1")
+            .bind(email)
+            .first<{ id: string; email: string; display_name: string }>();
+
+      if (!targetUser) {
+        return c.json({ ok: false, error: "Không tìm thấy tài khoản học viên này." }, 404);
+      }
+
+      const newSalt = randomHex(16);
+      const newHash = await derivePasswordHash(newPassword, newSalt);
+
+      await c.env.DB.batch([
+        c.env.DB.prepare(
+          "UPDATE users SET password_hash = ?1, password_salt = ?2 WHERE id = ?3"
+        ).bind(newHash, newSalt, targetUser.id),
+        c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(targetUser.id),
+      ]);
+
+      console.log(
+        JSON.stringify({
+          event: "admin_reset_password",
+          adminId: auth.user.id,
+          targetUserId: targetUser.id,
+        })
+      );
+
+      return c.json({
+        ok: true,
+        message: `Đã đặt lại mật khẩu mới cho ${targetUser.display_name} (${targetUser.email})!`,
+      });
+    } catch (err) {
+      console.error(JSON.stringify({ event: "admin_reset_password_error", error: String(err) }));
+      return c.json({ ok: false, error: "Không thể đặt lại mật khẩu lúc này." }, 500);
     }
   });
 }

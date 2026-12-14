@@ -327,6 +327,28 @@ export async function fetchAdminOverview(): Promise<
   }
 }
 
+export async function adminResetUserPassword(params: {
+  userId?: string;
+  email?: string;
+  newPassword: string;
+}): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  try {
+    const resp = await fetch("/api/admin/reset-password", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+    const data = (await resp.json()) as { ok?: boolean; message?: string; error?: string };
+    if (!resp.ok || !data.ok) {
+      return { ok: false, error: data.error || "Không thể đặt lại mật khẩu cho học viên." };
+    }
+    return { ok: true, message: data.message || "Đã đặt lại mật khẩu thành công!" };
+  } catch {
+    return { ok: false, error: "Không thể kết nối máy chủ." };
+  }
+}
+
 export async function syncAuthenticatedProgress(
   progress: UserProgress,
   activity?: ActivityPayload
