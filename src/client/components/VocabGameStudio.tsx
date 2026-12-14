@@ -809,7 +809,7 @@ export function VocabGameStudio({
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div key={quizRound.target.id} className="grid grid-cols-2 gap-3">
                 {quizRound.options.map((opt) => {
                   const isPicked = pickedQuizId === opt.id;
                   const isRight = opt.id === quizRound.target.id;
@@ -821,10 +821,13 @@ export function VocabGameStudio({
                   }
                   return (
                     <button
-                      key={opt.id}
+                      key={`${quizRound.target.id}-${opt.id}`}
                       type="button"
                       disabled={pickedQuizId !== null}
-                      onClick={() => handlePickQuizOption(opt)}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        handlePickQuizOption(opt);
+                      }}
                       lang="zh-Hans"
                       className={`flex min-h-[104px] flex-col items-center justify-center rounded-2xl p-3 font-hanzi text-4xl font-extrabold sm:text-5xl ${cls}`}
                     >
@@ -884,31 +887,34 @@ export function VocabGameStudio({
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div key={quizRound.target.id} className="grid grid-cols-2 gap-3">
                 {quizRound.options.map((opt) => {
                   const isPicked = pickedQuizId === opt.id;
                   const isRight = opt.id === quizRound.target.id;
-                  let cls = "border-black/10 bg-white text-[#181A1F] hover:border-[#4F46E5]";
+                  let cls = "btn-3d btn-3d-white text-[#181A1F]";
                   if (pickedQuizId !== null) {
-                    if (isRight) cls = "border-[#0F8B6D] bg-[#E6F5F0] text-[#0B6650]";
-                    else if (isPicked) cls = "border-[#D93829] bg-[#FDECEB] text-[#A12317]";
-                    else cls = "border-black/8 bg-white opacity-50";
+                    if (isRight) cls = "btn-3d btn-3d-green";
+                    else if (isPicked) cls = "btn-3d btn-3d-red";
+                    else cls = "border-2 border-black/8 bg-white opacity-50";
                   }
                   return (
                     <button
-                      key={opt.id}
+                      key={`${quizRound.target.id}-${opt.id}`}
                       type="button"
                       disabled={pickedQuizId !== null}
-                      onClick={() => handlePickQuizOption(opt)}
-                      className={`flex min-h-[108px] flex-col items-center justify-center rounded-2xl border-2 p-3 transition ${cls}`}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        handlePickQuizOption(opt);
+                      }}
+                      className={`flex min-h-[108px] flex-col items-center justify-center rounded-2xl p-3 ${cls}`}
                     >
                       <span lang="zh-Hans" className="font-hanzi text-4xl font-extrabold">
                         {opt.hanzi}
                       </span>
-                      <span className="mt-1 font-mono-code text-xs font-bold text-[#1E3A5F]">
+                      <span className="mt-1 font-mono-code text-xs font-bold opacity-85">
                         {opt.pinyin}
                       </span>
-                      <span className="mt-0.5 line-clamp-1 text-xs text-[#5A616E]">
+                      <span className="vi-text mt-0.5 line-clamp-1 text-xs opacity-80">
                         {opt.vietnamese}
                       </span>
                     </button>
@@ -964,23 +970,26 @@ export function VocabGameStudio({
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div key={quizRound.target.id} className="grid grid-cols-2 gap-3">
                 {quizRound.options.map((opt) => {
                   const isPicked = pickedQuizId === opt.id;
                   const isRight = opt.id === quizRound.target.id;
-                  let cls = "border-black/10 bg-white text-[#181A1F] hover:border-[#4F46E5]";
+                  let cls = "btn-3d btn-3d-white text-[#181A1F]";
                   if (pickedQuizId !== null) {
-                    if (isRight) cls = "border-[#0F8B6D] bg-[#E6F5F0] text-[#0B6650]";
-                    else if (isPicked) cls = "border-[#D93829] bg-[#FDECEB] text-[#A12317]";
-                    else cls = "border-black/8 bg-white opacity-50";
+                    if (isRight) cls = "btn-3d btn-3d-green";
+                    else if (isPicked) cls = "btn-3d btn-3d-red";
+                    else cls = "border-2 border-black/8 bg-white opacity-50";
                   }
                   return (
                     <button
-                      key={opt.id}
+                      key={`${quizRound.target.id}-${opt.id}`}
                       type="button"
                       disabled={pickedQuizId !== null}
-                      onClick={() => handlePickQuizOption(opt)}
-                      className={`flex min-h-[82px] items-center justify-center rounded-2xl border-2 px-3 py-3 font-mono-code text-xl font-extrabold transition ${cls}`}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        handlePickQuizOption(opt);
+                      }}
+                      className={`flex min-h-[82px] items-center justify-center rounded-2xl px-3 py-3 font-mono-code text-xl font-extrabold ${cls}`}
                     >
                       {opt.pinyin}
                     </button>

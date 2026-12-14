@@ -367,10 +367,10 @@ export function VocabExtraGames({
           </span>
         </div>
 
-        {/* Countdown Progress Bar */}
+        {/* Countdown Progress Bar (no CSS transition on 60 FPS rAF width!) */}
         <div className="h-2.5 overflow-hidden rounded-full bg-black/8">
           <div
-            className={`h-full rounded-full transition-all duration-100 ${
+            className={`h-full rounded-full ${
               tfTicks <= 25
                 ? "bg-[#D93829]"
                 : "bg-gradient-to-r from-[#4F46E5] to-[#06B6D4]"
@@ -434,11 +434,14 @@ export function VocabExtraGames({
             Đã lưu vào Cần ôn · Câu tiếp theo →
           </button>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
+          <div key={tf.card.id} className="grid grid-cols-2 gap-3">
             <button
               type="button"
               disabled={tfFeedback !== null}
-              onClick={() => handleTrueFalsePick(false)}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                handleTrueFalsePick(false);
+              }}
               className="btn-3d btn-3d-red inline-flex min-h-[76px] items-center justify-center gap-2 rounded-2xl px-4 py-3 text-xl font-extrabold"
             >
               <XCircle className="h-6 w-6" aria-hidden="true" />
@@ -447,7 +450,10 @@ export function VocabExtraGames({
             <button
               type="button"
               disabled={tfFeedback !== null}
-              onClick={() => handleTrueFalsePick(true)}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                handleTrueFalsePick(true);
+              }}
               className="btn-3d btn-3d-green inline-flex min-h-[76px] items-center justify-center gap-2 rounded-2xl px-4 py-3 text-xl font-extrabold"
             >
               <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
@@ -501,28 +507,31 @@ export function VocabExtraGames({
         </div>
 
         {/* 4 Choice Tiles */}
-        <div className="grid grid-cols-2 gap-2.5">
+        <div key={cloze.card.id} className="grid grid-cols-2 gap-2.5">
           {cloze.options.map((opt) => {
             const picked = clozePickedId === opt.id;
             const correctOpt = opt.id === cloze.card.id;
-            let cls = "border-black/10 bg-white text-[#181A1F] hover:border-[#4F46E5]";
+            let cls = "btn-3d btn-3d-white text-[#181A1F]";
             if (answered) {
-              if (correctOpt) cls = "border-[#0F8B6D] bg-[#E6F5F0] text-[#0B6650]";
-              else if (picked) cls = "border-[#D93829] bg-[#FDECEB] text-[#A12317]";
-              else cls = "border-black/8 bg-white opacity-50";
+              if (correctOpt) cls = "btn-3d btn-3d-green";
+              else if (picked) cls = "btn-3d btn-3d-red";
+              else cls = "border-2 border-black/8 bg-white opacity-50";
             }
             return (
               <button
-                key={opt.id}
+                key={`${cloze.card.id}-${opt.id}`}
                 type="button"
                 disabled={answered}
-                onClick={() => handleClozePick(opt)}
-                className={`flex min-h-[68px] flex-col items-center justify-center rounded-2xl border-2 p-2.5 transition ${cls}`}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  handleClozePick(opt);
+                }}
+                className={`flex min-h-[76px] flex-col items-center justify-center rounded-2xl p-2.5 ${cls}`}
               >
                 <span lang="zh-Hans" className="font-hanzi text-2xl font-extrabold">
                   {opt.hanzi}
                 </span>
-                <span className="mt-0.5 font-mono-code text-xs font-bold text-[#1E3A5F]">
+                <span className="mt-0.5 font-mono-code text-xs font-bold opacity-85">
                   {opt.pinyin}
                 </span>
               </button>
@@ -635,13 +644,16 @@ export function VocabExtraGames({
                   <div key={b.card.id} className="relative h-full">
                     <button
                       type="button"
-                      onClick={() => handleRainBubbleTap(b.card)}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        handleRainBubbleTap(b.card);
+                      }}
                       lang="zh-Hans"
                       style={{
                         transform: `translate3d(0, ${yPx.toFixed(1)}px, 0)`,
                         willChange: "transform",
                       }}
-                      className={`btn-3d flex min-h-[68px] w-full items-center justify-center rounded-2xl border-2 border-white/30 bg-gradient-to-br px-1 py-2 text-center font-hanzi font-extrabold leading-tight text-white shadow-lg ${
+                      className={`flex min-h-[68px] w-full items-center justify-center rounded-2xl border-2 border-b-4 border-white/30 bg-gradient-to-br px-1 py-2 text-center font-hanzi font-extrabold leading-tight text-white shadow-lg ${
                         charLen >= 4
                           ? "text-base sm:text-xl"
                           : charLen === 3

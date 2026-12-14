@@ -463,13 +463,16 @@ export function VocabMoreGames({
                     <div key={b.card.id} className="relative h-full">
                       <button
                         type="button"
-                        onClick={() => handlePopBubble(b.card)}
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          handlePopBubble(b.card);
+                        }}
                         lang="zh-Hans"
                         style={{
                           transform: `translate3d(0, ${yPx.toFixed(1)}px, 0)`,
                           willChange: "transform",
                         }}
-                        className={`btn-3d flex min-h-[70px] w-full items-center justify-center rounded-3xl border-2 border-white/35 bg-gradient-to-br px-1 py-2 text-center font-hanzi font-extrabold leading-tight text-white shadow-xl ${
+                        className={`flex min-h-[70px] w-full items-center justify-center rounded-3xl border-2 border-b-4 border-white/35 bg-gradient-to-br px-1 py-2 text-center font-hanzi font-extrabold leading-tight text-white shadow-xl ${
                           charLen >= 4
                             ? "text-base sm:text-xl"
                             : charLen === 3
@@ -711,20 +714,23 @@ export function VocabMoreGames({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div key={blitz.target.id} className="grid grid-cols-2 gap-3">
             {blitz.options.map((opt) => {
               const isRight = opt.id === blitz.target.id;
-              let cls = "border-black/10 bg-white text-[#181A1F] hover:border-[#4F46E5]";
+              let cls = "btn-3d-white text-[#181A1F]";
               if (blitzFeedback !== null) {
-                if (isRight) cls = "border-[#0F8B6D] bg-[#E6F5F0] text-[#0B6650]";
+                if (isRight) cls = "btn-3d-green";
                 else cls = "border-black/8 bg-white opacity-55";
               }
               return (
                 <button
-                  key={opt.id}
+                  key={`${blitz.target.id}-${opt.id}`}
                   type="button"
                   disabled={blitzFeedback !== null}
-                  onClick={() => handleBlitzPick(opt)}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    handleBlitzPick(opt);
+                  }}
                   className={`btn-3d flex min-h-[78px] items-center justify-center rounded-2xl border-2 px-3 py-3 text-center text-base font-extrabold leading-snug ${cls}`}
                 >
                   {blitzFeedback === "hit" && isRight && (

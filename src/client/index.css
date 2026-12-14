@@ -111,7 +111,7 @@
 /* Duolingo / Kahoot 3D Pushable Game Buttons */
 .btn-3d {
   border-bottom-width: 4px;
-  transition: transform 90ms ease, border-bottom-width 90ms ease, filter 120ms ease;
+  transition: transform 80ms ease, filter 100ms ease;
 }
 .btn-3d:active:not(:disabled) {
   transform: translateY(2px);
@@ -121,10 +121,12 @@
   border: 2px solid #e2e8f0;
   border-bottom: 4px solid #cbd5e1;
 }
-.btn-3d-white:hover:not(:disabled) {
-  border-color: #818cf8;
-  border-bottom-color: #4f46e5;
-  background-color: #f8faff;
+@media (hover: hover) and (pointer: fine) {
+  .btn-3d-white:hover:not(:disabled) {
+    border-color: #818cf8;
+    border-bottom-color: #4f46e5;
+    background-color: #f8faff;
+  }
 }
 .btn-3d-indigo {
   background: linear-gradient(180deg, #6366f1 0%, #4f46e5 100%);

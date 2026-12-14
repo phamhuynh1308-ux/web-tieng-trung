@@ -357,24 +357,27 @@ export function GrammarGameArena({
             <p className="mt-1.5 text-sm font-bold text-[#0F8B6D]">{activeFill.ex.answerVi}</p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div key={fillIdx} className="grid grid-cols-2 gap-2.5">
             {(activeFill.ex.options ?? []).map((opt) => {
               const isRight = opt === activeFill.ex.correctOption;
               const isPicked = fillPicked === opt;
-              let cls = "border-black/10 bg-white text-[#181A1F] hover:border-[#4F46E5]";
+              let cls = "btn-3d btn-3d-white text-[#181A1F]";
               if (fillPicked !== null) {
-                if (isRight) cls = "border-[#0F8B6D] bg-[#E6F5F0] text-[#0B6650]";
-                else if (isPicked) cls = "border-[#D93829] bg-[#FDECEB] text-[#A12317]";
-                else cls = "border-black/8 bg-white opacity-50";
+                if (isRight) cls = "btn-3d btn-3d-green";
+                else if (isPicked) cls = "btn-3d btn-3d-red";
+                else cls = "border-2 border-black/8 bg-white opacity-50";
               }
               return (
                 <button
-                  key={opt}
+                  key={`${fillIdx}-${opt}`}
                   type="button"
                   disabled={fillPicked !== null}
-                  onClick={() => handlePickFill(opt)}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    handlePickFill(opt);
+                  }}
                   lang="zh-Hans"
-                  className={`flex min-h-[58px] items-center justify-center rounded-2xl border-2 px-3 py-2.5 font-hanzi text-2xl font-extrabold transition ${cls}`}
+                  className={`flex min-h-[58px] items-center justify-center rounded-2xl px-3 py-2.5 font-hanzi text-2xl font-extrabold ${cls}`}
                 >
                   {opt}
                 </button>
