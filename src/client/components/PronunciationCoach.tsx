@@ -731,9 +731,9 @@ export default function PronunciationCoach({
       ) : studioMode === "analyzer" ? (
         <SpeechAnalyzer onAnalysisComplete={onFreeSpeechComplete} />
       ) : studioMode === "dialogue" ? (
-        <div className="space-y-3 lg:space-y-4">
-          {/* HSK 1-3 Filter for 2-Way Dialogues */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Lọc hội thoại theo HSK">
+        <div className="space-y-2 lg:space-y-4">
+          {/* HSK 1-3 Filter for 2-Way Dialogues (Desktop only — MobileItemPicker already shows HSK badges) */}
+          <div className="hidden items-center gap-1.5 overflow-x-auto pb-0.5 lg:flex" role="group" aria-label="Lọc hội thoại theo HSK">
             {([0, 1, 2, 3] as const).map((lvl) => {
               const cnt =
                 lvl === 0
@@ -820,16 +820,16 @@ export default function PronunciationCoach({
           </aside>
 
           {/* Right: Zero-Scroll Native Chat + Pinned ELSA Speak Dock */}
-          <section className="space-y-4 lg:col-span-8">
-            <div className="studio-card overflow-hidden rounded-3xl p-3.5 sm:p-5 space-y-3">
+          <section className="space-y-3 lg:col-span-8">
+            <div className="studio-card overflow-hidden rounded-3xl p-2.5 sm:p-5 space-y-2">
               {/* Compact 1-Line Header: Role Switcher + Full Play */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/8 pb-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/8 pb-2">
                 <div className="flex items-center gap-1 rounded-full border border-black/10 bg-[#FAF8F4] p-0.5 text-[11px] font-extrabold" role="group" aria-label="Chọn vai đối đáp">
                   <button
                     type="button"
                     aria-pressed={userRole === "B"}
                     onClick={() => handleSwitchRole("B")}
-                    className={`min-h-[32px] rounded-full px-3 py-1 transition ${
+                    className={`min-h-[30px] rounded-full px-3 py-0.5 transition ${
                       userRole === "B" ? "bg-[#4F46E5] text-white shadow-2xs" : "text-[#5A616E]"
                     }`}
                   >
@@ -839,7 +839,7 @@ export default function PronunciationCoach({
                     type="button"
                     aria-pressed={userRole === "A"}
                     onClick={() => handleSwitchRole("A")}
-                    className={`min-h-[32px] rounded-full px-3 py-1 transition ${
+                    className={`min-h-[30px] rounded-full px-3 py-0.5 transition ${
                       userRole === "A" ? "bg-[#1E3A5F] text-white shadow-2xs" : "text-[#5A616E]"
                     }`}
                   >
@@ -850,7 +850,7 @@ export default function PronunciationCoach({
                 <button
                   type="button"
                   onClick={() => void handlePlayFullDialogue(0.95)}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#0F8B6D] px-3.5 py-1 text-xs font-extrabold text-white hover:bg-[#0B6F57]"
+                  className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-[#0F8B6D] px-3 py-1 text-xs font-extrabold text-white hover:bg-[#0B6F57]"
                 >
                   {playingSeqIdx >= 0 ? (
                     <>
@@ -869,7 +869,7 @@ export default function PronunciationCoach({
               {/* Compact Auto-Scrolling Chat Stream (Always leaves room for Speak Dock below — 0 page scrolling!) */}
               <div
                 aria-label="Kịch bản hội thoại đối đáp"
-                className="max-h-[25dvh] space-y-2 overflow-y-auto rounded-2xl bg-[#FAF8F4] p-2.5 sm:max-h-[32dvh] sm:p-3"
+                className="max-h-[17dvh] space-y-1.5 overflow-y-auto rounded-2xl bg-[#FAF8F4] p-2 sm:max-h-[30dvh] sm:p-3"
               >
                 {selectedDialogue.turns.map((turn, idx) => {
                   const isMyRole = turn.speaker === userRole;
@@ -930,7 +930,7 @@ export default function PronunciationCoach({
               </div>
 
               {/* ALWAYS-VISIBLE PINNED ELSA SPEAK DOCK (Zero Scrolling Needed!) */}
-              <div className="rounded-3xl border-2 border-[#4F46E5]/20 bg-white p-3.5 shadow-sm sm:p-5 space-y-3">
+              <div className="rounded-3xl border-2 border-[#4F46E5]/20 bg-white p-3 shadow-sm sm:p-5 space-y-2">
                 {/* Active Turn Header */}
                 <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
                   <span className="rounded-full bg-[#EEF2FF] px-2.5 py-1 text-[#4338CA]">
@@ -993,10 +993,10 @@ export default function PronunciationCoach({
                     </div>
                   ) : (
                     <>
-                      <p lang="zh-Hans" className="font-hanzi text-3xl font-extrabold leading-snug text-[#181A1F] sm:text-4xl">
+                      <p lang="zh-Hans" className="font-hanzi text-2xl font-extrabold leading-snug text-[#181A1F] sm:text-4xl">
                         {currentDialogueTurn.hanzi}
                       </p>
-                      <p className="mt-1 font-mono-code text-sm font-bold text-[#4F46E5]">
+                      <p className="mt-0.5 font-mono-code text-xs font-bold text-[#4F46E5] sm:text-sm">
                         {currentDialogueTurn.pinyin}
                       </p>
                     </>
@@ -1025,14 +1025,14 @@ export default function PronunciationCoach({
                 )}
 
                 {/* 3 Big Circular ELSA Action Buttons — ALWAYS ON SCREEN */}
-                <div className="flex items-center justify-center gap-5 pt-1">
+                <div className="flex items-center justify-center gap-5 pt-0.5">
                   <button
                     type="button"
                     onClick={() => void speakChinese(currentDialogueTurn.hanzi, 1.0, currentDialogueTurn.gender)}
                     aria-label="Nghe mẫu 1.0x"
-                    className="btn-3d btn-3d-white flex h-13 w-13 flex-col items-center justify-center rounded-full text-[#181A1F]"
+                    className="btn-3d btn-3d-white flex h-12 w-12 flex-col items-center justify-center rounded-full text-[#181A1F]"
                   >
-                    <Volume2 className="h-4.5 w-4.5 text-[#4F46E5]" aria-hidden="true" />
+                    <Volume2 className="h-4 w-4 text-[#4F46E5]" aria-hidden="true" />
                     <span className="text-[10px] font-extrabold">1.0x</span>
                   </button>
 
@@ -1041,9 +1041,9 @@ export default function PronunciationCoach({
                       type="button"
                       onClick={() => void startRecording()}
                       aria-label="Nhấn để nói lượt này và chấm phát âm"
-                      className="flex h-18 w-18 flex-col items-center justify-center rounded-full bg-gradient-to-br from-[#4F46E5] to-[#06B6D4] text-white shadow-xl shadow-[#4F46E5]/30 transition active:scale-95"
+                      className="flex h-16 w-16 flex-col items-center justify-center rounded-full bg-gradient-to-br from-[#4F46E5] to-[#06B6D4] text-white shadow-xl shadow-[#4F46E5]/30 transition active:scale-95"
                     >
-                      <Mic className="h-7 w-7" aria-hidden="true" />
+                      <Mic className="h-6 w-6" aria-hidden="true" />
                       <span className="mt-0.5 text-[10px] font-extrabold">NÓI</span>
                     </button>
                   ) : (
@@ -1051,9 +1051,9 @@ export default function PronunciationCoach({
                       type="button"
                       onClick={stopAndEvaluate}
                       aria-label="Dừng ghi âm và chấm điểm ngay"
-                      className="mic-pulse flex h-18 w-18 flex-col items-center justify-center rounded-full bg-[#E11D48] text-white shadow-xl transition active:scale-95"
+                      className="mic-pulse flex h-16 w-16 flex-col items-center justify-center rounded-full bg-[#E11D48] text-white shadow-xl transition active:scale-95"
                     >
-                      <MicOff className="h-7 w-7" aria-hidden="true" />
+                      <MicOff className="h-6 w-6" aria-hidden="true" />
                       <span className="mt-0.5 text-[10px] font-extrabold">DỪNG</span>
                     </button>
                   )}
@@ -1062,9 +1062,9 @@ export default function PronunciationCoach({
                     type="button"
                     onClick={() => void speakChinese(currentDialogueTurn.hanzi, 0.7, currentDialogueTurn.gender)}
                     aria-label="Nghe chậm 0.7x"
-                    className="btn-3d btn-3d-white flex h-13 w-13 flex-col items-center justify-center rounded-full text-[#181A1F]"
+                    className="btn-3d btn-3d-white flex h-12 w-12 flex-col items-center justify-center rounded-full text-[#181A1F]"
                   >
-                    <Volume2 className="h-4.5 w-4.5 text-[#0F8B6D]" aria-hidden="true" />
+                    <Volume2 className="h-4 w-4 text-[#0F8B6D]" aria-hidden="true" />
                     <span className="text-[10px] font-extrabold">0.7x</span>
                   </button>
                 </div>
