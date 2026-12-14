@@ -75,7 +75,7 @@ export default function FlashcardsSRS({
   const [topicFilter, setTopicFilter] = useState<string>("all");
   const [onlyWrongMode, setOnlyWrongMode] = useState(false);
   const [showMobileTopics, setShowMobileTopics] = useState(false);
-  const [activePackId, setActivePackId] = useState<string>(THEMATIC_VOCAB_PACKS[0].id);
+  const [activePackId, setActivePackId] = useState<string | null>(null);
   const [showPinyinFront, setShowPinyinFront] = useState(true);
   const [flipped, setFlipped] = useState(false);
   const [freeIndex, setFreeIndex] = useState(0);
@@ -201,8 +201,9 @@ export default function FlashcardsSRS({
     return dictionaryResults.slice(start, start + PAGE_SIZE);
   }, [dictionaryResults, safePage]);
 
-  const activePack =
-    THEMATIC_VOCAB_PACKS.find((p) => p.id === activePackId) ?? THEMATIC_VOCAB_PACKS[0];
+  const activePack = activePackId
+    ? THEMATIC_VOCAB_PACKS.find((p) => p.id === activePackId) ?? null
+    : null;
 
   useEffect(() => {
     if (mode !== "srs") return;
@@ -437,9 +438,9 @@ export default function FlashcardsSRS({
                       </div>
                     </div>
 
-                    {/* Hero Hanzi + Pinyin */}
+                    {/* Hero Hanzi + Pinyin (Large eye-friendly Hanzi!) */}
                     <div className="my-auto py-1">
-                      <p lang="zh-Hans" className="font-hanzi text-5xl font-bold leading-tight text-[#181A1F] sm:text-7xl">
+                      <p lang="zh-Hans" className="font-hanzi text-6xl font-bold leading-tight text-[#181A1F] sm:text-7xl">
                         {activeCard.hanzi}
                       </p>
                       {showPinyinFront && (
@@ -556,42 +557,25 @@ export default function FlashcardsSRS({
                 </div>
               </div>
 
-              {flipped ? (
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
-                  <button type="button" onClick={() => handleRate("again")} className="min-h-[48px] rounded-2xl bg-[#D93829] px-3 py-3 text-[13px] font-bold text-white shadow-xs">
-                    Quên · Lưu ôn lại
-                  </button>
-                  <button type="button" onClick={() => handleRate("hard")} className="min-h-[48px] rounded-2xl bg-[#D9821E] px-3 py-3 text-[13px] font-bold text-white shadow-xs">
-                    Khó · 10 phút
-                  </button>
-                  <button type="button" onClick={() => handleRate("good")} className="min-h-[48px] rounded-2xl bg-[#0F8B6D] px-3 py-3 text-[13px] font-bold text-white shadow-xs">
-                    Tốt · 1 ngày
-                  </button>
-                  <button type="button" onClick={() => handleRate("easy")} className="min-h-[48px] rounded-2xl bg-[#1E3A5F] px-3 py-3 text-[13px] font-bold text-white shadow-xs">
-                    Dễ · 4 ngày
-                  </button>
-                </div>
-              ) : (
-                /* 1-Tap Direct Action Row — Press "Nhớ rồi" to advance immediately WITHOUT flipping! */
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => handleRate("again")}
-                    className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border-2 border-[#D93829]/30 bg-[#FDECEB] px-3 py-2.5 text-sm font-extrabold text-[#A12317] transition hover:bg-[#fbdad7] active:scale-[0.98]"
-                  >
-                    <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Chưa nhớ</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRate("good")}
-                    className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl bg-[#0F8B6D] px-3 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#0B6F57] active:scale-[0.98]"
-                  >
-                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Nhớ rồi</span>
-                  </button>
-                </div>
-              )}
+              {/* Clean 2-Button Mastery Bar on BOTH Front & Flipped Back (Chưa nhớ / Nhớ rồi) */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleRate("again")}
+                  className="inline-flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl border-2 border-[#D93829]/30 bg-[#FDECEB] px-3 py-2.5 text-sm font-extrabold text-[#A12317] transition hover:bg-[#fbdad7] active:scale-[0.98]"
+                >
+                  <XCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span>Chưa nhớ</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRate("good")}
+                  className="inline-flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl bg-[#0F8B6D] px-3 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#0B6F57] active:scale-[0.98]"
+                >
+                  <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  <span>Nhớ rồi</span>
+                </button>
+              </div>
             </>
           )}
 
@@ -767,44 +751,75 @@ export default function FlashcardsSRS({
         </div>
       )}
 
-      {/* MODE C: 5 PRACTICAL THEMATIC VOCAB PACKS */}
+      {/* MODE C: 5 PRACTICAL THEMATIC VOCAB PACKS (Instant Drill-Down — Tap topic -> shows words IMMEDIATELY at top!) */}
       {mode === "thematic" && (
-        <div className="space-y-5">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            {THEMATIC_VOCAB_PACKS.map((pack) => {
-              const isSelected = pack.id === activePack.id;
-              return (
+        <div className="space-y-4">
+          {!activePack ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {THEMATIC_VOCAB_PACKS.map((pack) => (
                 <button
                   key={pack.id}
                   type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setActivePackId(pack.id)}
-                  className={`rounded-2xl border p-4 text-left transition ${
-                    isSelected
-                      ? "border-[#D93829] bg-white shadow-sm ring-1 ring-[#D93829]/25"
-                      : "border-black/8 bg-white/80 hover:border-black/20"
-                  }`}
+                  onClick={() => {
+                    setActivePackId(pack.id);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className="studio-card flex flex-col justify-between gap-3 rounded-3xl p-5 text-left transition hover:-translate-y-0.5 hover:border-[#4F46E5]/40 active:scale-[0.99]"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-2xl" aria-hidden="true">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-3xl" aria-hidden="true">
                       {pack.icon}
                     </span>
-                    <span className="rounded-full bg-[#F3EEE5] px-2 py-0.5 text-[10px] font-extrabold text-[#1E3A5F]">
-                      {pack.cards.length} từ
+                    <span className="rounded-full bg-[#EEF2FF] px-3 py-1 text-xs font-extrabold text-[#4338CA]">
+                      {pack.cards.length} từ vựng
                     </span>
                   </div>
-                  <p className="mt-2 text-xs font-extrabold text-[#181A1F]">{pack.title}</p>
-                  <p className="mt-0.5 text-[11px] leading-snug text-[#5A616E]">{pack.subtitle}</p>
+                  <div>
+                    <p className="text-lg font-extrabold text-[#181A1F]">{pack.title}</p>
+                    <p className="mt-1 text-sm leading-relaxed text-[#5A616E]">
+                      {pack.subtitle}
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-sm font-extrabold text-[#4F46E5]">
+                    Mở bộ từ vựng ngay →
+                  </span>
                 </button>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {/* Instant Back Bar + Active Topic Title */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-black/10 bg-white p-3 shadow-xs">
+                <button
+                  type="button"
+                  onClick={() => setActivePackId(null)}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#FAF8F4] px-3.5 py-2 text-sm font-extrabold text-[#181A1F] ring-1 ring-black/10"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  Tất cả chủ đề
+                </button>
+                <div className="flex items-center gap-2">
+                  <span className="text-2xl" aria-hidden="true">
+                    {activePack.icon}
+                  </span>
+                  <div className="text-right">
+                    <p className="text-base font-extrabold text-[#181A1F]">
+                      {activePack.title}
+                    </p>
+                    <p className="text-xs font-bold text-[#0F8B6D]">
+                      {activePack.cards.length} từ thực chiến
+                    </p>
+                  </div>
+                </div>
+              </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {activePack.cards.map((card) => (
-              <VocabGridCard key={card.id} card={card} onPracticeWrite={onPracticeWrite} />
-            ))}
-          </div>
+              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                {activePack.cards.map((card) => (
+                  <VocabGridCard key={card.id} card={card} onPracticeWrite={onPracticeWrite} />
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1006,30 +1021,30 @@ function VocabGridCard({
         </div>
 
         <div className="mt-3 flex items-baseline gap-2.5">
-          <h2 lang="zh-Hans" className="font-hanzi text-3xl font-bold text-[#181A1F]">
+          <h2 lang="zh-Hans" className="font-hanzi text-4xl font-bold text-[#181A1F]">
             {card.hanzi}
           </h2>
-          <span className="font-mono-code text-sm font-semibold text-[#1E3A5F]">{card.pinyin}</span>
+          <span className="font-mono-code text-base font-semibold text-[#1E3A5F]">{card.pinyin}</span>
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <span className="rounded-md bg-[#FDF3E3] px-2 py-0.5 text-[11px] font-extrabold text-[#9A5511]">
+          <span className="rounded-md bg-[#FDF3E3] px-2 py-0.5 text-xs font-extrabold text-[#9A5511]">
             {card.hanViet}
           </span>
-          <span className="text-sm font-bold text-[#0F8B6D]">{card.vietnamese}</span>
+          <span className="text-base font-bold text-[#0F8B6D]">{card.vietnamese}</span>
         </div>
 
-        <p className="mt-2.5 text-xs text-[#5A616E]">{card.mnemonic}</p>
+        <p className="mt-2.5 text-[13px] text-[#5A616E]">{card.mnemonic}</p>
       </div>
 
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-black/8 pt-3">
         <button
           type="button"
           onClick={() => void speakChinese(card.exampleHanzi, 0.92)}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-[#464D59] hover:text-[#4F46E5]"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#464D59] hover:text-[#4F46E5]"
         >
-          <Volume2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span lang="zh-Hans" className="font-hanzi text-left">
+          <Volume2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span lang="zh-Hans" className="font-hanzi text-left text-base">
             {card.exampleHanzi}
           </span>
         </button>

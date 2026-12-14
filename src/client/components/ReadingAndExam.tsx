@@ -481,7 +481,7 @@ export default function ReadingAndExam({
                                 {tok.pinyin}
                               </span>
                             )}
-                            <span lang="zh-Hans" className="font-hanzi text-2xl font-bold">
+                            <span lang="zh-Hans" className="font-hanzi text-[26px] font-bold sm:text-3xl">
                               {tok.hanzi}
                             </span>
                           </button>

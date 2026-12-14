@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -6,8 +6,10 @@ import {
   BookMarked,
   CheckCircle2,
   Filter,
+  Gamepad2,
   GraduationCap,
   Layers,
+  Lightbulb,
   Play,
   RotateCcw,
   Scale,
@@ -16,11 +18,30 @@ import {
   XCircle,
 } from "lucide-react";
 import { CONFUSING_WORDS, GRAMMAR_POINTS } from "../../shared/grammar";
-import type { GrammarCategory, GrammarPoint, WeakSpotItem } from "../../shared/types";
+import type {
+  GrammarCategory,
+  GrammarPoint,
+  GrammarPointProgress,
+  WeakSpotItem,
+} from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
 import MobileItemPicker from "./MobileItemPicker";
+import { GrammarGameArena } from "./GrammarGameArena";
+
+export interface GrammarProgressPatch {
+  formulaRead?: boolean;
+  examplesRead?: boolean;
+  exerciseDelta?: number;
+  gameWinDelta?: number;
+}
 
 interface GrammarStudioProps {
+  grammarProgress?: Record<string, GrammarPointProgress>;
+  onUpdateGrammarProgress?: (
+    grammarId: string,
+    patch: GrammarProgressPatch,
+    xpGain?: number
+  ) => void;
   onExerciseCorrect: (grammarId: string, xpGain: number) => void;
   onRecordMistake?: (item: Omit<WeakSpotItem, "wrongCount" | "updatedAt">) => void;
 }
@@ -36,18 +57,43 @@ const CATEGORY_OPTIONS: ("Tất cả" | GrammarCategory)[] = [
 const HSK_OPTIONS: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
 
 export default function GrammarStudio({
+  grammarProgress,
+  onUpdateGrammarProgress,
   onExerciseCorrect,
   onRecordMistake,
 }: GrammarStudioProps) {
-  const [studioMode, setStudioMode] = useState<"grammar" | "confusing">("grammar");
+  const [studioMode, setStudioMode] = useState<"grammar" | "game" | "confusing">("grammar");
   const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
   const [categoryFilter, setCategoryFilter] = useState<"Tất cả" | GrammarCategory>("Tất cả");
   const [showMobileCategories, setShowMobileCategories] = useState(false);
   const [activeId, setActiveId] = useState<string>(GRAMMAR_POINTS[0].id);
   const [studyOpen, setStudyOpen] = useState<boolean>(false);
-  const [studyTab, setStudyTab] = useState<"formula" | "examples" | "practice">("formula");
+  const [studyTab, setStudyTab] = useState<"formula" | "examples" | "practice" | "game">("formula");
   const [completedIds, setCompletedIds] = useState<string[]>([]);
   const [exerciseIdx, setExerciseIdx] = useState<number>(0);
+
+  const getMasteryPct = (id: string) => {
+    const rec = grammarProgress?.[id];
+    if (rec) return rec.masteryPct;
+    return completedIds.includes(id) ? 40 : 0;
+  };
+
+  const grammarSummary = useMemo(() => {
+    let mastered = 0;
+    let inProgress = 0;
+    let totalPct = 0;
+    for (const p of GRAMMAR_POINTS) {
+      const pct = grammarProgress?.[p.id]?.masteryPct ?? (completedIds.includes(p.id) ? 40 : 0);
+      totalPct += pct;
+      if (pct >= 80) mastered += 1;
+      else if (pct > 0) inProgress += 1;
+    }
+    return {
+      mastered,
+      inProgress,
+      avgPct: Math.round(totalPct / Math.max(1, GRAMMAR_POINTS.length)),
+    };
+  }, [grammarProgress, completedIds]);
 
   // Reorder exercise state (indices into currentExercise.tokens)
   const [pickedTokenIndices, setPickedTokenIndices] = useState<number[]>([]);
@@ -95,9 +141,22 @@ export default function GrammarStudio({
     resetExerciseState();
     if (openStudy) {
       setStudyOpen(true);
+      onUpdateGrammarProgress?.(id, { formulaRead: true });
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
+
+  // Record reading formula/examples automatically once viewed in Focus Study
+  useEffect(() => {
+    if (studioMode !== "grammar") return;
+    const isDesktop = typeof window !== "undefined" && window.innerWidth >= 1024;
+    if (!studyOpen && !isDesktop) return;
+    if (studyTab === "formula" && !grammarProgress?.[activePoint.id]?.formulaRead) {
+      onUpdateGrammarProgress?.(activePoint.id, { formulaRead: true });
+    } else if (studyTab === "examples" && !grammarProgress?.[activePoint.id]?.examplesRead) {
+      onUpdateGrammarProgress?.(activePoint.id, { examplesRead: true });
+    }
+  }, [studioMode, studyOpen, studyTab, activePoint.id, grammarProgress, onUpdateGrammarProgress]);
 
   const handleOpenNextGrammar = () => {
     if (activeIndex + 1 < filteredPoints.length) {
@@ -114,6 +173,7 @@ export default function GrammarStudio({
     if (!completedIds.includes(grammarId)) {
       setCompletedIds((prev) => [...prev, grammarId]);
     }
+    onUpdateGrammarProgress?.(grammarId, { exerciseDelta: 1 });
     onExerciseCorrect(grammarId, 15);
   };
 
@@ -212,41 +272,62 @@ export default function GrammarStudio({
         </div>
 
         <div className="shrink-0 rounded-2xl border border-[#0F8B6D]/25 bg-[#E6F5F0] px-4 py-2 text-xs font-bold text-[#0B6650]">
-          Đã thực hành: {completedIds.length}/{GRAMMAR_POINTS.length} chủ điểm
+          Thành thạo: {grammarSummary.mastered}/{GRAMMAR_POINTS.length} · Trung bình {grammarSummary.avgPct}%
         </div>
       </div>
 
-      {/* Mode Switcher */}
-      <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+      {/* Mode Switcher (3 Modes: Ngữ pháp · Game Ngữ pháp · Từ dễ nhầm) */}
+      <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
         <button
           type="button"
           onClick={() => setStudioMode("grammar")}
-          className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl px-3 py-2 text-[13px] font-bold transition sm:px-4 sm:py-2.5 sm:text-sm ${
+          className={`inline-flex min-h-[42px] items-center justify-center gap-1 rounded-2xl px-2 py-2 text-xs font-bold transition sm:gap-1.5 sm:px-4 sm:py-2.5 sm:text-sm ${
             studioMode === "grammar"
               ? "bg-[#181A1F] text-white shadow-sm"
               : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
           }`}
         >
           <BookMarked className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="truncate sm:hidden">Ngữ pháp ({GRAMMAR_POINTS.length})</span>
-          <span className="hidden sm:inline">Ngữ pháp HSK 1–3 ({GRAMMAR_POINTS.length} điểm)</span>
+          <span className="truncate sm:hidden">Ngữ pháp</span>
+          <span className="hidden sm:inline">Ngữ pháp HSK 1–3 ({GRAMMAR_POINTS.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setStudioMode("game")}
+          className={`inline-flex min-h-[42px] items-center justify-center gap-1 rounded-2xl px-2 py-2 text-xs font-bold transition sm:gap-1.5 sm:px-4 sm:py-2.5 sm:text-sm ${
+            studioMode === "game"
+              ? "bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] text-white shadow-sm"
+              : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
+          }`}
+        >
+          <Gamepad2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="truncate sm:hidden">Game</span>
+          <span className="hidden sm:inline">🎮 Game Ngữ pháp (3 trò chơi)</span>
         </button>
         <button
           type="button"
           onClick={() => setStudioMode("confusing")}
-          className={`inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-2xl px-3 py-2 text-[13px] font-bold transition sm:px-4 sm:py-2.5 sm:text-sm ${
+          className={`inline-flex min-h-[42px] items-center justify-center gap-1 rounded-2xl px-2 py-2 text-xs font-bold transition sm:gap-1.5 sm:px-4 sm:py-2.5 sm:text-sm ${
             studioMode === "confusing"
               ? "bg-[#D93829] text-white shadow-sm"
               : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
           }`}
         >
           <Scale className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="truncate sm:hidden">Từ dễ nhầm ({CONFUSING_WORDS.length})</span>
-          <span className="hidden sm:inline">Phân biệt Từ Dễ Nhầm ({CONFUSING_WORDS.length} cặp)</span>
+          <span className="truncate sm:hidden">Dễ nhầm</span>
+          <span className="hidden sm:inline">Phân biệt Từ Dễ Nhầm ({CONFUSING_WORDS.length})</span>
         </button>
       </div>
 
-      {studioMode === "confusing" ? (
+      {studioMode === "game" ? (
+        <GrammarGameArena
+          points={filteredPoints.length > 0 ? filteredPoints : GRAMMAR_POINTS}
+          onGrammarGameWin={(gid, xp) => {
+            onUpdateGrammarProgress?.(gid, { gameWinDelta: 1 }, xp);
+          }}
+          onRecordMistake={onRecordMistake}
+        />
+      ) : studioMode === "confusing" ? (
         <div className="grid gap-5 md:grid-cols-2">
           {CONFUSING_WORDS.map((pair) => {
             const picked = confusingAnswers[pair.id];
@@ -361,6 +442,26 @@ export default function GrammarStudio({
         <>
       {/* Filters & Mobile Picker (Hidden on mobile when Focus Study is open so lesson sits at y ≈ 70px!) */}
       <div className={studyOpen ? "hidden space-y-3 lg:block" : "space-y-3"}>
+      {/* Overall Grammar Progress Bar */}
+      <div className="rounded-2xl border border-[#4F46E5]/15 bg-white px-3.5 py-2.5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+          <span className="text-[#181A1F]">
+            Tiến độ ngữ pháp HSK 1–3:{" "}
+            <span className="text-[#0F8B6D]">{grammarSummary.mastered}/{GRAMMAR_POINTS.length} thành thạo</span>
+            {grammarSummary.inProgress > 0 && (
+              <span className="text-[#4F46E5]"> · {grammarSummary.inProgress} đang học</span>
+            )}
+          </span>
+          <span className="font-mono-code text-[#4338CA]">{grammarSummary.avgPct}%</span>
+        </div>
+        <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-black/8">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-[#4F46E5] to-[#0F8B6D] transition-all duration-300"
+            style={{ width: `${Math.max(grammarSummary.avgPct, 3)}%` }}
+          />
+        </div>
+      </div>
+
       <div className="space-y-2 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:space-y-0">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Lọc ngữ pháp theo HSK">
           {HSK_OPTIONS.map((lvl) => {
@@ -461,7 +562,8 @@ export default function GrammarStudio({
             <ul className="max-h-[300px] space-y-2 overflow-y-auto pr-1 lg:max-h-[760px]">
               {filteredPoints.map((point) => {
                 const isSelected = point.id === activePoint.id;
-                const done = completedIds.includes(point.id);
+                const pct = getMasteryPct(point.id);
+                const done = pct >= 80;
                 return (
                   <li key={point.id} className="min-w-0">
                     <button
@@ -478,12 +580,18 @@ export default function GrammarStudio({
                         <span className="rounded-md bg-[#F3EEE5] px-2 py-0.5 text-[10px] font-bold text-[#1E3A5F]">
                           HSK {point.hsk} · {point.category}
                         </span>
-                        {done && (
-                          <CheckCircle2
-                            className="h-4 w-4 shrink-0 text-[#0F8B6D]"
-                            aria-label="Đã thực hành"
-                          />
-                        )}
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                            done
+                              ? "bg-[#E6F5F0] text-[#0B6650]"
+                              : pct > 0
+                                ? "bg-[#EEF2FF] text-[#4338CA]"
+                                : "bg-black/5 text-[#5A616E]"
+                          }`}
+                        >
+                          {done && <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                          {pct}%
+                        </span>
                       </div>
                       <p className="mt-1.5 text-sm font-extrabold text-[#181A1F]">
                         {point.title}
@@ -491,6 +599,14 @@ export default function GrammarStudio({
                       <p className="mt-0.5 truncate font-mono-code text-[11px] text-[#5A616E]">
                         {point.pattern}
                       </p>
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/8">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            done ? "bg-[#0F8B6D]" : "bg-[#4F46E5]"
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
                     </button>
                   </li>
                 );
@@ -531,18 +647,51 @@ export default function GrammarStudio({
                   {activePoint.summary}
                 </p>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStudyTab("formula");
-                    setStudyOpen(true);
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] px-4 py-3 text-sm font-extrabold text-white shadow-md transition active:scale-[0.98]"
-                >
-                  <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-                  Học bài này ({activePoint.examples.length} ví dụ &amp; bài tập)
-                </button>
+                {/* Per-point Mastery Progress */}
+                <div className="rounded-2xl bg-[#FAF8F4] px-3 py-2">
+                  <div className="flex items-center justify-between text-[11px] font-bold">
+                    <span className="text-[#5A616E]">Tiến độ câu ngữ pháp này</span>
+                    <span className="font-mono-code text-[#4338CA]">
+                      {getMasteryPct(activePoint.id)}%
+                    </span>
+                  </div>
+                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-black/8">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        getMasteryPct(activePoint.id) >= 80 ? "bg-[#0F8B6D]" : "bg-[#4F46E5]"
+                      }`}
+                      style={{ width: `${getMasteryPct(activePoint.id)}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudyTab("formula");
+                      setStudyOpen(true);
+                      onUpdateGrammarProgress?.(activePoint.id, { formulaRead: true });
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    className="col-span-2 flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] px-3 py-3 text-sm font-extrabold text-white shadow-md transition active:scale-[0.98]"
+                  >
+                    <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+                    Học bài này
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudyTab("game");
+                      setStudyOpen(true);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    className="flex min-h-[48px] items-center justify-center gap-1 rounded-2xl bg-[#181A1F] px-3 py-3 text-xs font-extrabold text-white transition active:scale-[0.98]"
+                  >
+                    <Gamepad2 className="h-4 w-4" aria-hidden="true" />
+                    Chơi
+                  </button>
+                </div>
               </div>
 
               {/* Quick Preview Deck of other Grammar Cards in this filter */}
@@ -553,6 +702,7 @@ export default function GrammarStudio({
                 <div className="space-y-2">
                   {filteredPoints.slice(0, 8).map((pt) => {
                     const isCurrent = pt.id === activePoint.id;
+                    const pct = getMasteryPct(pt.id);
                     return (
                       <div
                         key={pt.id}
@@ -568,10 +718,25 @@ export default function GrammarStudio({
                               HSK {pt.hsk}
                             </span>
                             <span className="text-[#0F8B6D]">{pt.examples.length} ví dụ</span>
+                            <span
+                              className={`ml-auto font-mono-code text-[11px] font-extrabold ${
+                                pct >= 80 ? "text-[#0B6650]" : pct > 0 ? "text-[#4338CA]" : "text-[#5A616E]"
+                              }`}
+                            >
+                              {pct}%
+                            </span>
                           </div>
                           <p className="mt-0.5 truncate text-sm font-extrabold text-[#181A1F]">
                             {pt.title}
                           </p>
+                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-black/8">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                pct >= 80 ? "bg-[#0F8B6D]" : "bg-[#4F46E5]"
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
                         </div>
                         <button
                           type="button"
@@ -615,19 +780,20 @@ export default function GrammarStudio({
               </button>
             </div>
 
-            {/* 3-Tab Instant Focus Switcher (Formula | 10+ Examples | Practice — Zero scrolling!) */}
-            <div className="grid grid-cols-3 gap-1 rounded-2xl border border-black/10 bg-white p-1">
+            {/* 4-Tab Instant Focus Switcher (Formula | 10+ Examples | Practice | Game — Zero scrolling!) */}
+            <div className="grid grid-cols-4 gap-1 rounded-2xl border border-black/10 bg-white p-1">
               {[
-                { id: "formula" as const, label: "Công thức & Bẫy" },
+                { id: "formula" as const, label: "Công thức" },
                 { id: "examples" as const, label: `Ví dụ (${activePoint.examples.length})` },
                 { id: "practice" as const, label: "Luyện tập" },
+                { id: "game" as const, label: "🎮 Game" },
               ].map((t) => (
                 <button
                   key={t.id}
                   type="button"
                   aria-pressed={studyTab === t.id}
                   onClick={() => setStudyTab(t.id)}
-                  className={`min-h-[42px] rounded-xl px-2 py-2 text-xs font-extrabold transition sm:text-[13px] ${
+                  className={`min-h-[42px] truncate rounded-xl px-1.5 py-2 text-[11px] font-extrabold transition sm:px-2 sm:text-[13px] ${
                     studyTab === t.id
                       ? "bg-[#4F46E5] text-white shadow-xs"
                       : "text-[#5A616E] hover:text-[#181A1F]"
@@ -636,6 +802,64 @@ export default function GrammarStudio({
                   {t.label}
                 </button>
               ))}
+            </div>
+
+            {/* Active Grammar Point Progress Strip */}
+            <div className="rounded-2xl border border-black/8 bg-white px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                <span className="text-[#181A1F]">
+                  Tiến độ bài này:{" "}
+                  <span className="font-mono-code text-[#4338CA]">
+                    {getMasteryPct(activePoint.id)}%
+                  </span>
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                  <span
+                    className={`rounded-full px-2 py-0.5 ${
+                      grammarProgress?.[activePoint.id]?.formulaRead
+                        ? "bg-[#E6F5F0] text-[#0B6650]"
+                        : "bg-black/5 text-[#5A616E]"
+                    }`}
+                  >
+                    {grammarProgress?.[activePoint.id]?.formulaRead ? "✓" : "○"} Công thức
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 ${
+                      grammarProgress?.[activePoint.id]?.examplesRead
+                        ? "bg-[#E6F5F0] text-[#0B6650]"
+                        : "bg-black/5 text-[#5A616E]"
+                    }`}
+                  >
+                    {grammarProgress?.[activePoint.id]?.examplesRead ? "✓" : "○"} Ví dụ
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 ${
+                      (grammarProgress?.[activePoint.id]?.exercisesDone ?? 0) > 0
+                        ? "bg-[#E6F5F0] text-[#0B6650]"
+                        : "bg-black/5 text-[#5A616E]"
+                    }`}
+                  >
+                    {(grammarProgress?.[activePoint.id]?.exercisesDone ?? 0) > 0 ? "✓" : "○"} Bài tập
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 ${
+                      (grammarProgress?.[activePoint.id]?.gameWins ?? 0) > 0
+                        ? "bg-[#E6F5F0] text-[#0B6650]"
+                        : "bg-black/5 text-[#5A616E]"
+                    }`}
+                  >
+                    {(grammarProgress?.[activePoint.id]?.gameWins ?? 0) > 0 ? "✓" : "○"} Game
+                  </span>
+                </div>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-black/8">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    getMasteryPct(activePoint.id) >= 80 ? "bg-[#0F8B6D]" : "bg-[#4F46E5]"
+                  }`}
+                  style={{ width: `${Math.max(getMasteryPct(activePoint.id), 4)}%` }}
+                />
+              </div>
             </div>
 
             {/* TAB 1: Formula + Vietnamese Trap */}
@@ -697,20 +921,70 @@ export default function GrammarStudio({
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
+                {/* Hướng dẫn học & Mẹo ghi nhớ 3 bước */}
+                <div className="rounded-2xl border border-[#4F46E5]/20 bg-[#EEF2FF]/65 p-4">
+                  <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#3730A3]">
+                    <Lightbulb className="h-4 w-4 text-[#4F46E5]" aria-hidden="true" />
+                    Hướng dẫn học &amp; Mẹo ghi nhớ nhanh (3 bước)
+                  </h3>
+                  <ol className="mt-2.5 space-y-2 text-[13px] leading-relaxed text-[#181A1F]">
+                    <li className="flex items-start gap-2">
+                      <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#4F46E5] text-[11px] font-extrabold text-white">
+                        1
+                      </span>
+                      <span>
+                        <strong>Nhớ khung xương:</strong> Đọc nhẩm khung{" "}
+                        <code className="rounded bg-white px-1.5 py-0.5 font-mono-code text-xs font-bold text-[#9A5511]">
+                          {activePoint.pattern}
+                        </code>{" "}
+                        rồi tự đặt 1 câu về bản thân.
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#D93829] text-[11px] font-extrabold text-white">
+                        2
+                      </span>
+                      <span>
+                        <strong>Tránh bẫy tiếng Việt:</strong> Ghi nhớ mẫu chuẩn{" "}
+                        <span lang="zh-Hans" className="font-hanzi text-base font-bold text-[#0B6650]">
+                          {cleanTrapRightForAudio}
+                        </span>{" "}
+                        thay vì dịch từng chữ từ tiếng Việt.
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0F8B6D] text-[11px] font-extrabold text-white">
+                        3
+                      </span>
+                      <span>
+                        <strong>Phản xạ qua Game:</strong> Nghe 3–5 ví dụ rồi bấm tab{" "}
+                        <strong>🎮 Game</strong> để hoàn thành 100% tiến độ nhớ lâu!
+                      </span>
+                    </li>
+                  </ol>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setStudyTab("examples")}
-                    className="min-h-[46px] rounded-2xl bg-[#181A1F] px-4 py-2.5 text-sm font-bold text-white"
+                    className="min-h-[46px] rounded-2xl bg-[#181A1F] px-3 py-2.5 text-xs font-bold text-white sm:text-sm"
                   >
-                    Xem {activePoint.examples.length} ví dụ →
+                    Ví dụ ({activePoint.examples.length}) →
                   </button>
                   <button
                     type="button"
                     onClick={() => setStudyTab("practice")}
-                    className="min-h-[46px] rounded-2xl bg-[#0F8B6D] px-4 py-2.5 text-sm font-bold text-white"
+                    className="min-h-[46px] rounded-2xl bg-[#0F8B6D] px-3 py-2.5 text-xs font-bold text-white sm:text-sm"
                   >
-                    Làm bài tập ngay →
+                    Bài tập →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStudyTab("game")}
+                    className="min-h-[46px] rounded-2xl bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] px-3 py-2.5 text-xs font-bold text-white sm:text-sm"
+                  >
+                    🎮 Chơi →
                   </button>
                 </div>
               </div>
@@ -736,7 +1010,7 @@ export default function GrammarStudio({
                           <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#EEF2FF] text-[10px] font-extrabold text-[#4338CA]">
                             {idx + 1}
                           </span>
-                          <p lang="zh-Hans" className="font-hanzi text-lg font-bold text-[#181A1F]">
+                          <p lang="zh-Hans" className="font-hanzi text-xl font-bold text-[#181A1F] sm:text-2xl">
                             {ex.hanzi}
                           </p>
                           {ex.highlight && (
@@ -1009,6 +1283,17 @@ export default function GrammarStudio({
               </div>
             )}
           </div>
+            )}
+            {/* TAB 4: Interactive Grammar Mini-Games focused on this point */}
+            {studyTab === "game" && (
+              <GrammarGameArena
+                points={filteredPoints.length > 0 ? filteredPoints : GRAMMAR_POINTS}
+                focusPoint={activePoint}
+                onGrammarGameWin={(gid, xp) => {
+                  onUpdateGrammarProgress?.(gid, { gameWinDelta: 1 }, xp);
+                }}
+                onRecordMistake={onRecordMistake}
+              />
             )}
           </div>
         </section>

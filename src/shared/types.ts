@@ -256,6 +256,15 @@ export interface FreeSpeechAnalysisResult {
   evaluatedBy: "live-mic" | "sample-demo";
 }
 
+export interface GrammarPointProgress {
+  formulaRead?: boolean;
+  examplesRead?: boolean;
+  exercisesDone: number;
+  gameWins: number;
+  masteryPct: number; // 0-100
+  updatedAt?: string;
+}
+
 export interface UserProgress {
   xp: number;
   streak: number;
@@ -268,6 +277,7 @@ export interface UserProgress {
   toneAccuracy: Record<ToneNumber, { correct: number; total: number }>;
   srs: Record<string, SRSCardState>;
   wrongWordIds?: string[];
+  grammarProgress?: Record<string, GrammarPointProgress>;
   weakSpots?: WeakSpotItem[];
   placedLevel?: 0 | 1 | 2 | 3;
   speechProfile?: SpeechSkillMetrics;
@@ -457,6 +467,7 @@ export interface UserRoadmapAnalytics {
 
 export type AppTab =
   | "dashboard"
+  | "games"
   | "speak"
   | "tones"
   | "grammar"

@@ -18,6 +18,7 @@ export interface VocabExtraGamesProps {
   mode: ExtraGameMode;
   pool: VocabCard[];
   allCards: VocabCard[];
+  autoAudio: boolean;
   getCardStatus: (cardId: string) => "wrong" | "mastered" | "new";
   onCorrect: (card: VocabCard, xp: number, label: string) => void;
   onWrong: (card: VocabCard) => void;
@@ -106,6 +107,7 @@ export function VocabExtraGames({
   mode,
   pool,
   allCards,
+  autoAudio,
   getCardStatus,
   onCorrect,
   onWrong,
@@ -201,31 +203,66 @@ export function VocabExtraGames({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, pool.length]);
 
-  // Countdown timer for True/False
+  // Auto-play audio on every new question when autoAudio is enabled!
+  useEffect(() => {
+    if (!autoAudio) return;
+    if (mode === "truefalse" && tfFeedback === null) {
+      void speakChinese(tf.card.hanzi, 0.92);
+    } else if (mode === "cloze" && clozePickedId === null) {
+      void speakChinese(cloze.card.exampleHanzi, 0.88);
+    } else if (mode === "rain" && !rainGameOver && rainFlash === null) {
+      void speakChinese(rain.target.hanzi, 0.92);
+    }
+  }, [
+    autoAudio,
+    mode,
+    tf.card.id,
+    tf.card.hanzi,
+    tfFeedback,
+    cloze.card.id,
+    cloze.card.exampleHanzi,
+    clozePickedId,
+    rain.target.id,
+    rain.target.hanzi,
+    rainGameOver,
+    rainFlash,
+  ]);
+
+  // Smooth 60 FPS requestAnimationFrame countdown for True/False
   useEffect(() => {
     if (mode !== "truefalse" || tfFeedback !== null) return;
-    const id = window.setInterval(() => {
+    let lastTs = performance.now();
+    let rafId = 0;
+    const tick = (now: number) => {
+      const dtTicks = Math.min(0.5, (now - lastTs) / 100);
+      lastTs = now;
       setTfTicks((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(id);
+        const next = Math.max(0, prev - dtTicks);
+        if (next === 0) {
           setTfFeedback("wrong");
           onWrong(tf.card);
           return 0;
         }
-        return prev - 1;
+        return next;
       });
-    }, 100);
-    return () => window.clearInterval(id);
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, tfFeedback, tf.card.id]);
 
-  // Falling animation for Rain game
+  // Smooth 60 FPS requestAnimationFrame falling animation for Rain game
   useEffect(() => {
     if (mode !== "rain" || rainGameOver || rainFlash !== null) return;
-    const id = window.setInterval(() => {
+    let lastTs = performance.now();
+    let rafId = 0;
+    const tick = (now: number) => {
+      const dtSec = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
       setRainProgress((prev) => {
-        if (prev >= 74) {
-          window.clearInterval(id);
+        const next = prev + dtSec * 14.5;
+        if (next >= 74) {
           setRainFlash("miss");
           onWrong(rain.target);
           setRainHearts((h) => {
@@ -235,10 +272,12 @@ export function VocabExtraGames({
           });
           return 74;
         }
-        return prev + 1.8;
+        return next;
       });
-    }, 120);
-    return () => window.clearInterval(id);
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, rainGameOver, rainFlash, rain.target.id]);
 
@@ -587,7 +626,7 @@ export function VocabExtraGames({
         ) : (
           <>
             {rain.bubbles.map((b) => {
-              const topVal = Math.min(76, rainProgress + b.offsetY);
+              const yPx = Math.min(182, ((rainProgress + b.offsetY) / 100) * 240);
               const isTarget = b.card.id === rain.target.id;
               return (
                 <button
@@ -595,10 +634,15 @@ export function VocabExtraGames({
                   type="button"
                   onClick={() => handleRainBubbleTap(b.card)}
                   lang="zh-Hans"
-                  style={{ left: `${b.leftPct}%`, top: `${topVal}%` }}
-                  className={`absolute flex min-h-[54px] min-w-[66px] items-center justify-center rounded-2xl bg-gradient-to-br px-2.5 py-2 font-hanzi text-xl font-extrabold text-white shadow-lg ring-2 ring-white/25 transition-transform active:scale-90 ${
+                  style={{
+                    left: `${b.leftPct}%`,
+                    top: 0,
+                    transform: `translate3d(0, ${yPx.toFixed(1)}px, 0)`,
+                    willChange: "transform",
+                  }}
+                  className={`absolute flex min-h-[58px] min-w-[70px] items-center justify-center rounded-2xl bg-gradient-to-br px-3 py-2 font-hanzi text-2xl font-extrabold text-white shadow-lg ring-2 ring-white/25 active:scale-90 ${
                     rainFlash === "hit" && isTarget
-                      ? "scale-110 from-[#10B981] to-[#059669] ring-white"
+                      ? "from-[#10B981] to-[#059669] ring-white"
                       : rainFlash === "miss" && isTarget
                         ? "from-[#10B981] to-[#059669] ring-[#F4B942]"
                         : b.colorCls

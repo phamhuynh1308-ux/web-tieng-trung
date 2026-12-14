@@ -6,6 +6,7 @@ import {
   BookText,
   Compass,
   Flame,
+  Gamepad2,
   GraduationCap,
   LayoutGrid,
   Layers,
@@ -33,6 +34,8 @@ import type {
 } from "../shared/types";
 import type { SpeakStudioMode } from "./components/PronunciationCoach";
 import type { VoiceAssessmentSummary } from "./components/VoiceAssessmentRunner";
+import type { GrammarProgressPatch } from "./components/GrammarStudio";
+import { VOCAB_CARDS } from "../shared/curriculum";
 import {
   calculateNextSRS,
   loadProgress,
@@ -51,6 +54,7 @@ import {
 import FlashcardsSRS from "./components/FlashcardsSRS";
 
 const DashboardAndLessons = lazy(() => import("./components/DashboardAndLessons"));
+const VocabGameStudio = lazy(() => import("./components/VocabGameStudio"));
 const PronunciationCoach = lazy(() => import("./components/PronunciationCoach"));
 const ToneTrainer = lazy(() => import("./components/ToneTrainer"));
 const GrammarStudio = lazy(() => import("./components/GrammarStudio"));
@@ -79,6 +83,13 @@ const NAV_ITEMS: NavItem[] = [
     shortLabel: "Từ vựng",
     pageTitle: "Thẻ lật Từ vựng HSK & Đọc phát âm",
     icon: Layers,
+  },
+  {
+    id: "games",
+    label: "Trò chơi",
+    shortLabel: "Trò chơi",
+    pageTitle: "Kho 10 Trò chơi Từ vựng & Pinyin",
+    icon: Gamepad2,
   },
   {
     id: "grammar",
@@ -461,6 +472,63 @@ export default function App() {
         xpEarned: xpGain,
         durationSec: 60,
       }
+    );
+  };
+
+  const handleUpdateGrammarProgress = (
+    grammarId: string,
+    patch: GrammarProgressPatch,
+    xpGain?: number
+  ) => {
+    const nowIso = new Date().toISOString();
+    updateProgress(
+      (prev) => {
+        const current = prev.grammarProgress?.[grammarId] ?? {
+          formulaRead: false,
+          examplesRead: false,
+          exercisesDone: 0,
+          gameWins: 0,
+          masteryPct: 0,
+          updatedAt: nowIso,
+        };
+        const formulaRead = current.formulaRead || Boolean(patch.formulaRead);
+        const examplesRead = current.examplesRead || Boolean(patch.examplesRead);
+        const exercisesDone = current.exercisesDone + (patch.exerciseDelta ?? 0);
+        const gameWins = current.gameWins + (patch.gameWinDelta ?? 0);
+        const masteryPct = Math.min(
+          100,
+          (formulaRead ? 20 : 0) +
+            (examplesRead ? 20 : 0) +
+            Math.min(2, exercisesDone) * 20 +
+            (gameWins >= 1 ? 20 : 0)
+        );
+        return {
+          ...prev,
+          xp: prev.xp + (xpGain ?? 0),
+          grammarProgress: {
+            ...(prev.grammarProgress ?? {}),
+            [grammarId]: {
+              formulaRead,
+              examplesRead,
+              exercisesDone,
+              gameWins,
+              masteryPct,
+              updatedAt: nowIso,
+            },
+          },
+        };
+      },
+      xpGain ? `Game ngữ pháp chuẩn xác · +${xpGain} XP!` : undefined,
+      xpGain
+        ? {
+            activityType: "grammar",
+            stage: 2,
+            title: "Thắng 1 lượt Game Ngữ pháp HSK",
+            score: 100,
+            xpEarned: xpGain,
+            durationSec: 30,
+          }
+        : undefined
     );
   };
 
@@ -898,8 +966,21 @@ export default function App() {
           )}
           {activeTab === "grammar" && (
             <GrammarStudio
+              grammarProgress={progress.grammarProgress}
+              onUpdateGrammarProgress={handleUpdateGrammarProgress}
               onExerciseCorrect={handleGrammarCorrect}
               onRecordMistake={handleRecordMistake}
+            />
+          )}
+          {activeTab === "games" && (
+            <VocabGameStudio
+              cards={VOCAB_CARDS}
+              srsState={progress.srs}
+              wrongWordIds={progress.wrongWordIds ?? []}
+              onRateCard={handleRateCard}
+              onEarnXp={handleEarnXp}
+              onMarkWrongWord={handleMarkWrongWord}
+              onResolveWrongWord={handleResolveWrongWord}
             />
           )}
           {activeTab === "read" && (
@@ -1012,7 +1093,7 @@ export default function App() {
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2.5">
-              {(["dashboard", "tones", "write", "roleplay"] as AppTab[]).map((tabId) => {
+              {(["speak", "dashboard", "tones", "write", "roleplay"] as AppTab[]).map((tabId) => {
                 const item = NAV_ITEMS.find((n) => n.id === tabId)!;
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
@@ -1064,13 +1145,13 @@ export default function App() {
         </div>
       )}
 
-      {/* Mobile Bottom Navigation (5 crisp fixed slots: Từ vựng · Ngữ pháp · Truyện · Phát âm · Thêm) */}
+      {/* Mobile Bottom Navigation (5 native-app slots: Từ vựng · Trò chơi · Ngữ pháp · Truyện · Thêm) */}
       <nav
         aria-label="Điều hướng di động"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-black/10 bg-[#FAF8F4]/95 backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-black/10 bg-[#FAF8F4]/95 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
       >
         <ul className="grid grid-cols-5 items-center px-1 py-1.5">
-          {(["flashcards", "grammar", "read", "speak"] as AppTab[]).map((tabId) => {
+          {(["flashcards", "games", "grammar", "read"] as AppTab[]).map((tabId) => {
             const item = NAV_ITEMS.find((n) => n.id === tabId)!;
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -1102,6 +1183,7 @@ export default function App() {
               onClick={() => setShowMobileMore((v) => !v)}
               className={`flex min-h-[54px] w-full flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-bold transition ${
                 showMobileMore ||
+                activeTab === "speak" ||
                 activeTab === "dashboard" ||
                 activeTab === "tones" ||
                 activeTab === "write" ||

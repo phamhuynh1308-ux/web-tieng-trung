@@ -28,6 +28,13 @@
     background-color: var(--color-paper);
     color: var(--color-ink);
     scroll-behavior: smooth;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a {
+    touch-action: manipulation;
   }
 
   :where(a:any-link, button, input, select, textarea, [tabindex]):focus-visible {
