@@ -1,8 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
+  ArrowLeft,
+  CheckCircle2,
+  KeyRound,
   Lock,
   LogIn,
   Mail,
+  Send,
   ShieldCheck,
   Target,
   User,
@@ -14,7 +18,12 @@ import type {
   UserProgress,
   UserRoadmapAnalytics,
 } from "../../shared/types";
-import { loginUserAccount, registerUserAccount } from "../lib/authApi";
+import {
+  confirmPasswordResetOtp,
+  loginUserAccount,
+  registerUserAccount,
+  requestPasswordResetOtp,
+} from "../lib/authApi";
 
 interface AuthModalProps {
   defaultMode?: "login" | "register";
@@ -33,19 +42,70 @@ export default function AuthModal({
   onClose,
   onAuthenticated,
 }: AuthModalProps) {
-  const [mode, setMode] = useState<"login" | "register">(defaultMode);
+  const [mode, setMode] = useState<"login" | "register" | "forgot">(defaultMode);
+  const [forgotStep, setForgotStep] = useState<"email" | "otp">("email");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [targetHsk, setTargetHsk] = useState<1 | 2 | 3>(1);
   const [dailyGoalMinutes, setDailyGoalMinutes] = useState<number>(15);
   const [carryGuestProgress, setCarryGuestProgress] = useState<boolean>(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [infoMessage, setInfoMessage] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [resendCooldown]);
+
+  const handleSendOtp = async () => {
+    setError("");
+    setInfoMessage("");
+    setBusy(true);
+    const res = await requestPasswordResetOtp(email.trim());
+    setBusy(false);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setInfoMessage(res.message);
+    setForgotStep("otp");
+    setResendCooldown(45);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setInfoMessage("");
+
+    if (mode === "forgot") {
+      if (forgotStep === "email") {
+        await handleSendOtp();
+        return;
+      }
+      setBusy(true);
+      const res = await confirmPasswordResetOtp({
+        email: email.trim(),
+        otp: otp.trim(),
+        newPassword,
+      });
+      setBusy(false);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      onAuthenticated(res.user, res.progress, res.analytics);
+      onClose();
+      return;
+    }
+
     setBusy(true);
 
     if (mode === "register") {
@@ -120,40 +180,71 @@ export default function AuthModal({
 
         <div className="space-y-4 p-6">
           {/* Mode Tabs */}
-          <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-black/10 bg-white p-1">
-            <button
-              type="button"
-              aria-pressed={mode === "login"}
-              onClick={() => {
-                setMode("login");
-                setError("");
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
-                mode === "login"
-                  ? "bg-[#181A1F] text-white"
-                  : "text-[#5A616E] hover:text-[#181A1F]"
-              }`}
-            >
-              <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-              Đăng nhập
-            </button>
-            <button
-              type="button"
-              aria-pressed={mode === "register"}
-              onClick={() => {
-                setMode("register");
-                setError("");
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
-                mode === "register"
-                  ? "bg-[#D93829] text-white"
-                  : "text-[#5A616E] hover:text-[#181A1F]"
-              }`}
-            >
-              <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-              Tạo tài khoản
-            </button>
-          </div>
+          {mode !== "forgot" ? (
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-black/10 bg-white p-1">
+              <button
+                type="button"
+                aria-pressed={mode === "login"}
+                onClick={() => {
+                  setMode("login");
+                  setError("");
+                  setInfoMessage("");
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+                  mode === "login"
+                    ? "bg-[#181A1F] text-white"
+                    : "text-[#5A616E] hover:text-[#181A1F]"
+                }`}
+              >
+                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                Đăng nhập
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === "register"}
+                onClick={() => {
+                  setMode("register");
+                  setError("");
+                  setInfoMessage("");
+                }}
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+                  mode === "register"
+                    ? "bg-[#D93829] text-white"
+                    : "text-[#5A616E] hover:text-[#181A1F]"
+                }`}
+              >
+                <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                Tạo tài khoản
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between rounded-2xl border border-[#4F46E5]/20 bg-[#EEF2FF] px-3.5 py-2.5">
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-[#4F46E5]" aria-hidden="true" />
+                <div>
+                  <p className="text-xs font-extrabold text-[#3730A3]">
+                    Quên mật khẩu · Xác thực OTP
+                  </p>
+                  <p className="text-[11px] text-[#4338CA]">
+                    Gửi mã 6 chữ số qua Cloudflare Email Sending
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("login");
+                  setForgotStep("email");
+                  setError("");
+                  setInfoMessage("");
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-[#181A1F] ring-1 ring-black/10 hover:bg-[#FAF8F4]"
+              >
+                <ArrowLeft className="h-3 w-3" aria-hidden="true" />
+                Đăng nhập
+              </button>
+            </div>
+          )}
 
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
             {mode === "register" && (
@@ -183,7 +274,7 @@ export default function AuthModal({
 
             <div>
               <label htmlFor="auth-email" className="block text-xs font-bold text-[#181A1F]">
-                Email đăng nhập
+                {mode === "forgot" ? "Email đã đăng ký tài khoản" : "Email đăng nhập"}
               </label>
               <div className="mt-1 flex items-center gap-2 rounded-xl border border-black/12 bg-white px-3.5 py-2.5 focus-within:border-[#D93829]">
                 <Mail className="h-4 w-4 text-[#5A616E]" aria-hidden="true" />
@@ -192,33 +283,106 @@ export default function AuthModal({
                   type="email"
                   required
                   autoComplete="email"
+                  readOnly={mode === "forgot" && forgotStep === "otp"}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="tenban@gmail.com"
-                  className="w-full bg-transparent text-sm text-[#181A1F] outline-none"
+                  className="w-full bg-transparent text-sm text-[#181A1F] outline-none read-only:opacity-70"
                 />
               </div>
             </div>
 
-            <div>
-              <label htmlFor="auth-password" className="block text-xs font-bold text-[#181A1F]">
-                Mật khẩu {mode === "register" && "(tối thiểu 6 ký tự)"}
-              </label>
-              <div className="mt-1 flex items-center gap-2 rounded-xl border border-black/12 bg-white px-3.5 py-2.5 focus-within:border-[#D93829]">
-                <Lock className="h-4 w-4 text-[#5A616E]" aria-hidden="true" />
-                <input
-                  id="auth-password"
-                  type="password"
-                  required
-                  minLength={6}
-                  autoComplete={mode === "register" ? "new-password" : "current-password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full bg-transparent text-sm text-[#181A1F] outline-none"
-                />
+            {mode !== "forgot" && (
+              <div>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="auth-password" className="block text-xs font-bold text-[#181A1F]">
+                    Mật khẩu {mode === "register" && "(tối thiểu 6 ký tự)"}
+                  </label>
+                  {mode === "login" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("forgot");
+                        setForgotStep("email");
+                        setError("");
+                        setInfoMessage("");
+                      }}
+                      className="text-xs font-bold text-[#4F46E5] hover:underline"
+                    >
+                      Quên mật khẩu?
+                    </button>
+                  )}
+                </div>
+                <div className="mt-1 flex items-center gap-2 rounded-xl border border-black/12 bg-white px-3.5 py-2.5 focus-within:border-[#D93829]">
+                  <Lock className="h-4 w-4 text-[#5A616E]" aria-hidden="true" />
+                  <input
+                    id="auth-password"
+                    type="password"
+                    required
+                    minLength={6}
+                    autoComplete={mode === "register" ? "new-password" : "current-password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full bg-transparent text-sm text-[#181A1F] outline-none"
+                  />
+                </div>
               </div>
-            </div>
+            )}
+
+            {mode === "forgot" && forgotStep === "otp" && (
+              <>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="auth-otp" className="block text-xs font-bold text-[#181A1F]">
+                      Mã OTP 6 chữ số
+                    </label>
+                    <button
+                      type="button"
+                      disabled={busy || resendCooldown > 0}
+                      onClick={() => void handleSendOtp()}
+                      className="text-[11px] font-bold text-[#4F46E5] disabled:opacity-50"
+                    >
+                      {resendCooldown > 0 ? `Gửi lại sau ${resendCooldown}s` : "Gửi lại mã OTP"}
+                    </button>
+                  </div>
+                  <div className="mt-1 rounded-xl border-2 border-[#4F46E5]/30 bg-white px-3.5 py-2.5 focus-within:border-[#4F46E5]">
+                    <input
+                      id="auth-otp"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]{6}"
+                      required
+                      maxLength={6}
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="000000"
+                      className="w-full bg-transparent text-center font-mono-code text-2xl font-extrabold tracking-[0.4em] text-[#181A1F] outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="auth-new-password" className="block text-xs font-bold text-[#181A1F]">
+                    Mật khẩu mới (tối thiểu 6 ký tự)
+                  </label>
+                  <div className="mt-1 flex items-center gap-2 rounded-xl border border-black/12 bg-white px-3.5 py-2.5 focus-within:border-[#4F46E5]">
+                    <Lock className="h-4 w-4 text-[#5A616E]" aria-hidden="true" />
+                    <input
+                      id="auth-new-password"
+                      type="password"
+                      required
+                      minLength={6}
+                      autoComplete="new-password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Nhập mật khẩu mới"
+                      className="w-full bg-transparent text-sm text-[#181A1F] outline-none"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
 
             {mode === "register" && (
               <>
@@ -289,6 +453,16 @@ export default function AuthModal({
               </span>
             </p>
 
+            {infoMessage && (
+              <p
+                role="status"
+                className="flex items-start gap-2 rounded-xl border border-[#0F8B6D]/30 bg-[#E6F5F0] px-3.5 py-2.5 text-xs font-bold text-[#0B6650]"
+              >
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{infoMessage}</span>
+              </p>
+            )}
+
             {error && (
               <p
                 role="alert"
@@ -301,13 +475,24 @@ export default function AuthModal({
             <button
               type="submit"
               disabled={busy}
-              className="w-full rounded-full bg-[#D93829] px-5 py-3 text-xs font-bold text-white shadow-sm hover:bg-[#B42619] disabled:opacity-50"
+              className={`inline-flex w-full items-center justify-center gap-1.5 rounded-full px-5 py-3 text-xs font-bold text-white shadow-sm disabled:opacity-50 ${
+                mode === "forgot"
+                  ? "bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] hover:opacity-95"
+                  : "bg-[#D93829] hover:bg-[#B42619]"
+              }`}
             >
+              {mode === "forgot" && forgotStep === "email" && (
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
               {busy
                 ? "Đang xử lý..."
-                : mode === "register"
-                  ? "Tạo tài khoản & Bắt đầu theo dõi lộ trình"
-                  : "Đăng nhập vào lộ trình của tôi"}
+                : mode === "forgot"
+                  ? forgotStep === "email"
+                    ? "Gửi mã OTP 6 chữ số qua Email"
+                    : "Xác nhận OTP & Đặt lại mật khẩu"
+                  : mode === "register"
+                    ? "Tạo tài khoản & Bắt đầu theo dõi lộ trình"
+                    : "Đăng nhập vào lộ trình của tôi"}
             </button>
           </form>
         </div>

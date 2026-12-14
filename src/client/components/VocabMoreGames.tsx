@@ -96,7 +96,7 @@ interface BlitzRound {
   options: VocabCard[];
 }
 
-const ARENA_HEIGHT = 250;
+const ARENA_HEIGHT = 440;
 
 export function VocabMoreGames({
   mode,
@@ -384,7 +384,7 @@ export function VocabMoreGames({
   if (mode === "bubbles") {
     const pill = statusPill(getCardStatus(wave.target.id));
     return (
-      <div className="studio-card space-y-3 rounded-3xl p-4 sm:p-5">
+      <div className="studio-card flex min-h-[70dvh] flex-col justify-between gap-3 rounded-3xl p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             {[0, 1, 2].map((i) => (
@@ -428,8 +428,8 @@ export function VocabMoreGames({
         </div>
 
         <div
-          className="relative overflow-hidden rounded-2xl bg-gradient-to-t from-[#0f172a] via-[#134e4a] to-[#1e1b4b] shadow-inner select-none"
-          style={{ height: `${ARENA_HEIGHT}px` }}
+          className="relative flex-1 overflow-hidden rounded-2xl bg-gradient-to-t from-[#0f172a] via-[#134e4a] to-[#1e1b4b] shadow-inner select-none"
+          style={{ minHeight: `${ARENA_HEIGHT}px` }}
         >
           {bubbleOver ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center text-white">
@@ -506,7 +506,7 @@ export function VocabMoreGames({
   if (mode === "scramble") {
     const pill = statusPill(getCardStatus(scramble.card.id));
     return (
-      <div className="studio-card space-y-4 rounded-3xl p-4 text-center sm:p-6">
+      <div className="studio-card flex min-h-[70dvh] flex-col justify-between gap-4 rounded-3xl p-4 text-center sm:p-7">
         <div className="flex items-center justify-between gap-2 text-xs font-bold">
           <div className="flex items-center gap-1.5">
             <span className="rounded-full bg-[#EEF2FF] px-2.5 py-0.5 text-[#4338CA]">
@@ -623,7 +623,7 @@ export function VocabMoreGames({
   const pctLeft = (blitzMsLeft / 45000) * 100;
 
   return (
-    <div className="studio-card space-y-3.5 rounded-3xl p-4 text-center sm:p-6">
+    <div className="studio-card flex min-h-[70dvh] flex-col justify-between gap-4 rounded-3xl p-4 text-center sm:p-7">
       <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
         <div className="flex items-center gap-2">
           <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF3E3] px-2.5 py-1 text-[#9A5511]">
@@ -684,18 +684,18 @@ export function VocabMoreGames({
         </div>
       ) : (
         <>
-          <div className="rounded-2xl bg-[#FAF8F4] px-4 py-4">
-            <p lang="zh-Hans" className="font-hanzi text-6xl font-extrabold leading-tight text-[#181A1F]">
+          <div className="flex flex-1 flex-col items-center justify-center rounded-3xl bg-[#FAF8F4] px-4 py-6">
+            <p lang="zh-Hans" className="font-hanzi text-7xl font-extrabold leading-tight text-[#181A1F]">
               {blitz.target.hanzi}
             </p>
-            <div className="mt-1.5 flex items-center justify-center gap-2">
-              <span className="font-mono-code text-lg font-bold text-[#1E3A5F]">
+            <div className="mt-2 flex items-center justify-center gap-2">
+              <span className="font-mono-code text-xl font-bold text-[#1E3A5F]">
                 {blitz.target.pinyin}
               </span>
               <button
                 type="button"
                 onClick={() => void speakChinese(blitz.target.hanzi, 0.95)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#D93829] ring-1 ring-black/10"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#D93829] ring-1 ring-black/10"
                 aria-label={`Nghe ${blitz.target.hanzi}`}
               >
                 <Volume2 className="h-4 w-4" aria-hidden="true" />
@@ -703,7 +703,7 @@ export function VocabMoreGames({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-3">
             {blitz.options.map((opt) => {
               const isRight = opt.id === blitz.target.id;
               let cls = "border-black/10 bg-white text-[#181A1F] hover:border-[#4F46E5]";
@@ -717,7 +717,7 @@ export function VocabMoreGames({
                   type="button"
                   disabled={blitzFeedback !== null}
                   onClick={() => handleBlitzPick(opt)}
-                  className={`flex min-h-[60px] items-center justify-center rounded-2xl border-2 px-3 py-2.5 text-center text-sm font-extrabold leading-snug transition active:scale-95 ${cls}`}
+                  className={`flex min-h-[76px] items-center justify-center rounded-2xl border-2 px-3 py-3 text-center text-base font-extrabold leading-snug transition active:scale-95 ${cls}`}
                 >
                   {blitzFeedback === "hit" && isRight && (
                     <CheckCircle2 className="mr-1.5 h-4 w-4 shrink-0" aria-hidden="true" />

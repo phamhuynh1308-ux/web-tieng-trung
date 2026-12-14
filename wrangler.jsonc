@@ -17,6 +17,15 @@
       "migrations_dir": "migrations"
     }
   ],
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
+  "vars": {
+    "EMAIL_FROM": "noreply@hannguspeak.com",
+    "EMAIL_FROM_NAME": "HánNgữ Speak"
+  },
   "observability": {
     "enabled": true,
     "logs": {

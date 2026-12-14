@@ -207,6 +207,89 @@ export async function changeUserPassword(params: {
   }
 }
 
+export async function requestPasswordResetOtp(
+  email: string
+): Promise<
+  | { ok: true; message: string; expiresInSec: number }
+  | { ok: false; error: string; code?: string }
+> {
+  try {
+    const resp = await fetch("/api/auth/forgot-password", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    const data = (await resp.json()) as {
+      ok?: boolean;
+      message?: string;
+      expiresInSec?: number;
+      error?: string;
+      code?: string;
+    };
+    if (!resp.ok || !data.ok) {
+      return {
+        ok: false,
+        error: data.error || "Không gửi được mã OTP lúc này.",
+        code: data.code,
+      };
+    }
+    return {
+      ok: true,
+      message:
+        data.message ||
+        "Đã gửi mã OTP 6 chữ số tới email của bạn. Mã có hiệu lực trong 10 phút.",
+      expiresInSec: data.expiresInSec ?? 600,
+    };
+  } catch {
+    return { ok: false, error: "Không thể kết nối máy chủ Cloudflare." };
+  }
+}
+
+export async function confirmPasswordResetOtp(params: {
+  email: string;
+  otp: string;
+  newPassword: string;
+}): Promise<
+  | {
+      ok: true;
+      message: string;
+      user: AuthUser;
+      progress: UserProgress;
+      analytics: UserRoadmapAnalytics;
+    }
+  | { ok: false; error: string }
+> {
+  try {
+    const resp = await fetch("/api/auth/reset-password", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+    const data = (await resp.json()) as {
+      ok?: boolean;
+      message?: string;
+      user?: AuthUser;
+      progress?: Partial<UserProgress>;
+      analytics?: UserRoadmapAnalytics;
+      error?: string;
+    };
+    if (!resp.ok || !data.ok || !data.user || !data.progress || !data.analytics) {
+      return { ok: false, error: data.error || "Mã OTP không hợp lệ hoặc đã hết hạn." };
+    }
+    return {
+      ok: true,
+      message: data.message || "Đặt lại mật khẩu thành công!",
+      user: data.user,
+      progress: mergeWithDefaults(data.progress),
+      analytics: data.analytics,
+    };
+  } catch {
+    return { ok: false, error: "Không thể kết nối máy chủ Cloudflare." };
+  }
+}
+
 export async function claimAdminRole(): Promise<
   { ok: true; user: AuthUser } | { ok: false; error: string }
 > {

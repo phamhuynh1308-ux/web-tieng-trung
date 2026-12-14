@@ -349,7 +349,7 @@ export function VocabExtraGames({
     const pill = statusPill(getCardStatus(tf.card.id));
     const secStr = (tfTicks / 10).toFixed(1);
     return (
-      <div className="studio-card space-y-3.5 rounded-3xl p-4 text-center sm:p-6">
+      <div className="studio-card flex min-h-[70dvh] flex-col justify-between gap-4 rounded-3xl p-4 text-center sm:p-7">
         <div className="flex items-center justify-between gap-2 text-xs font-bold">
           <div className="flex items-center gap-1.5">
             <span className="rounded-full bg-[#EEF2FF] px-2.5 py-0.5 text-[#4338CA]">
@@ -368,7 +368,7 @@ export function VocabExtraGames({
         </div>
 
         {/* Countdown Progress Bar */}
-        <div className="h-2 overflow-hidden rounded-full bg-black/8">
+        <div className="h-2.5 overflow-hidden rounded-full bg-black/8">
           <div
             className={`h-full rounded-full transition-all duration-100 ${
               tfTicks <= 25
@@ -380,18 +380,18 @@ export function VocabExtraGames({
         </div>
 
         {/* Word + Candidate Meaning */}
-        <div className="rounded-2xl bg-[#FAF8F4] px-4 py-4">
-          <p lang="zh-Hans" className="font-hanzi text-5xl font-extrabold text-[#181A1F]">
+        <div className="flex flex-1 flex-col justify-center rounded-3xl bg-[#FAF8F4] px-4 py-6">
+          <p lang="zh-Hans" className="font-hanzi text-6xl font-extrabold text-[#181A1F] sm:text-7xl">
             {tf.card.hanzi}
           </p>
-          <div className="mt-1.5 flex items-center justify-center gap-2">
-            <span className="font-mono-code text-lg font-bold text-[#1E3A5F]">
+          <div className="mt-2 flex items-center justify-center gap-2">
+            <span className="font-mono-code text-xl font-bold text-[#1E3A5F]">
               {tf.card.pinyin}
             </span>
             <button
               type="button"
               onClick={() => void speakChinese(tf.card.hanzi, 0.9)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#D93829] ring-1 ring-black/10"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#D93829] ring-1 ring-black/10"
               aria-label={`Nghe ${tf.card.hanzi}`}
             >
               <Volume2 className="h-4 w-4" aria-hidden="true" />
@@ -399,7 +399,7 @@ export function VocabExtraGames({
           </div>
 
           <div
-            className={`mt-3 rounded-2xl border-2 px-3.5 py-3 transition ${
+            className={`mt-4 rounded-2xl border-2 px-4 py-4 transition ${
               tfFeedback === "correct"
                 ? "border-[#0F8B6D] bg-[#E6F5F0] text-[#0B6650]"
                 : tfFeedback === "wrong"
@@ -410,9 +410,9 @@ export function VocabExtraGames({
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#5A616E]">
               Nghĩa này đúng hay sai?
             </p>
-            <p className="mt-1 text-lg font-extrabold">{tf.shownMeaning}</p>
+            <p className="mt-1.5 text-2xl font-extrabold">{tf.shownMeaning}</p>
             {tfFeedback === "wrong" && (
-              <p className="mt-1 text-xs font-bold text-[#0B6650]">
+              <p className="mt-1.5 text-sm font-bold text-[#0B6650]">
                 Nghĩa chuẩn: {tf.card.vietnamese} ({tf.card.hanViet})
               </p>
             )}
@@ -428,9 +428,9 @@ export function VocabExtraGames({
               setTfTicks(80);
               setTfFeedback(null);
             }}
-            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#181A1F] px-4 py-3 text-sm font-extrabold text-white"
+            className="flex min-h-[58px] w-full items-center justify-center gap-2 rounded-2xl bg-[#181A1F] px-4 py-3 text-base font-extrabold text-white"
           >
-            <Zap className="h-4 w-4 text-[#F4B942]" aria-hidden="true" />
+            <Zap className="h-5 w-5 text-[#F4B942]" aria-hidden="true" />
             Đã lưu vào Cần ôn · Câu tiếp theo →
           </button>
         ) : (
@@ -439,18 +439,18 @@ export function VocabExtraGames({
               type="button"
               disabled={tfFeedback !== null}
               onClick={() => handleTrueFalsePick(false)}
-              className="inline-flex min-h-[54px] items-center justify-center gap-2 rounded-2xl border-2 border-[#D93829]/30 bg-[#FDECEB] px-4 py-3 text-base font-extrabold text-[#A12317] transition hover:bg-[#fbdad7] active:scale-95"
+              className="inline-flex min-h-[72px] items-center justify-center gap-2 rounded-2xl border-2 border-[#D93829]/30 bg-[#FDECEB] px-4 py-3 text-xl font-extrabold text-[#A12317] transition hover:bg-[#fbdad7] active:scale-95"
             >
-              <XCircle className="h-5 w-5" aria-hidden="true" />
+              <XCircle className="h-6 w-6" aria-hidden="true" />
               SAI
             </button>
             <button
               type="button"
               disabled={tfFeedback !== null}
               onClick={() => handleTrueFalsePick(true)}
-              className="inline-flex min-h-[54px] items-center justify-center gap-2 rounded-2xl bg-[#0F8B6D] px-4 py-3 text-base font-extrabold text-white shadow-sm transition hover:bg-[#0B6F57] active:scale-95"
+              className="inline-flex min-h-[72px] items-center justify-center gap-2 rounded-2xl bg-[#0F8B6D] px-4 py-3 text-xl font-extrabold text-white shadow-sm transition hover:bg-[#0B6F57] active:scale-95"
             >
-              <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+              <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
               ĐÚNG
             </button>
           </div>
@@ -466,7 +466,7 @@ export function VocabExtraGames({
     const isRight = clozePickedId === cloze.card.id;
 
     return (
-      <div className="studio-card space-y-3.5 rounded-3xl p-4 sm:p-6">
+      <div className="studio-card flex min-h-[70dvh] flex-col justify-between gap-4 rounded-3xl p-4 sm:p-7">
         <div className="flex items-center justify-between gap-2 text-xs font-bold">
           <div className="flex items-center gap-1.5">
             <span className="rounded-full bg-[#EEF2FF] px-2.5 py-0.5 text-[#4338CA]">
@@ -551,7 +551,7 @@ export function VocabExtraGames({
   const rainPill = statusPill(getCardStatus(rain.target.id));
 
   return (
-    <div className="studio-card space-y-3 rounded-3xl p-4 sm:p-5">
+    <div className="studio-card flex min-h-[70dvh] flex-col justify-between gap-3 rounded-3xl p-4 sm:p-5">
       {/* Top Target Banner + Hearts */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
@@ -596,8 +596,8 @@ export function VocabExtraGames({
         </button>
       </div>
 
-      {/* Falling Sky Arena */}
-      <div className="relative h-[240px] overflow-hidden rounded-2xl bg-gradient-to-b from-[#1e1b4b] via-[#0f2942] to-[#0f172a] shadow-inner">
+      {/* Falling Sky Arena (Expanded >= 52dvh / 440px tall!) */}
+      <div className="relative min-h-[440px] flex-1 overflow-hidden rounded-2xl bg-gradient-to-b from-[#1e1b4b] via-[#0f2942] to-[#0f172a] shadow-inner">
         {rainGameOver ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-4 text-center text-white">
             <Sparkles className="h-10 w-10 text-[#F4B942]" aria-hidden="true" />
@@ -626,7 +626,7 @@ export function VocabExtraGames({
         ) : (
           <>
             {rain.bubbles.map((b) => {
-              const yPx = Math.min(182, ((rainProgress + b.offsetY) / 100) * 240);
+              const yPx = Math.min(368, ((rainProgress + b.offsetY) / 100) * 440);
               const isTarget = b.card.id === rain.target.id;
               return (
                 <button
@@ -640,7 +640,7 @@ export function VocabExtraGames({
                     transform: `translate3d(0, ${yPx.toFixed(1)}px, 0)`,
                     willChange: "transform",
                   }}
-                  className={`absolute flex min-h-[58px] min-w-[70px] items-center justify-center rounded-2xl bg-gradient-to-br px-3 py-2 font-hanzi text-2xl font-extrabold text-white shadow-lg ring-2 ring-white/25 active:scale-90 ${
+                  className={`absolute flex min-h-[68px] min-w-[78px] items-center justify-center rounded-2xl bg-gradient-to-br px-3.5 py-2.5 font-hanzi text-3xl font-extrabold text-white shadow-lg ring-2 ring-white/25 active:scale-90 ${
                     rainFlash === "hit" && isTarget
                       ? "from-[#10B981] to-[#059669] ring-white"
                       : rainFlash === "miss" && isTarget

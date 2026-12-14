@@ -75,6 +75,56 @@ function randomHex(byteLength: number): string {
   return bytesToHex(buf);
 }
 
+function generateSixDigitOtp(): string {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return String(buf[0] % 1_000_000).padStart(6, "0");
+}
+
+function buildOtpEmailContent(displayName: string, otp: string) {
+  const safeName = displayName.replace(/[<>&"]/g, "");
+  const subject = `[HánNgữ Speak] Mã OTP đặt lại mật khẩu: ${otp}`;
+  const text = [
+    `Xin chào ${safeName},`,
+    "",
+    `Mã OTP đặt lại mật khẩu tài khoản HánNgữ Speak (汉语说) của bạn là: ${otp}`,
+    "",
+    "Mã có hiệu lực trong 10 phút và chỉ sử dụng được một lần.",
+    "Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua email này.",
+    "",
+    "— Đội ngũ HánNgữ Speak",
+  ].join("\n");
+
+  const html = `<!doctype html>
+<html lang="vi">
+  <body style="margin:0;padding:24px;background:#FAF8F4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#181A1F;">
+    <div style="max-width:480px;margin:0 auto;background:#FFFFFF;border-radius:20px;border:1px solid rgba(0,0,0,0.08);overflow:hidden;">
+      <div style="background:linear-gradient(135deg,#4F46E5,#06B6D4);padding:20px 24px;color:#FFFFFF;">
+        <div style="font-size:18px;font-weight:800;">HánNgữ Speak · 汉语说</div>
+        <div style="font-size:12px;opacity:0.9;margin-top:4px;">Xác thực đặt lại mật khẩu qua Cloudflare Email Sending</div>
+      </div>
+      <div style="padding:24px;">
+        <p style="margin:0 0 12px;font-size:14px;">Xin chào <strong>${safeName}</strong>,</p>
+        <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#464D59;">
+          Bạn vừa yêu cầu đặt lại mật khẩu tài khoản <strong>HánNgữ Speak</strong>. Nhập mã OTP 6 chữ số bên dưới để tạo mật khẩu mới:
+        </p>
+        <div style="background:#EEF2FF;border:2px dashed #4F46E5;border-radius:16px;padding:18px;text-align:center;margin:0 0 18px;">
+          <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:34px;font-weight:800;letter-spacing:10px;color:#3730A3;">
+            ${otp}
+          </div>
+          <div style="font-size:12px;color:#5A616E;margin-top:6px;">Hiệu lực trong 10 phút · Tối đa 5 lần nhập</div>
+        </div>
+        <p style="margin:0;font-size:12px;color:#5A616E;line-height:1.5;">
+          Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email — mật khẩu hiện tại của bạn vẫn an toàn.
+        </p>
+      </div>
+    </div>
+  </body>
+</html>`;
+
+  return { subject, html, text };
+}
+
 async function sha256Hex(input: string): Promise<string> {
   const data = new TextEncoder().encode(input);
   const digest = await crypto.subtle.digest("SHA-256", data);
@@ -953,6 +1003,281 @@ export function registerMultiUserRoutes(app: Hono<{ Bindings: Env }>): void {
     } catch (err) {
       console.error(JSON.stringify({ event: "change_password_error", error: String(err) }));
       return c.json({ ok: false, error: "Không thể đổi mật khẩu lúc này." }, 500);
+    }
+  });
+
+  // 7b. POST /api/auth/forgot-password — generate 6-digit OTP & send via Cloudflare Email Sending
+  app.post("/api/auth/forgot-password", async (c) => {
+    let body: Record<string, unknown>;
+    try {
+      const raw: unknown = await c.req.json();
+      if (!raw || typeof raw !== "object") {
+        return c.json({ ok: false, error: "Dữ liệu không hợp lệ." }, 400);
+      }
+      body = raw as Record<string, unknown>;
+    } catch {
+      return c.json({ ok: false, error: "JSON không hợp lệ." }, 400);
+    }
+
+    const email = typeof body.email === "string" ? normalizeEmail(body.email) : "";
+    if (!isValidEmail(email)) {
+      return c.json({ ok: false, error: "Vui lòng nhập địa chỉ email hợp lệ." }, 400);
+    }
+
+    try {
+      const userRow = await c.env.DB.prepare(
+        "SELECT id, email, display_name FROM users WHERE email = ?1"
+      )
+        .bind(email)
+        .first<{ id: string; email: string; display_name: string }>();
+
+      // Privacy-preserving response if account does not exist
+      if (!userRow) {
+        return c.json({
+          ok: true,
+          delivery: "cloudflare_email",
+          expiresInSec: 600,
+          message:
+            "Nếu email này đã đăng ký tài khoản HánNgữ Speak, mã OTP 6 chữ số đã được gửi tới hộp thư của bạn (hiệu lực 10 phút).",
+        });
+      }
+
+      // Rate-limit: max 1 OTP per 45 seconds per email
+      const recentOtp = await c.env.DB.prepare(
+        "SELECT created_at FROM password_reset_otps WHERE email = ?1 ORDER BY created_at DESC LIMIT 1"
+      )
+        .bind(email)
+        .first<{ created_at: string }>();
+
+      if (recentOtp) {
+        const elapsedSec = Math.floor((Date.now() - Date.parse(recentOtp.created_at)) / 1000);
+        if (elapsedSec < 45) {
+          const waitSec = 45 - elapsedSec;
+          return c.json(
+            {
+              ok: false,
+              error: `Vui lòng đợi ${waitSec} giây trước khi yêu cầu gửi lại mã OTP.`,
+            },
+            429
+          );
+        }
+      }
+
+      const otp = generateSixDigitOtp();
+      const otpId = crypto.randomUUID();
+      const nowIso = new Date().toISOString();
+      const expiresIso = new Date(Date.now() + 10 * 60_000).toISOString();
+      const otpHash = await sha256Hex(`hanngu-otp-v1:${email}:${otp}`);
+
+      // Invalidate previous unused OTPs for this email and store new hashed OTP
+      await c.env.DB.batch([
+        c.env.DB.prepare(
+          "UPDATE password_reset_otps SET used_at = ?1 WHERE email = ?2 AND used_at IS NULL"
+        ).bind(nowIso, email),
+        c.env.DB.prepare(
+          `INSERT INTO password_reset_otps (id, user_id, email, otp_hash, attempts, expires_at, used_at, created_at)
+           VALUES (?1, ?2, ?3, ?4, 0, ?5, NULL, ?6)`
+        ).bind(otpId, userRow.id, email, otpHash, expiresIso, nowIso),
+      ]);
+
+      const fromEmail = c.env.EMAIL_FROM || "noreply@hannguspeak.com";
+      const fromName = c.env.EMAIL_FROM_NAME || "HánNgữ Speak";
+      const { subject, html, text } = buildOtpEmailContent(userRow.display_name, otp);
+
+      try {
+        const sendResult = await c.env.EMAIL.send({
+          to: { email: userRow.email, name: userRow.display_name },
+          from: { email: fromEmail, name: fromName },
+          subject,
+          html,
+          text,
+        });
+
+        console.log(
+          JSON.stringify({
+            event: "password_reset_otp_sent",
+            userId: userRow.id,
+            messageId: sendResult.messageId,
+          })
+        );
+
+        return c.json({
+          ok: true,
+          delivery: "cloudflare_email",
+          expiresInSec: 600,
+          message:
+            "Đã gửi mã OTP 6 chữ số tới email của bạn qua Cloudflare Email Sending. Vui lòng kiểm tra hộp thư (kể cả mục Spam).",
+        });
+      } catch (emailErr) {
+        const detail = emailErr instanceof Error ? emailErr.message : String(emailErr);
+        console.error(
+          JSON.stringify({
+            event: "password_reset_email_failed",
+            userId: userRow.id,
+            fromEmail,
+            error: detail,
+          })
+        );
+        return c.json(
+          {
+            ok: false,
+            code: "EMAIL_DOMAIN_NOT_CONFIGURED",
+            error:
+              `Không gửi được email OTP qua Cloudflare Email Sending từ địa chỉ "${fromEmail}". ` +
+              "Quản trị viên cần kích hoạt tên miền gửi trong Cloudflare Dashboard → Compute & AI → Email Service → Email Sending và cập nhật EMAIL_FROM trong wrangler.jsonc.",
+            detail,
+          },
+          503
+        );
+      }
+    } catch (err) {
+      console.error(JSON.stringify({ event: "forgot_password_error", error: String(err) }));
+      return c.json({ ok: false, error: "Không thể xử lý yêu cầu quên mật khẩu lúc này." }, 500);
+    }
+  });
+
+  // 7c. POST /api/auth/reset-password — verify 6-digit OTP & set new password + auto-login
+  app.post("/api/auth/reset-password", async (c) => {
+    let body: Record<string, unknown>;
+    try {
+      const raw: unknown = await c.req.json();
+      if (!raw || typeof raw !== "object") {
+        return c.json({ ok: false, error: "Dữ liệu không hợp lệ." }, 400);
+      }
+      body = raw as Record<string, unknown>;
+    } catch {
+      return c.json({ ok: false, error: "JSON không hợp lệ." }, 400);
+    }
+
+    const email = typeof body.email === "string" ? normalizeEmail(body.email) : "";
+    const otp = typeof body.otp === "string" ? body.otp.replace(/\D/g, "") : "";
+    const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
+
+    if (!isValidEmail(email)) {
+      return c.json({ ok: false, error: "Email không hợp lệ." }, 400);
+    }
+    if (otp.length !== 6) {
+      return c.json({ ok: false, error: "Mã OTP phải gồm đúng 6 chữ số." }, 400);
+    }
+    if (newPassword.length < 6 || newPassword.length > 100) {
+      return c.json({ ok: false, error: "Mật khẩu mới cần tối thiểu 6 ký tự." }, 400);
+    }
+
+    try {
+      const otpRow = await c.env.DB.prepare(
+        `SELECT id, user_id, email, otp_hash, attempts, expires_at, used_at
+         FROM password_reset_otps
+         WHERE email = ?1 AND used_at IS NULL
+         ORDER BY created_at DESC
+         LIMIT 1`
+      )
+        .bind(email)
+        .first<{
+          id: string;
+          user_id: string;
+          email: string;
+          otp_hash: string;
+          attempts: number;
+          expires_at: string;
+          used_at: string | null;
+        }>();
+
+      if (!otpRow) {
+        return c.json(
+          { ok: false, error: "Chưa có mã OTP hợp lệ cho email này. Vui lòng yêu cầu gửi mã mới." },
+          400
+        );
+      }
+
+      if (Date.now() > Date.parse(otpRow.expires_at)) {
+        return c.json(
+          { ok: false, error: "Mã OTP đã hết hạn (quá 10 phút). Vui lòng yêu cầu gửi lại mã mới." },
+          400
+        );
+      }
+
+      if (otpRow.attempts >= 5) {
+        return c.json(
+          { ok: false, error: "Bạn đã nhập sai OTP quá 5 lần. Vui lòng yêu cầu gửi mã OTP mới." },
+          429
+        );
+      }
+
+      const expectedHash = await sha256Hex(`hanngu-otp-v1:${email}:${otp}`);
+      if (!timingSafeEqual(expectedHash, otpRow.otp_hash)) {
+        const nextAttempts = otpRow.attempts + 1;
+        await c.env.DB.prepare("UPDATE password_reset_otps SET attempts = ?1 WHERE id = ?2")
+          .bind(nextAttempts, otpRow.id)
+          .run();
+        const remaining = Math.max(0, 5 - nextAttempts);
+        return c.json(
+          {
+            ok: false,
+            error:
+              remaining > 0
+                ? `Mã OTP không chính xác (còn ${remaining} lần thử).`
+                : "Bạn đã nhập sai quá 5 lần. Vui lòng yêu cầu mã OTP mới.",
+          },
+          400
+        );
+      }
+
+      const userRow = await c.env.DB.prepare("SELECT * FROM users WHERE id = ?1")
+        .bind(otpRow.user_id)
+        .first<UserRow>();
+      if (!userRow) {
+        return c.json({ ok: false, error: "Không tìm thấy tài khoản." }, 404);
+      }
+
+      const nowIso = new Date().toISOString();
+      const newSalt = randomHex(16);
+      const newHash = await derivePasswordHash(newPassword, newSalt);
+      const rawToken = randomHex(32);
+      const tokenHash = await sha256Hex(rawToken);
+      const sessionExpires = new Date(Date.now() + SESSION_TTL_SEC * 1000).toISOString();
+
+      await c.env.DB.batch([
+        c.env.DB.prepare(
+          "UPDATE users SET password_hash = ?1, password_salt = ?2, last_login_at = ?3 WHERE id = ?4"
+        ).bind(newHash, newSalt, nowIso, userRow.id),
+        c.env.DB.prepare("UPDATE password_reset_otps SET used_at = ?1 WHERE id = ?2").bind(
+          nowIso,
+          otpRow.id
+        ),
+        c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(userRow.id),
+        c.env.DB.prepare(
+          "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?1, ?2, ?3, ?4)"
+        ).bind(tokenHash, userRow.id, sessionExpires, nowIso),
+      ]);
+
+      const progRow = await c.env.DB.prepare(
+        "SELECT progress_json FROM user_progress_state WHERE user_id = ?1"
+      )
+        .bind(userRow.id)
+        .first<{ progress_json: string }>();
+
+      const progress: UserProgress = progRow?.progress_json
+        ? {
+            ...getFreshDefaultProgress(userRow.daily_goal_minutes),
+            ...(JSON.parse(progRow.progress_json) as Partial<UserProgress>),
+          }
+        : getFreshDefaultProgress(userRow.daily_goal_minutes);
+
+      setSessionCookie(c, rawToken);
+      const user = toAuthUser({ ...userRow, last_login_at: nowIso });
+      const analytics = await buildUserAnalytics(c.env.DB, userRow.id, progress);
+
+      console.log(JSON.stringify({ event: "password_reset_completed", userId: userRow.id }));
+      return c.json({
+        ok: true,
+        message: "Đặt lại mật khẩu thành công! Đã tự động đăng nhập.",
+        user,
+        progress,
+        analytics,
+      });
+    } catch (err) {
+      console.error(JSON.stringify({ event: "reset_password_error", error: String(err) }));
+      return c.json({ ok: false, error: "Không thể đặt lại mật khẩu lúc này." }, 500);
     }
   });
 

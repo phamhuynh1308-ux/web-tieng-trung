@@ -226,7 +226,7 @@ export function GrammarGameArena({
       <div className="grid grid-cols-3 gap-1 rounded-2xl border border-black/10 bg-white p-1">
         {[
           { id: "trap" as const, label: "Bắt Bẫy VN", icon: Zap },
-          { id: "fill" as const, label: "Điền Cấu Trúc", icon: Target },
+          { id: "fill" as const, label: "Điền mẫu", icon: Target },
           { id: "reorder" as const, label: "Ghép Câu", icon: Puzzle },
         ].map((item) => {
           const Icon = item.icon;
@@ -252,7 +252,7 @@ export function GrammarGameArena({
 
       {/* GAME 1: SPOT THE VIETNAMESE TRAP */}
       {gameMode === "trap" && activeTrapPoint && (
-        <div className="studio-card space-y-4 rounded-3xl p-4 sm:p-6">
+        <div className="studio-card flex min-h-[66dvh] flex-col justify-between gap-4 rounded-3xl p-4 sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="rounded-full bg-[#EEF2FF] px-2.5 py-1 text-xs font-extrabold text-[#4338CA]">
               HSK {activeTrapPoint.hsk} · {activeTrapPoint.title}
@@ -334,7 +334,7 @@ export function GrammarGameArena({
 
       {/* GAME 2: RAPID FILL-IN-THE-BLANK */}
       {gameMode === "fill" && activeFill && (
-        <div className="studio-card space-y-4 rounded-3xl p-4 sm:p-6">
+        <div className="studio-card flex min-h-[66dvh] flex-col justify-between gap-4 rounded-3xl p-4 sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="rounded-full bg-[#EEF2FF] px-2.5 py-1 text-xs font-extrabold text-[#4338CA]">
               HSK {activeFill.point.hsk} · {activeFill.point.title}
@@ -405,7 +405,7 @@ export function GrammarGameArena({
 
       {/* GAME 3: RAPID SENTENCE ORDER BUILDER */}
       {gameMode === "reorder" && activeReorder && (
-        <div className="studio-card space-y-4 rounded-3xl p-4 sm:p-6">
+        <div className="studio-card flex min-h-[66dvh] flex-col justify-between gap-4 rounded-3xl p-4 sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="rounded-full bg-[#EEF2FF] px-2.5 py-1 text-xs font-extrabold text-[#4338CA]">
               HSK {activeReorder.point.hsk} · {activeReorder.point.title}
