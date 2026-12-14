@@ -145,7 +145,7 @@ const NAV_ITEMS: NavItem[] = [
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>("flashcards");
-  const [speakMode, setSpeakMode] = useState<SpeakStudioMode>("dialogue");
+  const [speakMode, setSpeakMode] = useState<SpeakStudioMode>("sentences");
   const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
   const progressRef = useRef<UserProgress>(progress);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);

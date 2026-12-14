@@ -12,6 +12,7 @@ import {
   RotateCcw,
   ScrollText,
   Volume2,
+  X,
   XCircle,
 } from "lucide-react";
 import { CHENGYU_LIST, HSK_MOCK_EXAM, READING_PASSAGES } from "../../shared/readersAndExam";
@@ -395,22 +396,22 @@ export default function ReadingAndExam({
                 </div>
               </div>
 
-              {/* Sticky Instant Tap-to-Translate Bar for Mobile (< lg) */}
+              {/* Kindle / Du Chinese Fixed Bottom Word-Meaning Sheet on Mobile (Zero text layout shift!) */}
               {selectedToken && !selectedToken.isPunctuation && (
                 <div
                   aria-live="polite"
-                  className="sticky top-[58px] z-20 rounded-2xl border-2 border-[#4F46E5]/30 bg-white/95 px-3.5 py-2.5 shadow-md backdrop-blur-md lg:hidden"
+                  className="fixed inset-x-3 bottom-[78px] z-40 rounded-3xl border-2 border-[#4F46E5]/30 bg-white/98 px-4 py-3.5 shadow-2xl backdrop-blur-md lg:hidden"
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                      <span lang="zh-Hans" className="font-hanzi text-2xl font-extrabold text-[#181A1F]">
+                      <span lang="zh-Hans" className="font-hanzi text-3xl font-extrabold text-[#181A1F]">
                         {selectedToken.hanzi}
                       </span>
                       <span className="font-mono-code text-sm font-bold text-[#1E3A5F]">
                         {selectedToken.pinyin}
                       </span>
                       {selectedToken.hanViet && (
-                        <span className="rounded-md bg-[#FDF3E3] px-1.5 py-0.5 text-[11px] font-extrabold text-[#9A5511]">
+                        <span className="rounded-md bg-[#FDF3E3] px-2 py-0.5 text-[11px] font-extrabold text-[#9A5511]">
                           {selectedToken.hanViet}
                         </span>
                       )}
@@ -432,9 +433,17 @@ export default function ReadingAndExam({
                       >
                         <PenTool className="h-4 w-4" aria-hidden="true" />
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedToken(null)}
+                        className="flex h-9 w-9 items-center justify-center rounded-full bg-[#FAF8F4] text-[#5A616E]"
+                        aria-label="Đóng thẻ nghĩa"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
                     </div>
                   </div>
-                  <p className="vi-text mt-1 text-sm font-extrabold text-[#0F8B6D]">
+                  <p className="vi-text mt-1.5 text-base font-extrabold text-[#0F8B6D]">
                     {selectedToken.vi}
                   </p>
                 </div>

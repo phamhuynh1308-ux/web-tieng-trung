@@ -68,7 +68,7 @@ export const HSK3_MORE_VOCAB: VocabCard[] = expandCompactVocab(
     ["hsk3-255", "钥匙", "yàoshi", "DƯỢC THI", "Chìa khóa", "Đồ vật", "别忘了带家门钥匙。", "Bié wàng le dài jiāmén yàoshi.", "Đừng quên mang chìa khóa cửa nhà."],
     ["hsk3-256", "黑板", "hēibǎn", "HẮC BẢN", "Bảng đen", "Học tập", "老师在黑板上写下今天的生词。", "Lǎoshī zài hēibǎn shàng xiěxià jīntiān de shēngcí.", "Cô giáo viết từ mới hôm nay lên bảng đen."],
     ["hsk3-257", "笔记本", "bǐjìběn", "BÚT KÝ BẢN", "Sổ tay, laptop", "Học tập", "我把重点语法记在笔记本里。", "Wǒ bǎ zhòngdiǎn yǔfǎ jì zài bǐjìběn lǐ.", "Tôi ghi ngữ pháp trọng điểm vào sổ tay."],
-    ["hsk3-258", "地铁", "dìtiě", "ĐỊA THIẾT", "Tàu điện ngầm", "Giao thông", "早高峰坐地铁比开车快多了。", "Zǎo gāofēng zuò dìtiě bǐ kāichē kuài duō le.", "Giờ cao điểm sáng đi tàu điện ngầm nhanh hơn lái xe nhiều."],
+    ["hsk3-258", "邻居", "línjū", "LÂN CƯ", "Hàng xóm", "Đời sống", "我的新邻居非常热情。", "Wǒ de xīn línjū fēicháng rèqíng.", "Người hàng xóm mới của tôi rất nhiệt tình."],
     ["hsk3-259", "高铁", "gāotiě", "CAO THIẾT", "Tàu cao tốc", "Giao thông", "坐高铁从北京到上海只要四个多小时。", "Zuò gāotiě cóng Běijīng dào Shànghǎi zhǐ yào sì gè duō xiǎoshí.", "Đi tàu cao tốc từ Bắc Kinh tới Thượng Hải chỉ mất hơn 4 tiếng."],
     ["hsk3-260", "航班", "hángbān", "HÀNG BAN", "Chuyến bay", "Giao thông", "因为大雨，这趟航班延误了半小时。", "Yīnwèi dàyǔ, zhè tàng hángbān yánwù le bàn xiǎoshí.", "Vì mưa lớn, chuyến bay này bị trễ nửa tiếng."],
     ["hsk3-261", "路口", "lùkǒu", "LỘ KHẨU", "Ngã tư, giao lộ", "Giao thông", "在前面第二个路口向右转。", "Zài qiánmiàn dì-èr gè lùkǒu xiàng yòu zhuǎn.", "Đến ngã tư thứ hai phía trước thì rẽ phải."],

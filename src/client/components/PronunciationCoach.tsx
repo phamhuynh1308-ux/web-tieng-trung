@@ -4,7 +4,6 @@ import {
   AudioLines,
   BarChart3,
   CheckCircle2,
-  Info,
   MessagesSquare,
   Mic,
   MicOff,
@@ -48,6 +47,7 @@ import ScoreRing from "./ScoreRing";
 import SoundSetsStudio from "./SoundSetsStudio";
 import SpeechAnalyzer from "./SpeechAnalyzer";
 import MobileItemPicker from "./MobileItemPicker";
+import FontScaleButton from "./FontScaleButton";
 
 export type SpeakStudioMode = "dialogue" | "skills" | "sentences" | "analyzer";
 
@@ -541,8 +541,24 @@ export default function PronunciationCoach({
           </p>
         </div>
 
-        <div className="w-full sm:w-auto">
-          <div className="grid grid-cols-2 gap-1 rounded-2xl border border-black/10 bg-white p-1 sm:flex sm:flex-wrap sm:items-center">
+        <div className="flex w-full items-center gap-1.5 sm:w-auto">
+          <div className="grid flex-1 grid-cols-4 gap-1 rounded-2xl border border-black/10 bg-white p-1 sm:flex sm:flex-none sm:flex-wrap sm:items-center">
+            <button
+              type="button"
+              aria-pressed={studioMode === "sentences"}
+              onClick={() => {
+                setStudioMode("sentences");
+                setResult(null);
+              }}
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-extrabold transition sm:gap-1.5 sm:px-3 sm:text-xs ${
+                studioMode === "sentences"
+                  ? "bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] text-white shadow-xs"
+                  : "text-[#5A616E] hover:text-[#181A1F]"
+              }`}
+            >
+              <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">Chấm câu</span>
+            </button>
             <button
               type="button"
               aria-pressed={studioMode === "dialogue"}
@@ -550,15 +566,14 @@ export default function PronunciationCoach({
                 setStudioMode("dialogue");
                 setResult(null);
               }}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition sm:px-3 ${
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-extrabold transition sm:gap-1.5 sm:px-3 sm:text-xs ${
                 studioMode === "dialogue"
                   ? "bg-[#4F46E5] text-white shadow-xs"
                   : "text-[#5A616E] hover:text-[#181A1F]"
               }`}
             >
-              <MessagesSquare className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-              <span className="truncate sm:hidden">Đối đáp ({ALL_DIALOGUES.length})</span>
-              <span className="hidden sm:inline">Đối đáp 2 chiều ({ALL_DIALOGUES.length})</span>
+              <MessagesSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">Đối đáp</span>
             </button>
             <button
               type="button"
@@ -567,31 +582,14 @@ export default function PronunciationCoach({
                 setStudioMode("skills");
                 setResult(null);
               }}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition sm:px-3 ${
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-extrabold transition sm:gap-1.5 sm:px-3 sm:text-xs ${
                 studioMode === "skills"
                   ? "bg-[#0D9488] text-white shadow-xs"
                   : "text-[#5A616E] hover:text-[#181A1F]"
               }`}
             >
-              <Target className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-              <span className="truncate sm:hidden">Nhóm âm (6)</span>
-              <span className="hidden sm:inline">Nhóm âm khó (6 bộ)</span>
-            </button>
-            <button
-              type="button"
-              aria-pressed={studioMode === "sentences"}
-              onClick={() => {
-                setStudioMode("sentences");
-                setResult(null);
-              }}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition sm:px-3 ${
-                studioMode === "sentences"
-                  ? "bg-[#181A1F] text-white shadow-xs"
-                  : "text-[#5A616E] hover:text-[#181A1F]"
-              }`}
-            >
-              <AudioLines className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-              <span className="truncate">Mẫu câu ({ALL_SENTENCES.length})</span>
+              <Target className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">Âm khó</span>
             </button>
             <button
               type="button"
@@ -600,17 +598,17 @@ export default function PronunciationCoach({
                 setStudioMode("analyzer");
                 setResult(null);
               }}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition sm:px-3 ${
+              className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-extrabold transition sm:gap-1.5 sm:px-3 sm:text-xs ${
                 studioMode === "analyzer"
-                  ? "bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] text-white shadow-xs"
+                  ? "bg-[#181A1F] text-white shadow-xs"
                   : "text-[#5A616E] hover:text-[#181A1F]"
               }`}
             >
-              <BarChart3 className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-              <span className="truncate sm:hidden">Bài nói AI</span>
-              <span className="hidden sm:inline">Phân tích bài nói</span>
+              <BarChart3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">Nói tự do</span>
             </button>
           </div>
+          <FontScaleButton className="min-h-[40px]" />
         </div>
       </div>
 
@@ -1103,108 +1101,195 @@ export default function PronunciationCoach({
               </ul>
             </aside>
 
-            <section className="space-y-5 lg:col-span-8">
-              <div className="studio-card rounded-3xl p-6 sm:p-8">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-full bg-[#1E3A5F]/10 px-3 py-1 text-xs font-bold text-[#1E3A5F]">
-                      HSK {selectedSentence.hsk} · {selectedSentence.topic}
+            <section className="space-y-4 lg:col-span-8">
+              {/* 1-SCREEN ELSA SPEAK CARD */}
+              <div className="studio-card flex min-h-[64dvh] flex-col justify-between rounded-3xl p-5 sm:p-8">
+                {/* Top Minimal Metadata */}
+                <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                  <span className="rounded-full bg-[#EEF2FF] px-3 py-1 text-[#3730A3]">
+                    HSK {selectedSentence.hsk} · {selectedSentence.topic}
+                  </span>
+                  {result ? (
+                    <span
+                      className={`rounded-full px-3 py-1 font-extrabold ${
+                        result.overallScore >= 85
+                          ? "bg-[#E6F5F0] text-[#0B6650]"
+                          : result.overallScore >= 65
+                            ? "bg-[#FDF3E3] text-[#9A5511]"
+                            : "bg-[#FDECEB] text-[#A12317]"
+                      }`}
+                    >
+                      Điểm: {result.overallScore}%
                     </span>
-                    <span className="rounded-full bg-[#F3EEE5] px-3 py-1 text-xs font-semibold text-[#5A616E]">
+                  ) : (
+                    <span className="rounded-full bg-[#FAF8F4] px-3 py-1 text-[#5A616E]">
                       {selectedSentence.difficulty}
                     </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void speakChinese(selectedSentence.hanzi, 1.0, voiceGender)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#FAF8F4] px-3.5 py-1.5 text-xs font-bold text-[#181A1F] hover:bg-[#F3EEE5]"
-                    >
-                      <Volume2 className="h-3.5 w-3.5 text-[#D93829]" aria-hidden="true" />
-                      Nghe mẫu 1.0x
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void speakChinese(selectedSentence.hanzi, 0.75, voiceGender)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#FAF8F4] px-3.5 py-1.5 text-xs font-bold text-[#181A1F] hover:bg-[#F3EEE5]"
-                    >
-                      <Volume2 className="h-3.5 w-3.5 text-[#0F8B6D]" aria-hidden="true" />
-                      Nghe chậm 0.75x
-                    </button>
-                  </div>
+                  )}
                 </div>
 
-                <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#1E3A5F]/15 bg-[#F4F7FA] px-4 py-3 text-xs text-[#1E3A5F]">
-                  <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <p>
-                    <strong className="font-bold">Trọng tâm phát âm:</strong> {selectedSentence.focusTip}
+                {/* Center Focus: Giant Hanzi Sentence with Inline ELSA Color-Coded Syllable Scores */}
+                <div className="my-6 text-center">
+                  {result && result.syllables.length > 0 ? (
+                    <div className="flex flex-wrap items-end justify-center gap-2">
+                      {result.syllables.map((sy, idx) => {
+                        const colorCls =
+                          sy.score >= 85
+                            ? "text-[#0F8B6D] border-[#0F8B6D]/30 bg-[#E6F5F0]/70"
+                            : sy.score >= 65
+                              ? "text-[#D97706] border-[#D97706]/30 bg-[#FDF3E3]/70"
+                              : "text-[#D93829] border-[#D93829]/30 bg-[#FDECEB]/70";
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => {
+                              setActiveSyllableIndex(idx);
+                              void speakChinese(sy.hanzi, 0.85, voiceGender);
+                            }}
+                            className={`flex flex-col items-center rounded-2xl border-2 px-2.5 py-2 transition ${colorCls}`}
+                          >
+                            <span lang="zh-Hans" className="font-hanzi text-4xl font-extrabold sm:text-5xl">
+                              {sy.hanzi}
+                            </span>
+                            <span className="mt-0.5 font-mono-code text-xs font-bold">
+                              {sy.pinyin}
+                            </span>
+                            <span className="mt-0.5 text-[10px] font-extrabold">{sy.score}%</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <>
+                      <p lang="zh-Hans" className="font-hanzi text-4xl font-extrabold leading-snug tracking-wide text-[#181A1F] sm:text-5xl">
+                        {selectedSentence.hanzi}
+                      </p>
+                      <p className="mt-3 font-mono-code text-lg font-bold text-[#1E3A5F]">
+                        {selectedSentence.pinyin}
+                      </p>
+                    </>
+                  )}
+                  <p className="vi-text mt-2 text-base font-bold text-[#0F8B6D]">
+                    {selectedSentence.vietnamese}
                   </p>
-                </div>
-
-                <div className="my-7 text-center">
-                  <p lang="zh-Hans" className="font-hanzi text-3xl font-bold tracking-wide text-[#181A1F] sm:text-5xl">
-                    {selectedSentence.hanzi}
+                  <p className="vi-text mx-auto mt-2 max-w-md text-xs text-[#5A616E]">
+                    💡 {selectedSentence.focusTip}
                   </p>
-                  <p className="mt-3 font-mono-code text-base font-medium text-[#1E3A5F] sm:text-lg">
-                    {selectedSentence.pinyin}
-                  </p>
-                  <p className="mt-1 text-sm text-[#5A616E]">{selectedSentence.vietnamese}</p>
                 </div>
 
                 {isRecording && (
-                  <div className="mb-6 rounded-2xl border border-[#D93829]/25 bg-[#FDECEB]/60 p-4">
-                    <div className="flex h-16 items-end justify-center gap-1" aria-hidden="true">
+                  <div className="mb-4 rounded-2xl border border-[#D93829]/25 bg-[#FDECEB]/60 p-3.5">
+                    <div className="flex h-12 items-end justify-center gap-1" aria-hidden="true">
                       {liveBars.map((val, idx) => (
                         <span
                           key={idx}
-                          className="w-2 rounded-full bg-[#D93829] transition-all duration-75"
+                          className="w-2 rounded-full bg-[#D93829]"
                           style={{ height: `${val}%` }}
                         />
                       ))}
                     </div>
-                    <p className="mt-2 text-center text-xs font-semibold text-[#B42619]">
-                      Đang lắng nghe giọng tiếng Trung…{" "}
-                      {liveTranscript && <span lang="zh-Hans">“{liveTranscript}”</span>}
+                    <p className="mt-1.5 text-center text-xs font-bold text-[#B42619]">
+                      Đang lắng nghe… {liveTranscript && <span lang="zh-Hans">“{liveTranscript}”</span>}
                     </p>
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-center gap-3">
-                  {!isRecording ? (
-                    <>
+                {/* Bottom ELSA Speak 3 Circular Action Buttons (Nghe 1.0x · 🎙️ Nói ngay · Chậm 0.7x) */}
+                <div className="space-y-4">
+                  <div className="flex items-center justify-center gap-6">
+                    <button
+                      type="button"
+                      onClick={() => void speakChinese(selectedSentence.hanzi, 1.0, voiceGender)}
+                      aria-label="Nghe mẫu tốc độ chuẩn 1.0x"
+                      className="btn-3d btn-3d-white flex h-14 w-14 flex-col items-center justify-center rounded-full text-[#181A1F]"
+                    >
+                      <Volume2 className="h-5 w-5 text-[#4F46E5]" aria-hidden="true" />
+                      <span className="text-[10px] font-extrabold">1.0x</span>
+                    </button>
+
+                    {!isRecording ? (
                       <button
                         type="button"
                         onClick={() => void startRecording()}
-                        className="inline-flex items-center gap-2 rounded-full bg-[#D93829] px-6 py-3 text-sm font-bold text-white shadow-md shadow-[#D93829]/25 hover:bg-[#B42619]"
+                        aria-label="Nhấn để nói và chấm điểm phát âm"
+                        className="flex h-20 w-20 flex-col items-center justify-center rounded-full bg-gradient-to-br from-[#4F46E5] to-[#06B6D4] text-white shadow-xl shadow-[#4F46E5]/30 transition active:scale-95"
                       >
-                        <Mic className="h-4 w-4" aria-hidden="true" />
-                        Nhấn để nói &amp; chấm điểm
+                        <Mic className="h-8 w-8" aria-hidden="true" />
+                        <span className="mt-0.5 text-[10px] font-extrabold">NÓI</span>
                       </button>
+                    ) : (
                       <button
                         type="button"
-                        onClick={handleDemoEvaluate}
-                        className="inline-flex items-center gap-2 rounded-full border border-black/15 bg-[#181A1F] px-5 py-3 text-sm font-bold text-white hover:bg-[#2B2F38]"
+                        onClick={stopAndEvaluate}
+                        aria-label="Dừng ghi âm và chấm điểm ngay"
+                        className="mic-pulse flex h-20 w-20 flex-col items-center justify-center rounded-full bg-[#E11D48] text-white shadow-xl transition active:scale-95"
                       >
-                        <Sparkles className="h-4 w-4 text-[#F4B942]" aria-hidden="true" />
-                        Chấm thử giọng mẫu
+                        <MicOff className="h-8 w-8" aria-hidden="true" />
+                        <span className="mt-0.5 text-[10px] font-extrabold">DỪNG</span>
                       </button>
-                    </>
-                  ) : (
+                    )}
+
                     <button
                       type="button"
-                      onClick={stopAndEvaluate}
-                      className="inline-flex items-center gap-2 rounded-full bg-[#181A1F] px-7 py-3 text-sm font-bold text-white shadow-md"
+                      onClick={() => void speakChinese(selectedSentence.hanzi, 0.7, voiceGender)}
+                      aria-label="Nghe chậm 0.7x"
+                      className="btn-3d btn-3d-white flex h-14 w-14 flex-col items-center justify-center rounded-full text-[#181A1F]"
                     >
-                      <MicOff className="h-4 w-4 text-[#D93829]" aria-hidden="true" />
-                      Dừng &amp; Chấm điểm ngay
+                      <Volume2 className="h-5 w-5 text-[#0F8B6D]" aria-hidden="true" />
+                      <span className="text-[10px] font-extrabold">0.7x</span>
                     </button>
-                  )}
+                  </div>
+
+                  {/* Quick Sentence Stepper + Demo Score */}
+                  <div className="flex items-center justify-between gap-2 border-t border-black/8 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const idx = filteredSentences.findIndex((s) => s.id === selectedSentence.id);
+                        const prev = filteredSentences[(idx - 1 + filteredSentences.length) % filteredSentences.length];
+                        if (prev) {
+                          setSelectedSentence(prev);
+                          setResult(null);
+                          setMicError("");
+                        }
+                      }}
+                      className="rounded-xl border border-black/10 bg-[#FAF8F4] px-3 py-2 text-xs font-extrabold text-[#181A1F]"
+                    >
+                      ← Câu trước
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleDemoEvaluate}
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#FDF3E3] px-3 py-2 text-xs font-extrabold text-[#9A5511]"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      Chấm thử
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const idx = filteredSentences.findIndex((s) => s.id === selectedSentence.id);
+                        const next = filteredSentences[(idx + 1) % filteredSentences.length];
+                        if (next) {
+                          setSelectedSentence(next);
+                          setResult(null);
+                          setMicError("");
+                        }
+                      }}
+                      className="rounded-xl bg-[#181A1F] px-3 py-2 text-xs font-extrabold text-white"
+                    >
+                      Câu tiếp →
+                    </button>
+                  </div>
                 </div>
 
                 {micError && (
                   <div
                     role="alert"
-                    className="mt-4 flex items-start gap-2 rounded-2xl border border-[#D9821E]/35 bg-[#FDF3E3] px-4 py-3 text-xs font-medium text-[#8E4F0E]"
+                    className="mt-3 flex items-start gap-2 rounded-2xl border border-[#D9821E]/35 bg-[#FDF3E3] px-4 py-3 text-xs font-medium text-[#8E4F0E]"
                   >
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                     <p>{micError}</p>
