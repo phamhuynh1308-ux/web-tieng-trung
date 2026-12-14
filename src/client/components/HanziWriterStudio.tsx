@@ -16,6 +16,7 @@ import { VOCAB_CARDS } from "../../shared/curriculum";
 import type { WeakSpotItem } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
 import DictationAndTyping from "./DictationAndTyping";
+import FontScaleButton from "./FontScaleButton";
 
 interface HanziWriterStudioProps {
   initialChar?: string;
@@ -244,6 +245,7 @@ export default function HanziWriterStudio({
             <Headphones className="h-3.5 w-3.5" aria-hidden="true" />
             Nghe chép chính tả (12)
           </button>
+          <FontScaleButton className="min-h-[36px]" />
         </div>
       </div>
 

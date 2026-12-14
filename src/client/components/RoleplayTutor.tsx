@@ -23,6 +23,7 @@ import type {
   RoleplayScenario,
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import FontScaleButton from "./FontScaleButton";
 import ScoreRing from "./ScoreRing";
 
 interface RoleplayTutorProps {
@@ -490,9 +491,11 @@ export default function RoleplayTutor({ onTurnCompleted }: RoleplayTutorProps) {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowAiSettings((v) => !v)}
+        <div className="flex items-center gap-2">
+          <FontScaleButton className="min-h-[38px]" />
+          <button
+            type="button"
+            onClick={() => setShowAiSettings((v) => !v)}
           aria-expanded={showAiSettings}
           className="inline-flex items-center gap-2 rounded-2xl border border-black/12 bg-white px-4 py-2.5 text-xs font-bold text-[#181A1F] shadow-xs hover:border-[#D93829]"
         >
@@ -500,6 +503,7 @@ export default function RoleplayTutor({ onTurnCompleted }: RoleplayTutorProps) {
           <span>{modeBadgeLabel[aiConfig.mode]}</span>
           <Settings2 className="h-3.5 w-3.5 text-[#5A616E]" aria-hidden="true" />
         </button>
+        </div>
       </div>
 
       {/* Zero-Limit Hybrid AI Settings Drawer */}

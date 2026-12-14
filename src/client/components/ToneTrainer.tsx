@@ -24,6 +24,7 @@ import {
   speakChinese,
   type VoiceGender,
 } from "../lib/speechEngine";
+import FontScaleButton from "./FontScaleButton";
 
 interface ToneTrainerProps {
   toneAccuracy: UserProgress["toneAccuracy"];
@@ -196,7 +197,8 @@ export default function ToneTrainer({
           </p>
         </div>
 
-        {/* Voice Gender Selector */}
+        {/* Voice Gender Selector + Font Scale */}
+        <div className="flex items-center gap-2">
         <div
           className="flex items-center gap-1 rounded-2xl border border-black/10 bg-white p-1 text-xs font-bold"
           role="group"
@@ -226,6 +228,8 @@ export default function ToneTrainer({
           >
             Giọng Nam (Yunxi)
           </button>
+        </div>
+        <FontScaleButton className="min-h-[38px]" />
         </div>
       </div>
 

@@ -31,6 +31,7 @@ import { speakChinese } from "../lib/speechEngine";
 import type { SpeakStudioMode } from "./PronunciationCoach";
 import ScoreRing from "./ScoreRing";
 import UserRoadmapTracker from "./UserRoadmapTracker";
+import FontScaleButton from "./FontScaleButton";
 
 interface DashboardAndLessonsProps {
   progress: UserProgress;
@@ -195,6 +196,7 @@ export default function DashboardAndLessons({
               <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
                 {readinessBadge}
               </span>
+              <FontScaleButton className="ml-auto bg-white/95" />
             </div>
 
             <div className="flex flex-col items-center gap-5 rounded-2xl border border-white/10 bg-white/[0.06] p-4 backdrop-blur-xs sm:flex-row sm:p-5">

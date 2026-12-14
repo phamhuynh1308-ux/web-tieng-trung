@@ -248,6 +248,7 @@ export default function PronunciationCoach({
   const rafRef = useRef<number | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const autoStopRef = useRef<number | null>(null);
+  const smartEndTimerRef = useRef<number | null>(null);
   const rawHzRef = useRef<number[]>([]);
   const transcriptRef = useRef<string>("");
   const sessionIdRef = useRef<number>(0);
@@ -305,6 +306,10 @@ export default function PronunciationCoach({
     if (autoStopRef.current !== null) {
       window.clearTimeout(autoStopRef.current);
       autoStopRef.current = null;
+    }
+    if (smartEndTimerRef.current !== null) {
+      window.clearTimeout(smartEndTimerRef.current);
+      smartEndTimerRef.current = null;
     }
     if (recognitionRef.current) {
       const rec = recognitionRef.current;
@@ -539,12 +544,33 @@ export default function PronunciationCoach({
             rec.onresult = (event) => {
               if (sessionIdRef.current !== sessionId) return;
               let full = "";
+              let lastIsFinal = false;
               for (let i = 0; i < event.results.length; i++) {
                 full += event.results[i][0]?.transcript ?? "";
+                if (i === event.results.length - 1) {
+                  lastIsFinal = Boolean(event.results[i].isFinal);
+                }
               }
               if (full.trim()) {
                 transcriptRef.current = full;
                 setLiveTranscript(full);
+
+                // Smart Auto-Stop: once user speaks enough characters for the target sentence, auto-finish after 550ms grace
+                const spokenCount = full.replace(/[^\u4e00-\u9fff]/g, "").length;
+                const targetCount = activeTargetSentenceRef.current.hanzi.replace(/[^\u4e00-\u9fff]/g, "").length;
+                if (
+                  targetCount > 0 &&
+                  (spokenCount >= targetCount || (lastIsFinal && spokenCount >= Math.max(1, targetCount - 1)))
+                ) {
+                  if (smartEndTimerRef.current !== null) {
+                    window.clearTimeout(smartEndTimerRef.current);
+                  }
+                  smartEndTimerRef.current = window.setTimeout(() => {
+                    if (sessionIdRef.current === sessionId) {
+                      stopAndEvaluateRef.current();
+                    }
+                  }, 550);
+                }
               }
             };
             rec.onerror = (ev) => {

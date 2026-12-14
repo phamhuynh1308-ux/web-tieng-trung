@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   BookOpen,
@@ -19,6 +19,7 @@ import {
   Search,
   Shapes,
   Volume2,
+  VolumeX,
   X,
   XCircle,
 } from "lucide-react";
@@ -148,6 +149,28 @@ export default function FlashcardsSRS({
   const [packStudyFlipped, setPackStudyFlipped] = useState(false);
   const [packStudyDone, setPackStudyDone] = useState(false);
   const [showPinyinFront, setShowPinyinFront] = useState(true);
+  const [autoAudio, setAutoAudio] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem("hanngu_flashcard_auto_audio_v1");
+      if (saved === "0") return false;
+    } catch {
+      // Ignore storage error
+    }
+    return true;
+  });
+  const toggleAutoAudio = () => {
+    setAutoAudio((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("hanngu_flashcard_auto_audio_v1", next ? "1" : "0");
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  };
+  const prevSrsCardIdRef = useRef<string | null>(null);
+  const showAutoAudioToggle = mode === "srs" || (mode === "thematic" && packStudyMode);
   const [flipped, setFlipped] = useState(false);
   const [freeIndex, setFreeIndex] = useState(0);
   const [sessionCount, setSessionCount] = useState(0);
@@ -292,6 +315,24 @@ export default function FlashcardsSRS({
     ? THEMATIC_VOCAB_PACKS.find((p) => p.id === activePackId) ?? null
     : null;
 
+  // Auto-play Mandarin pronunciation whenever switching to a new HSK Flashcard
+  useEffect(() => {
+    if (mode !== "srs" || !activeCard) return;
+    if (prevSrsCardIdRef.current !== null && prevSrsCardIdRef.current !== activeCard.id && autoAudio) {
+      void speakChinese(activeCard.hanzi, 0.95);
+    }
+    prevSrsCardIdRef.current = activeCard.id;
+  }, [mode, activeCard?.id, autoAudio]);
+
+  // Auto-play Mandarin pronunciation whenever entering or advancing cards in Thematic Topic Study Mode
+  useEffect(() => {
+    if (mode !== "thematic" || !packStudyMode || packStudyDone || !activePack || !autoAudio) return;
+    const card = activePack.cards[packStudyIndex];
+    if (card) {
+      void speakChinese(card.hanzi, 0.95);
+    }
+  }, [mode, packStudyMode, packStudyDone, activePack?.id, packStudyIndex, autoAudio]);
+
   useEffect(() => {
     if (mode !== "srs") return;
     const onKey = (e: KeyboardEvent) => {
@@ -411,7 +452,30 @@ export default function FlashcardsSRS({
             )}
           </div>
 
-          <FontScaleButton />
+          <div className="flex shrink-0 items-center gap-1.5">
+            {showAutoAudioToggle && (
+              <button
+                type="button"
+                aria-pressed={autoAudio}
+                aria-label={autoAudio ? "Tắt tự động phát âm khi qua thẻ" : "Bật tự động phát âm khi qua thẻ"}
+                title={autoAudio ? "Đang bật tự động phát âm khi qua thẻ" : "Đang tắt tự động phát âm"}
+                onClick={toggleAutoAudio}
+                className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-extrabold transition ${
+                  autoAudio
+                    ? "border border-[#0F8B6D]/30 bg-[#E6F5F0] text-[#0B6650]"
+                    : "border border-black/10 bg-[#FAF8F4] text-[#5A616E]"
+                }`}
+              >
+                {autoAudio ? (
+                  <Volume2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span className="hidden sm:inline">{autoAudio ? "Tự đọc" : "Tắt tự đọc"}</span>
+              </button>
+            )}
+            <FontScaleButton />
+          </div>
         </div>
       )}
 
@@ -924,7 +988,30 @@ export default function FlashcardsSRS({
                 <span className="rounded-full bg-[#EEF2FF] px-3 py-1.5 text-xs font-extrabold text-[#3730A3]">
                   {THEMATIC_VOCAB_PACKS.length} chủ đề · {totalThematicCount} từ
                 </span>
-                <FontScaleButton />
+                <div className="flex shrink-0 items-center gap-1.5">
+            {showAutoAudioToggle && (
+              <button
+                type="button"
+                aria-pressed={autoAudio}
+                aria-label={autoAudio ? "Tắt tự động phát âm khi qua thẻ" : "Bật tự động phát âm khi qua thẻ"}
+                title={autoAudio ? "Đang bật tự động phát âm khi qua thẻ" : "Đang tắt tự động phát âm"}
+                onClick={toggleAutoAudio}
+                className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-extrabold transition ${
+                  autoAudio
+                    ? "border border-[#0F8B6D]/30 bg-[#E6F5F0] text-[#0B6650]"
+                    : "border border-black/10 bg-[#FAF8F4] text-[#5A616E]"
+                }`}
+              >
+                {autoAudio ? (
+                  <Volume2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span className="hidden sm:inline">{autoAudio ? "Tự đọc" : "Tắt tự đọc"}</span>
+              </button>
+            )}
+            <FontScaleButton />
+          </div>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -1000,7 +1087,30 @@ export default function FlashcardsSRS({
                     <span className="truncate text-xs font-extrabold text-[#3730A3]">
                       {activePack.icon} {activePack.title.split(",")[0]} · {Math.min(packStudyIndex + 1, activePack.cards.length)}/{activePack.cards.length}
                     </span>
-                    <FontScaleButton />
+                    <div className="flex shrink-0 items-center gap-1.5">
+            {showAutoAudioToggle && (
+              <button
+                type="button"
+                aria-pressed={autoAudio}
+                aria-label={autoAudio ? "Tắt tự động phát âm khi qua thẻ" : "Bật tự động phát âm khi qua thẻ"}
+                title={autoAudio ? "Đang bật tự động phát âm khi qua thẻ" : "Đang tắt tự động phát âm"}
+                onClick={toggleAutoAudio}
+                className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-extrabold transition ${
+                  autoAudio
+                    ? "border border-[#0F8B6D]/30 bg-[#E6F5F0] text-[#0B6650]"
+                    : "border border-black/10 bg-[#FAF8F4] text-[#5A616E]"
+                }`}
+              >
+                {autoAudio ? (
+                  <Volume2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span className="hidden sm:inline">{autoAudio ? "Tự đọc" : "Tắt tự đọc"}</span>
+              </button>
+            )}
+            <FontScaleButton />
+          </div>
                   </div>
 
                   <div className="h-2 w-full overflow-hidden rounded-full bg-black/8">
@@ -1149,7 +1259,30 @@ export default function FlashcardsSRS({
                     30 chủ đề
                   </button>
                   <div className="flex items-center gap-2">
-                    <FontScaleButton />
+                    <div className="flex shrink-0 items-center gap-1.5">
+            {showAutoAudioToggle && (
+              <button
+                type="button"
+                aria-pressed={autoAudio}
+                aria-label={autoAudio ? "Tắt tự động phát âm khi qua thẻ" : "Bật tự động phát âm khi qua thẻ"}
+                title={autoAudio ? "Đang bật tự động phát âm khi qua thẻ" : "Đang tắt tự động phát âm"}
+                onClick={toggleAutoAudio}
+                className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-extrabold transition ${
+                  autoAudio
+                    ? "border border-[#0F8B6D]/30 bg-[#E6F5F0] text-[#0B6650]"
+                    : "border border-black/10 bg-[#FAF8F4] text-[#5A616E]"
+                }`}
+              >
+                {autoAudio ? (
+                  <Volume2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-4 w-4 shrink-0" aria-hidden="true" />
+                )}
+                <span className="hidden sm:inline">{autoAudio ? "Tự đọc" : "Tắt tự đọc"}</span>
+              </button>
+            )}
+            <FontScaleButton />
+          </div>
                   </div>
                 </div>
 

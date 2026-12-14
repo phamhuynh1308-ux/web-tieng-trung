@@ -266,7 +266,8 @@ export default function ReadingAndExam({
           </p>
         </div>
 
-        <div className="grid grid-cols-3 gap-1 rounded-2xl border border-black/10 bg-white p-1 sm:flex sm:flex-wrap sm:items-center sm:gap-1.5">
+        <div className="flex items-center gap-1.5">
+          <div className="grid flex-1 grid-cols-3 gap-1 rounded-2xl border border-black/10 bg-white p-1 sm:flex sm:flex-wrap sm:items-center sm:gap-1.5">
           <button
             type="button"
             aria-pressed={mode === "reader"}
@@ -309,6 +310,8 @@ export default function ReadingAndExam({
             <span className="truncate sm:hidden">Thi HSK</span>
             <span className="hidden sm:inline">Thi thử HSK ({HSK_MOCK_EXAM.length} câu)</span>
           </button>
+          </div>
+          <FontScaleButton className="min-h-[42px]" />
         </div>
       </div>
 

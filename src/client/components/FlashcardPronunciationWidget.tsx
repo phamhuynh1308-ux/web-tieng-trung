@@ -62,6 +62,7 @@ export function FlashcardPronunciationWidget({
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const transcriptRef = useRef<string>("");
   const autoStopTimerRef = useRef<number | null>(null);
+  const smartEndTimerRef = useRef<number | null>(null);
   const audioUrlRef = useRef<string | null>(null);
   const sessionIdRef = useRef<number>(0);
 
@@ -88,6 +89,10 @@ export function FlashcardPronunciationWidget({
     if (autoStopTimerRef.current !== null) {
       window.clearTimeout(autoStopTimerRef.current);
       autoStopTimerRef.current = null;
+    }
+    if (smartEndTimerRef.current !== null) {
+      window.clearTimeout(smartEndTimerRef.current);
+      smartEndTimerRef.current = null;
     }
     if (recognitionRef.current) {
       const rec = recognitionRef.current;
@@ -212,11 +217,27 @@ export function FlashcardPronunciationWidget({
             rec.onresult = (event) => {
               if (sessionIdRef.current !== sessionId) return;
               let text = "";
+              let lastIsFinal = false;
               for (let i = 0; i < event.results.length; i += 1) {
                 text += event.results[i]?.[0]?.transcript ?? "";
+                if (i === event.results.length - 1) {
+                  lastIsFinal = Boolean(event.results[i]?.isFinal);
+                }
               }
               if (text.trim()) {
                 transcriptRef.current = text.trim();
+                const spokenCount = text.replace(/[^\u4e00-\u9fff]/g, "").length;
+                const targetCount = card.hanzi.replace(/[^\u4e00-\u9fff]/g, "").length;
+                if (targetCount > 0 && (spokenCount >= targetCount || lastIsFinal)) {
+                  if (smartEndTimerRef.current !== null) {
+                    window.clearTimeout(smartEndTimerRef.current);
+                  }
+                  smartEndTimerRef.current = window.setTimeout(() => {
+                    if (sessionIdRef.current === sessionId) {
+                      void finalizeRecording();
+                    }
+                  }, 500);
+                }
               }
             };
             rec.onerror = (ev) => {
