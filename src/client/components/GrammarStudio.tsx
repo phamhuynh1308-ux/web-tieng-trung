@@ -37,6 +37,7 @@ export interface GrammarProgressPatch {
 }
 
 interface GrammarStudioProps {
+  globalHskLevel?: 0 | 1 | 2 | 3;
   grammarProgress?: Record<string, GrammarPointProgress>;
   onUpdateGrammarProgress?: (
     grammarId: string,
@@ -58,16 +59,39 @@ const CATEGORY_OPTIONS: ("Tất cả" | GrammarCategory)[] = [
 const HSK_OPTIONS: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
 
 export default function GrammarStudio({
+  globalHskLevel,
   grammarProgress,
   onUpdateGrammarProgress,
   onExerciseCorrect,
   onRecordMistake,
 }: GrammarStudioProps) {
   const [studioMode, setStudioMode] = useState<"grammar" | "game" | "confusing">("grammar");
-  const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
+  const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(globalHskLevel ?? 0);
   const [categoryFilter, setCategoryFilter] = useState<"Tất cả" | GrammarCategory>("Tất cả");
   const [showMobileCategories, setShowMobileCategories] = useState(false);
-  const [activeId, setActiveId] = useState<string>(GRAMMAR_POINTS[0].id);
+  const [activeId, setActiveId] = useState<string>(() => {
+    const initialPool =
+      globalHskLevel
+        ? GRAMMAR_POINTS.filter((p) => p.hsk === globalHskLevel)
+        : GRAMMAR_POINTS;
+    const nextUnread = initialPool.find((p) => (grammarProgress?.[p.id]?.masteryPct ?? 0) < 40);
+    return (nextUnread ?? initialPool[0] ?? GRAMMAR_POINTS[0]).id;
+  });
+
+  useEffect(() => {
+    if (globalHskLevel !== undefined) {
+      setHskFilter(globalHskLevel);
+      const nextPool =
+        globalHskLevel === 0
+          ? GRAMMAR_POINTS
+          : GRAMMAR_POINTS.filter((p) => p.hsk === globalHskLevel);
+      const nextUnread = nextPool.find((p) => (grammarProgress?.[p.id]?.masteryPct ?? 0) < 40);
+      if (nextUnread || nextPool[0]) {
+        setActiveId((nextUnread ?? nextPool[0]).id);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [globalHskLevel]);
   const [studyOpen, setStudyOpen] = useState<boolean>(false);
   const [studyTab, setStudyTab] = useState<"formula" | "examples" | "practice" | "game">("formula");
   const [exampleIdx, setExampleIdx] = useState<number>(0);

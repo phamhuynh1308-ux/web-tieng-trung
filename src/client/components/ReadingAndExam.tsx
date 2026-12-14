@@ -27,6 +27,9 @@ import MobileItemPicker from "./MobileItemPicker";
 import FontScaleButton from "./FontScaleButton";
 
 interface ReadingAndExamProps {
+  globalHskLevel?: 0 | 1 | 2 | 3;
+  completedStoryIds?: string[];
+  onCompleteStory?: (storyId: string, title: string) => void;
   onEarnXp: (xp: number, message: string) => void;
   onPracticeWrite: (char: string) => void;
   onRecordMistake?: (item: Omit<WeakSpotItem, "wrongCount" | "updatedAt">) => void;
@@ -41,17 +44,41 @@ const SKILL_META = {
 type ExamPreset = "quick" | "hsk1" | "hsk2" | "hsk3" | "full";
 
 export default function ReadingAndExam({
+  globalHskLevel,
+  completedStoryIds = [],
+  onCompleteStory,
   onEarnXp,
   onPracticeWrite,
   onRecordMistake,
 }: ReadingAndExamProps) {
   const [mode, setMode] = useState<"reader" | "chengyu" | "exam">("reader");
-  const [readerHskFilter, setReaderHskFilter] = useState<0 | 1 | 2 | 3>(0);
+  const [readerHskFilter, setReaderHskFilter] = useState<0 | 1 | 2 | 3>(globalHskLevel ?? 0);
 
-  // --- Mode A: Graded Reader state ---
-  const [activePassage, setActivePassage] = useState<ReadingPassage>(
-    READING_PASSAGES[0]
-  );
+  // --- Mode A: Graded Reader state (auto-resume first unread story!) ---
+  const [activePassage, setActivePassage] = useState<ReadingPassage>(() => {
+    const initialPool =
+      globalHskLevel
+        ? READING_PASSAGES.filter((p) => p.hsk === globalHskLevel)
+        : READING_PASSAGES;
+    const firstUnread = initialPool.find((p) => !completedStoryIds.includes(p.id));
+    return firstUnread ?? initialPool[0] ?? READING_PASSAGES[0];
+  });
+
+  useEffect(() => {
+    if (globalHskLevel !== undefined) {
+      setReaderHskFilter(globalHskLevel);
+      const nextPool =
+        globalHskLevel === 0
+          ? READING_PASSAGES
+          : READING_PASSAGES.filter((p) => p.hsk === globalHskLevel);
+      const firstUnread = nextPool.find((p) => !completedStoryIds.includes(p.id));
+      const target = firstUnread ?? nextPool[0] ?? READING_PASSAGES[0];
+      setActivePassage(target);
+      setSelectedToken(target.sentences[0]?.tokens[0] ?? null);
+      setReaderAnswers({});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [globalHskLevel]);
   const [showPinyin, setShowPinyin] = useState(true);
   const [showFullVi, setShowFullVi] = useState(false);
   const [selectedToken, setSelectedToken] = useState<ReadingToken | null>(
@@ -114,9 +141,31 @@ export default function ReadingAndExam({
 
   const handleReaderAnswer = (qId: string, optIdx: number, correctIdx: number) => {
     if (readerAnswers[qId] !== undefined) return;
-    setReaderAnswers((prev) => ({ ...prev, [qId]: optIdx }));
+    const nextAnswers = { ...readerAnswers, [qId]: optIdx };
+    setReaderAnswers(nextAnswers);
     if (optIdx === correctIdx) {
       onEarnXp(15, "Trả lời đúng câu hỏi đọc hiểu · +15 XP!");
+    }
+    if (
+      activePassage.questions.length > 0 &&
+      Object.keys(nextAnswers).length >= activePassage.questions.length &&
+      !completedStoryIds.includes(activePassage.id)
+    ) {
+      onCompleteStory?.(activePassage.id, activePassage.title);
+    }
+  };
+
+  const handleMarkStoryDoneAndNext = () => {
+    if (!completedStoryIds.includes(activePassage.id)) {
+      onCompleteStory?.(activePassage.id, activePassage.title);
+    }
+    const nextUnread = filteredPassages.find(
+      (p) => p.id !== activePassage.id && !completedStoryIds.includes(p.id)
+    );
+    const idx = filteredPassages.findIndex((p) => p.id === activePassage.id);
+    const fallbackNext = filteredPassages[(idx + 1) % filteredPassages.length];
+    if (nextUnread || fallbackNext) {
+      handleSelectPassage(nextUnread ?? fallbackNext);
     }
   };
 
@@ -299,12 +348,15 @@ export default function ReadingAndExam({
             label="Truyện đọc"
             accent="indigo"
             activeId={activePassage.id}
-            items={filteredPassages.map((p) => ({
-              id: p.id,
-              title: `${p.titleHanzi} · ${p.title}`,
-              subtitle: `${p.topic} · ${p.readMinutes} phút đọc`,
-              badge: `HSK ${p.hsk}`,
-            }))}
+            items={filteredPassages.map((p) => {
+              const isRead = completedStoryIds.includes(p.id);
+              return {
+                id: p.id,
+                title: `${isRead ? "✓ " : ""}${p.titleHanzi} · ${p.title}`,
+                subtitle: `${p.topic} · ${p.readMinutes} phút đọc${isRead ? " · Đã đọc" : ""}`,
+                badge: isRead ? `✓ HSK ${p.hsk}` : `HSK ${p.hsk}`,
+              };
+            })}
             onSelect={(id) => {
               const found = filteredPassages.find((p) => p.id === id);
               if (found) handleSelectPassage(found);
@@ -355,7 +407,22 @@ export default function ReadingAndExam({
                   </h2>
                   <p className="text-xs font-semibold text-[#5A616E] sm:text-[13px]">
                     {activePassage.title} · Chạm từ để tra nghĩa
+                    {completedStoryIds.includes(activePassage.id) && (
+                      <span className="ml-1.5 inline-flex items-center rounded-full bg-[#E6F5F0] px-2 py-0.5 text-[10px] font-extrabold text-[#0B6650]">
+                        ✓ Đã đọc
+                      </span>
+                    )}
                   </p>
+                  <button
+                    type="button"
+                    onClick={handleMarkStoryDoneAndNext}
+                    className="mt-2 inline-flex items-center gap-1 rounded-xl bg-[#0F8B6D] px-3 py-1.5 text-[11px] font-extrabold text-white shadow-2xs hover:bg-[#0B6F57]"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    {completedStoryIds.includes(activePassage.id)
+                      ? "Sang truyện chưa đọc tiếp theo →"
+                      : "Đánh dấu đã đọc & Sang bài tiếp →"}
+                  </button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">

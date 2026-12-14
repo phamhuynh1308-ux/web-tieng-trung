@@ -48,6 +48,7 @@ import VocabMoreGames, { type MoreGameMode } from "./VocabMoreGames";
 import VocabArcadeProGames, { type ProGameMode } from "./VocabArcadeProGames";
 
 export interface VocabGameStudioProps {
+  globalHskLevel?: 0 | 1 | 2 | 3;
   cards: VocabCard[];
   srsState: Record<string, SRSCardState>;
   wrongWordIds: string[];
@@ -270,6 +271,7 @@ function buildQuizRound(
 }
 
 export function VocabGameStudio({
+  globalHskLevel,
   cards,
   srsState,
   wrongWordIds,
@@ -283,7 +285,13 @@ export function VocabGameStudio({
 }: VocabGameStudioProps) {
   const [activeGame, setActiveGame] = useState<GameMode | null>(initialGame);
   const [gameCategory, setGameCategory] = useState<GameCategory>("all");
-  const [poolFilter, setPoolFilter] = useState<PoolFilter>(0);
+  const [poolFilter, setPoolFilter] = useState<PoolFilter>(globalHskLevel ?? 0);
+
+  useEffect(() => {
+    if (globalHskLevel !== undefined) {
+      setPoolFilter(globalHskLevel);
+    }
+  }, [globalHskLevel]);
   const [showDeckPicker, setShowDeckPicker] = useState(false);
   const [deckSearch, setDeckSearch] = useState("");
   const [showSummary, setShowSummary] = useState(false);

@@ -40,6 +40,7 @@ import FlashcardPronunciationWidget from "./FlashcardPronunciationWidget";
 import FontScaleButton from "./FontScaleButton";
 
 interface FlashcardsSRSProps {
+  globalHskLevel?: 0 | 1 | 2 | 3;
   srsState: Record<string, SRSCardState>;
   wrongWordIds?: string[];
   gameStats?: Record<string, GameScoreRecord>;
@@ -108,6 +109,7 @@ function stripDiacritics(str: string): string {
 }
 
 export default function FlashcardsSRS({
+  globalHskLevel,
   srsState,
   wrongWordIds = [],
   onRateCard,
@@ -118,7 +120,17 @@ export default function FlashcardsSRS({
 }: FlashcardsSRSProps) {
   const [mode, setMode] = useState<"srs" | "thematic" | "dict">("srs");
   const [dictView, setDictView] = useState<"words" | "radicals">("words");
-  const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
+  const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(globalHskLevel ?? 0);
+
+  useEffect(() => {
+    if (globalHskLevel !== undefined) {
+      setHskFilter(globalHskLevel);
+      setTopicFilter("all");
+      setOnlyWrongMode(false);
+      setFlipped(false);
+      setFreeIndex(0);
+    }
+  }, [globalHskLevel]);
   const [topicFilter, setTopicFilter] = useState<string>("all");
   const [onlyWrongMode, setOnlyWrongMode] = useState(false);
   const [showDeckModal, setShowDeckModal] = useState(false);

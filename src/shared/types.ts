@@ -292,6 +292,10 @@ export interface UserProgress {
   gameStats?: Record<string, GameScoreRecord>;
   weakSpots?: WeakSpotItem[];
   placedLevel?: 0 | 1 | 2 | 3;
+  activeHskLevel?: 0 | 1 | 2 | 3;
+  completedSentenceIds?: string[];
+  completedDialogueIds?: string[];
+  completedStoryIds?: string[];
   speechProfile?: SpeechSkillMetrics;
 }
 

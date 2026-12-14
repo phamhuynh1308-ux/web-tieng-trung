@@ -54,13 +54,17 @@ import FontScaleButton from "./FontScaleButton";
 export type SpeakStudioMode = "dialogue" | "skills" | "sentences" | "analyzer";
 
 interface PronunciationCoachProps {
+  globalHskLevel?: 0 | 1 | 2 | 3;
   initialMode?: SpeakStudioMode;
   completedSoundDrillIds?: string[];
+  completedSentenceIds?: string[];
+  completedDialogueIds?: string[];
   onSessionComplete: (
     sentenceId: string,
     overallScore: number,
     syllables: { tone: ToneNumber; score: number }[]
   ) => void;
+  onMarkDialogueComplete?: (dialogueId: string) => void;
   onSoundDrillComplete?: (drillId: string, skillId: string, result: PronunciationResult) => void;
   onFreeSpeechComplete?: (result: FreeSpeechAnalysisResult, promptTitle: string) => void;
 }
@@ -146,9 +150,13 @@ function statusStyles(status: SyllableScore["status"]) {
 }
 
 export default function PronunciationCoach({
-  initialMode = "dialogue",
+  globalHskLevel,
+  initialMode = "sentences",
   completedSoundDrillIds = [],
+  completedSentenceIds = [],
+  completedDialogueIds = [],
   onSessionComplete,
+  onMarkDialogueComplete,
   onSoundDrillComplete,
   onFreeSpeechComplete,
 }: PronunciationCoachProps) {
@@ -159,11 +167,16 @@ export default function PronunciationCoach({
     setStudioMode(initialMode);
   }, [initialMode]);
 
-  // --- Mode 1: 2-Way Interactive Dialogues (A ↔ B) ---
-  const [dialogueHskFilter, setDialogueHskFilter] = useState<0 | 1 | 2 | 3>(0);
-  const [selectedDialogue, setSelectedDialogue] = useState<InteractiveDialogue>(
-    ALL_DIALOGUES[0]
-  );
+  // --- Mode 1: 2-Way Interactive Dialogues (A ↔ B) — Auto-resume first uncompleted dialogue! ---
+  const [dialogueHskFilter, setDialogueHskFilter] = useState<0 | 1 | 2 | 3>(globalHskLevel ?? 0);
+  const [selectedDialogue, setSelectedDialogue] = useState<InteractiveDialogue>(() => {
+    const initPool =
+      globalHskLevel
+        ? ALL_DIALOGUES.filter((d) => d.hsk === globalHskLevel)
+        : ALL_DIALOGUES;
+    const nextUnread = initPool.find((d) => !completedDialogueIds.includes(d.id));
+    return nextUnread ?? initPool[0] ?? ALL_DIALOGUES[0];
+  });
   const filteredDialogues = useMemo(
     () =>
       dialogueHskFilter === 0
@@ -176,12 +189,44 @@ export default function PronunciationCoach({
   const [turnScores, setTurnScores] = useState<Record<string, number>>({});
   const [playingSeqIdx, setPlayingSeqIdx] = useState<number>(-1);
 
-  // --- Mode 2: Sentences by Topic ---
-  const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
+  // --- Mode 2: Sentences by Topic — Auto-resume first uncompleted sentence! ---
+  const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(globalHskLevel ?? 0);
   const [topicFilter, setTopicFilter] = useState<string>("all");
-  const [selectedSentence, setSelectedSentence] = useState<PronunciationSentence>(
-    ALL_SENTENCES[0]
-  );
+  const [selectedSentence, setSelectedSentence] = useState<PronunciationSentence>(() => {
+    const initPool =
+      globalHskLevel
+        ? ALL_SENTENCES.filter((s) => s.hsk === globalHskLevel)
+        : ALL_SENTENCES;
+    const nextUnread = initPool.find((s) => !completedSentenceIds.includes(s.id));
+    return nextUnread ?? initPool[0] ?? ALL_SENTENCES[0];
+  });
+
+  useEffect(() => {
+    if (globalHskLevel !== undefined) {
+      setHskFilter(globalHskLevel);
+      setDialogueHskFilter(globalHskLevel);
+      setTopicFilter("all");
+      const nextSentPool =
+        globalHskLevel === 0
+          ? ALL_SENTENCES
+          : ALL_SENTENCES.filter((s) => s.hsk === globalHskLevel);
+      const nextSent = nextSentPool.find((s) => !completedSentenceIds.includes(s.id));
+      if (nextSent || nextSentPool[0]) {
+        setSelectedSentence(nextSent ?? nextSentPool[0]);
+      }
+      const nextDlgPool =
+        globalHskLevel === 0
+          ? ALL_DIALOGUES
+          : ALL_DIALOGUES.filter((d) => d.hsk === globalHskLevel);
+      const nextDlg = nextDlgPool.find((d) => !completedDialogueIds.includes(d.id));
+      if (nextDlg || nextDlgPool[0]) {
+        setSelectedDialogue(nextDlg ?? nextDlgPool[0]);
+        setActiveTurnIdx(1);
+      }
+      setResult(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [globalHskLevel]);
 
   // Shared ELSA Recording & Evaluation State
   const [isRecording, setIsRecording] = useState(false);
@@ -343,6 +388,9 @@ export default function PronunciationCoach({
       const turn = selectedDialogue.turns[activeTurnIdx];
       if (turn) {
         setTurnScores((prev) => ({ ...prev, [turn.id]: evalResult.overallScore }));
+      }
+      if (evalResult.overallScore >= 60) {
+        onMarkDialogueComplete?.(selectedDialogue.id);
       }
     }
 
@@ -771,12 +819,15 @@ export default function PronunciationCoach({
             label="Tình huống đối đáp"
             accent="coral"
             activeId={selectedDialogue.id}
-            items={filteredDialogues.map((dlg) => ({
-              id: dlg.id,
-              title: `${dlg.icon} ${dlg.title}`,
-              subtitle: dlg.subtitle,
-              badge: `HSK ${dlg.hsk} · ${dlg.turns.length} lượt`,
-            }))}
+            items={filteredDialogues.map((dlg) => {
+              const isDone = completedDialogueIds.includes(dlg.id);
+              return {
+                id: dlg.id,
+                title: `${isDone ? "✓ " : ""}${dlg.icon} ${dlg.title}`,
+                subtitle: `${dlg.subtitle}${isDone ? " · Đã luyện" : ""}`,
+                badge: isDone ? `✓ HSK ${dlg.hsk}` : `HSK ${dlg.hsk} · ${dlg.turns.length} lượt`,
+              };
+            })}
             onSelect={(id) => {
               const found = filteredDialogues.find((d) => d.id === id);
               if (found) handleSelectDialogue(found);
@@ -1195,12 +1246,15 @@ export default function PronunciationCoach({
             label="Mẫu câu phát âm"
             accent="indigo"
             activeId={selectedSentence.id}
-            items={filteredSentences.map((s) => ({
-              id: s.id,
-              title: s.hanzi,
-              subtitle: s.vietnamese,
-              badge: `HSK ${s.hsk} · ${s.topic}`,
-            }))}
+            items={filteredSentences.map((s) => {
+              const isDone = completedSentenceIds.includes(s.id);
+              return {
+                id: s.id,
+                title: `${isDone ? "✓ " : ""}${s.hanzi}`,
+                subtitle: `${s.vietnamese}${isDone ? " · Đã luyện" : ""}`,
+                badge: isDone ? `✓ HSK ${s.hsk}` : `HSK ${s.hsk} · ${s.topic}`,
+              };
+            })}
             onSelect={(id) => {
               const found = filteredSentences.find((s) => s.id === id);
               if (!found) return;

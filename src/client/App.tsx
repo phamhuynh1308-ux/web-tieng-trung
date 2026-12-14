@@ -53,6 +53,7 @@ import {
 } from "./lib/authApi";
 import FlashcardsSRS from "./components/FlashcardsSRS";
 import { initFontScales } from "./components/FontScaleButton";
+import HskRoadmapBar from "./components/HskRoadmapBar";
 
 const DashboardAndLessons = lazy(() => import("./components/DashboardAndLessons"));
 const VocabGameStudio = lazy(() => import("./components/VocabGameStudio"));
@@ -291,6 +292,49 @@ export default function App() {
     }
   };
 
+  const activeHskLevel: 0 | 1 | 2 | 3 = progress.activeHskLevel ?? 0;
+
+  const handleChangeGlobalHskLevel = (lvl: 0 | 1 | 2 | 3) => {
+    updateProgress(
+      (prev) => ({ ...prev, activeHskLevel: lvl }),
+      lvl === 0
+        ? "Đã mở toàn bộ học liệu HSK 1–3"
+        : `Đã khóa lộ trình HSK ${lvl} — mọi phòng học tự đồng bộ HSK ${lvl}!`
+    );
+  };
+
+  const handleMarkDialogueComplete = (dialogueId: string) => {
+    updateProgress((prev) => {
+      const existing = prev.completedDialogueIds ?? [];
+      if (existing.includes(dialogueId)) return prev;
+      return { ...prev, completedDialogueIds: [...existing, dialogueId] };
+    });
+  };
+
+  const handleCompleteStory = (storyId: string, title: string) => {
+    updateProgress(
+      (prev) => {
+        const existing = prev.completedStoryIds ?? [];
+        const nextIds = existing.includes(storyId) ? existing : [...existing, storyId];
+        return {
+          ...prev,
+          xp: existing.includes(storyId) ? prev.xp : prev.xp + 25,
+          dailyMinutes: prev.dailyMinutes + 3,
+          completedStoryIds: nextIds,
+        };
+      },
+      `Đã hoàn thành truyện “${title}” · +25 XP!`,
+      {
+        activityType: "reading_exam",
+        stage: 3,
+        title: `Đọc xong truyện: ${title}`,
+        score: 100,
+        xpEarned: 25,
+        durationSec: 180,
+      }
+    );
+  };
+
   const handlePronunciationComplete = (
     sentenceId: string,
     overallScore: number,
@@ -298,7 +342,18 @@ export default function App() {
   ) => {
     const xpGain = overallScore >= 85 ? 30 : overallScore >= 65 ? 20 : 15;
     updateProgress(
-      (prev) => recordPronunciationSession(prev, sentenceId, overallScore, syllables),
+      (prev) => {
+        const nextBase = recordPronunciationSession(prev, sentenceId, overallScore, syllables);
+        const existingSent = prev.completedSentenceIds ?? [];
+        const nextSent =
+          overallScore >= 60 && !existingSent.includes(sentenceId)
+            ? [...existingSent, sentenceId]
+            : existingSent;
+        return {
+          ...nextBase,
+          completedSentenceIds: nextSent,
+        };
+      },
       `Hoàn thành luyện phát âm (${overallScore}%) · +${xpGain} XP`,
       {
         activityType: "pronunciation",
@@ -960,6 +1015,14 @@ export default function App() {
         </div>
       </header>
 
+      {/* Global Focused HSK Roadmap Bar (1-tap lock HSK 1/2/3 across every tab + live progress %) */}
+      <HskRoadmapBar
+        activeHskLevel={activeHskLevel}
+        progress={progress}
+        onChangeHskLevel={handleChangeGlobalHskLevel}
+        onNavigateTab={setActiveTab}
+      />
+
       {/* Centralized Polite Live Region Toast */}
       <div
         aria-live="polite"
@@ -1002,9 +1065,18 @@ export default function App() {
           )}
           {activeTab === "speak" && (
             <PronunciationCoach
+              globalHskLevel={activeHskLevel}
               initialMode={speakMode}
               completedSoundDrillIds={progress.speechProfile?.completedSoundDrillIds ?? []}
+              completedSentenceIds={Array.from(
+                new Set([
+                  ...(progress.completedSentenceIds ?? []),
+                  ...progress.pronunciationHistory.map((h) => h.sentenceId),
+                ])
+              )}
+              completedDialogueIds={progress.completedDialogueIds ?? []}
               onSessionComplete={handlePronunciationComplete}
+              onMarkDialogueComplete={handleMarkDialogueComplete}
               onSoundDrillComplete={handleSoundDrillComplete}
               onFreeSpeechComplete={handleFreeSpeechComplete}
             />
@@ -1017,6 +1089,7 @@ export default function App() {
           )}
           {activeTab === "grammar" && (
             <GrammarStudio
+              globalHskLevel={activeHskLevel}
               grammarProgress={progress.grammarProgress}
               onUpdateGrammarProgress={handleUpdateGrammarProgress}
               onExerciseCorrect={handleGrammarCorrect}
@@ -1025,6 +1098,7 @@ export default function App() {
           )}
           {activeTab === "games" && (
             <VocabGameStudio
+              globalHskLevel={activeHskLevel}
               cards={VOCAB_CARDS}
               srsState={progress.srs}
               wrongWordIds={progress.wrongWordIds ?? []}
@@ -1038,6 +1112,9 @@ export default function App() {
           )}
           {activeTab === "read" && (
             <ReadingAndExam
+              globalHskLevel={activeHskLevel}
+              completedStoryIds={progress.completedStoryIds ?? []}
+              onCompleteStory={handleCompleteStory}
               onEarnXp={handleEarnXp}
               onPracticeWrite={handlePracticeWrite}
               onRecordMistake={handleRecordMistake}
@@ -1053,6 +1130,7 @@ export default function App() {
           )}
           {activeTab === "flashcards" && (
             <FlashcardsSRS
+              globalHskLevel={activeHskLevel}
               srsState={progress.srs}
               wrongWordIds={progress.wrongWordIds ?? []}
               gameStats={progress.gameStats}
