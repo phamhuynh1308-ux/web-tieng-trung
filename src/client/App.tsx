@@ -86,6 +86,13 @@ const NAV_ITEMS: NavItem[] = [
     icon: Layers,
   },
   {
+    id: "speak",
+    label: "Chấm phát âm",
+    shortLabel: "Phát âm",
+    pageTitle: "Chấm phát âm & Phân tích thanh điệu",
+    icon: Mic,
+  },
+  {
     id: "games",
     label: "Trò chơi",
     shortLabel: "Trò chơi",
@@ -105,13 +112,6 @@ const NAV_ITEMS: NavItem[] = [
     shortLabel: "Truyện",
     pageTitle: "Truyện đọc chạm từ & Thi thử HSK",
     icon: BookText,
-  },
-  {
-    id: "speak",
-    label: "Chấm phát âm",
-    shortLabel: "Phát âm",
-    pageTitle: "Chấm phát âm & Phân tích thanh điệu",
-    icon: Mic,
   },
   {
     id: "tones",
@@ -869,7 +869,7 @@ export default function App() {
                       type="button"
                       aria-current={isActive ? "page" : undefined}
                       onClick={() => setActiveTab(item.id)}
-                      className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2 py-2 text-xs font-semibold transition ${
+                      className={`relative flex items-center gap-1 whitespace-nowrap rounded-xl px-1.5 py-2 text-xs font-semibold transition xl:gap-1.5 xl:px-2 ${
                         isActive
                           ? "bg-[#4F46E5] text-white shadow-sm"
                           : "text-[#464D59] hover:bg-black/5 hover:text-[#181A1F]"
@@ -1148,7 +1148,7 @@ export default function App() {
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2.5">
-              {(["speak", "dashboard", "tones", "write", "roleplay"] as AppTab[]).map((tabId) => {
+              {(["read", "dashboard", "tones", "write", "roleplay"] as AppTab[]).map((tabId) => {
                 const item = NAV_ITEMS.find((n) => n.id === tabId)!;
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
@@ -1200,13 +1200,13 @@ export default function App() {
         </div>
       )}
 
-      {/* Mobile Bottom Navigation (5 native-app slots: Từ vựng · Trò chơi · Ngữ pháp · Truyện · Thêm) */}
+      {/* Mobile Bottom Navigation (5 native-app slots: Từ vựng · Phát âm · Trò chơi · Ngữ pháp · Thêm) */}
       <nav
         aria-label="Điều hướng di động"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-black/10 bg-[#FAF8F4]/95 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
       >
         <ul className="grid grid-cols-5 items-center px-1 py-1.5">
-          {(["flashcards", "games", "grammar", "read"] as AppTab[]).map((tabId) => {
+          {(["flashcards", "speak", "games", "grammar"] as AppTab[]).map((tabId) => {
             const item = NAV_ITEMS.find((n) => n.id === tabId)!;
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -1238,7 +1238,7 @@ export default function App() {
               onClick={() => setShowMobileMore((v) => !v)}
               className={`flex min-h-[54px] w-full flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-bold transition ${
                 showMobileMore ||
-                activeTab === "speak" ||
+                activeTab === "read" ||
                 activeTab === "dashboard" ||
                 activeTab === "tones" ||
                 activeTab === "write" ||

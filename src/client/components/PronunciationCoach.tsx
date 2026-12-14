@@ -37,10 +37,13 @@ import {
   detectPitchAutocorrelation,
   evaluatePronunciationLocal,
   getPreferredVoiceGender,
+  getSharedAudioContext,
+  markMicReleased,
   setPreferredVoiceGender,
   speakChinese,
   speakDialogueSequence,
   stopSpeaking,
+  waitForMicCooldown,
   type VoiceGender,
 } from "../lib/speechEngine";
 import ScoreRing from "./ScoreRing";
@@ -83,8 +86,10 @@ interface BrowserSpeechRecognition extends EventTarget {
   lang: string;
   onresult: ((event: SpeechRecognitionEvt) => void) | null;
   onerror: ((event: SpeechRecognitionErrEvt) => void) | null;
+  onend: (() => void) | null;
   start(): void;
   stop(): void;
+  abort(): void;
 }
 type SpeechRecognitionCtor = new () => BrowserSpeechRecognition;
 interface WindowWithSpeech extends Window {
@@ -189,7 +194,8 @@ export default function PronunciationCoach({
   const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
   const [activeSyllableIndex, setActiveSyllableIndex] = useState<number>(0);
 
-  const audioCtxRef = useRef<AudioContext | null>(null);
+  const srcNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -198,6 +204,9 @@ export default function PronunciationCoach({
   const autoStopRef = useRef<number | null>(null);
   const rawHzRef = useRef<number[]>([]);
   const transcriptRef = useRef<string>("");
+  const sessionIdRef = useRef<number>(0);
+  const activeTargetSentenceRef = useRef<PronunciationSentence>(ALL_SENTENCES[0]);
+  const stopAndEvaluateRef = useRef<() => void>(() => undefined);
 
   const availableTopics = useMemo(() => {
     const set = new Set<string>();
@@ -230,7 +239,9 @@ export default function PronunciationCoach({
     });
   }, [studioMode, selectedSentence, selectedDialogue, activeTurnIdx]);
 
-  const cleanupRecording = () => {
+  activeTargetSentenceRef.current = activeTargetSentence;
+
+  const cleanupRecording = (abortSpeech = true) => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -240,29 +251,45 @@ export default function PronunciationCoach({
       autoStopRef.current = null;
     }
     if (recognitionRef.current) {
+      const rec = recognitionRef.current;
+      recognitionRef.current = null;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
       try {
-        recognitionRef.current.stop();
+        if (abortSpeech && typeof rec.abort === "function") {
+          rec.abort();
+        } else {
+          rec.stop();
+        }
       } catch {
         // Ignore already-stopped recognition
       }
-      recognitionRef.current = null;
     }
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-      try {
-        mediaRecorderRef.current.stop();
-      } catch {
-        // Ignore already-stopped recorder
+    if (mediaRecorderRef.current) {
+      const recorder = mediaRecorderRef.current;
+      mediaRecorderRef.current = null;
+      if (recorder.state !== "inactive") {
+        try {
+          recorder.stop();
+        } catch {
+          // Ignore already-stopped recorder
+        }
       }
     }
-    mediaRecorderRef.current = null;
+    try {
+      srcNodeRef.current?.disconnect();
+      analyserRef.current?.disconnect();
+    } catch {
+      // Ignore Web Audio disconnect errors
+    }
+    srcNodeRef.current = null;
+    analyserRef.current = null;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
-    if (audioCtxRef.current) {
-      audioCtxRef.current.close().catch(() => undefined);
-      audioCtxRef.current = null;
-    }
+    markMicReleased();
   };
 
   useEffect(() => {
@@ -323,18 +350,25 @@ export default function PronunciationCoach({
   };
 
   const stopAndEvaluate = () => {
-    cleanupRecording();
+    // Advance session id so any late callbacks from this session are ignored
+    sessionIdRef.current += 1;
+    cleanupRecording(true);
     setIsRecording(false);
+    const target = activeTargetSentenceRef.current;
     const evaluated = evaluatePronunciationLocal(
-      activeTargetSentence,
+      target,
       transcriptRef.current,
       rawHzRef.current,
       "live-mic"
     );
     applyEvaluation(evaluated);
   };
+  stopAndEvaluateRef.current = stopAndEvaluate;
 
   const startRecording = async () => {
+    // Always tear down any lingering mic/TTS session first and increment session ID
+    const sessionId = ++sessionIdRef.current;
+    cleanupRecording(true);
     stopSpeaking();
     setPlayingSeqIdx(-1);
     setMicError("");
@@ -349,7 +383,24 @@ export default function PronunciationCoach({
         throw new Error("Trình duyệt không hỗ trợ ghi âm micro.");
       }
 
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Brief cooldown so OS audio route & previous SpeechRecognition fully release the hardware mic
+      await waitForMicCooldown(240);
+      if (sessionIdRef.current !== sessionId) return;
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      if (sessionIdRef.current !== sessionId) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      stream.getAudioTracks().forEach((t) => {
+        t.enabled = true;
+      });
       streamRef.current = stream;
 
       if (recordedAudioUrl) {
@@ -359,80 +410,123 @@ export default function PronunciationCoach({
       if (typeof MediaRecorder !== "undefined") {
         audioChunksRef.current = [];
         try {
-          const recorder = new MediaRecorder(stream);
+          const mimeType = MediaRecorder.isTypeSupported("audio/webm")
+            ? "audio/webm"
+            : MediaRecorder.isTypeSupported("audio/mp4")
+              ? "audio/mp4"
+              : "";
+          const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
           recorder.ondataavailable = (ev) => {
             if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
           };
           recorder.onstop = () => {
             if (audioChunksRef.current.length > 0) {
               const blob = new Blob(audioChunksRef.current, {
-                type: recorder.mimeType || "audio/webm",
+                type: recorder.mimeType || mimeType || "audio/webm",
               });
               setRecordedAudioUrl(URL.createObjectURL(blob));
             }
           };
-          recorder.start();
+          recorder.start(250);
           mediaRecorderRef.current = recorder;
         } catch {
           // Optional playback capture
         }
       }
 
-      const audioCtx = new AudioContext();
-      audioCtxRef.current = audioCtx;
-      const source = audioCtx.createMediaStreamSource(stream);
-      const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 2048;
-      source.connect(analyser);
+      const audioCtx = await getSharedAudioContext();
+      if (sessionIdRef.current !== sessionId) return;
+      if (audioCtx) {
+        const source = audioCtx.createMediaStreamSource(stream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 2048;
+        source.connect(analyser);
+        srcNodeRef.current = source;
+        analyserRef.current = analyser;
 
-      const timeBuf = new Float32Array(analyser.fftSize);
-      let frameCount = 0;
+        const timeBuf = new Float32Array(analyser.fftSize);
+        let frameCount = 0;
 
-      const tick = () => {
-        analyser.getFloatTimeDomainData(timeBuf);
-        const hz = detectPitchAutocorrelation(timeBuf, audioCtx.sampleRate);
-        if (hz !== null) rawHzRef.current.push(hz);
-        frameCount++;
-        if (frameCount % 3 === 0) {
-          let sumSq = 0;
-          for (let i = 0; i < timeBuf.length; i += 8) sumSq += timeBuf[i] * timeBuf[i];
-          const level = Math.min(
-            100,
-            Math.max(10, Math.round(Math.sqrt(sumSq / (timeBuf.length / 8)) * 420))
-          );
-          setLiveBars((prev) => [...prev.slice(1), level]);
-        }
+        const tick = () => {
+          if (sessionIdRef.current !== sessionId || !analyserRef.current) return;
+          analyser.getFloatTimeDomainData(timeBuf);
+          const hz = detectPitchAutocorrelation(timeBuf, audioCtx.sampleRate);
+          if (hz !== null) rawHzRef.current.push(hz);
+          frameCount++;
+          if (frameCount % 3 === 0) {
+            let sumSq = 0;
+            for (let i = 0; i < timeBuf.length; i += 8) sumSq += timeBuf[i] * timeBuf[i];
+            const level = Math.min(
+              100,
+              Math.max(10, Math.round(Math.sqrt(sumSq / (timeBuf.length / 8)) * 420))
+            );
+            setLiveBars((prev) => [...prev.slice(1), level]);
+          }
+          rafRef.current = requestAnimationFrame(tick);
+        };
         rafRef.current = requestAnimationFrame(tick);
-      };
-      rafRef.current = requestAnimationFrame(tick);
+      }
 
       const win = window as WindowWithSpeech;
       const SpeechCtor = win.SpeechRecognition ?? win.webkitSpeechRecognition;
       if (SpeechCtor) {
-        const rec = new SpeechCtor();
-        rec.lang = "zh-CN";
-        rec.continuous = true;
-        rec.interimResults = true;
-        rec.onresult = (event) => {
-          let full = "";
-          for (let i = 0; i < event.results.length; i++) {
-            full += event.results[i][0]?.transcript ?? "";
+        const startSpeechRec = (retriesLeft: number) => {
+          if (sessionIdRef.current !== sessionId) return;
+          try {
+            const rec = new SpeechCtor();
+            rec.lang = "zh-CN";
+            rec.continuous = true;
+            rec.interimResults = true;
+            rec.onresult = (event) => {
+              if (sessionIdRef.current !== sessionId) return;
+              let full = "";
+              for (let i = 0; i < event.results.length; i++) {
+                full += event.results[i][0]?.transcript ?? "";
+              }
+              if (full.trim()) {
+                transcriptRef.current = full;
+                setLiveTranscript(full);
+              }
+            };
+            rec.onerror = (ev) => {
+              if (sessionIdRef.current !== sessionId) return;
+              // Retry once if browser hadn't finished releasing previous speech session
+              if (
+                retriesLeft > 0 &&
+                (ev.error === "aborted" || ev.error === "audio-capture" || ev.error === "no-speech")
+              ) {
+                window.setTimeout(() => startSpeechRec(retriesLeft - 1), 180);
+              }
+            };
+            rec.onend = () => {
+              if (sessionIdRef.current !== sessionId) return;
+              // If recognition ended early while still recording, restart once so 2nd+ attempts never drop
+              if (retriesLeft > 0 && !transcriptRef.current) {
+                window.setTimeout(() => startSpeechRec(retriesLeft - 1), 150);
+              }
+            };
+            rec.start();
+            recognitionRef.current = rec;
+          } catch {
+            if (retriesLeft > 0) {
+              window.setTimeout(() => startSpeechRec(retriesLeft - 1), 200);
+            }
           }
-          transcriptRef.current = full;
-          setLiveTranscript(full);
         };
-        rec.onerror = () => undefined;
-        rec.start();
-        recognitionRef.current = rec;
+        startSpeechRec(1);
       }
 
       setIsRecording(true);
-      autoStopRef.current = window.setTimeout(() => stopAndEvaluate(), 8000);
+      autoStopRef.current = window.setTimeout(() => {
+        if (sessionIdRef.current === sessionId) {
+          stopAndEvaluateRef.current();
+        }
+      }, 8500);
     } catch {
-      cleanupRecording();
+      cleanupRecording(true);
       setIsRecording(false);
       setMicError(
-        "Chưa cấp quyền Micro hoặc thiết bị chưa hỗ trợ. Bạn có thể bấm 'Chấm thử mẫu' để trải nghiệm chấm điểm ngay!"
+        "Chưa cấp quyền Micro hoặc thiết bị chưa hỗ trợ. Bạn có thể bấm 'Chấm thử' để trải nghiệm chấm điểm ngay!"
       );
     }
   };

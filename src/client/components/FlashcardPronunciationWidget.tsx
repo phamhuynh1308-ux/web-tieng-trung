@@ -5,6 +5,7 @@ import { buildSentenceFromParts } from "../../shared/pronunciationDialogues";
 import {
   createVoiceRecorder,
   evaluatePronunciationLocal,
+  markMicReleased,
   stopSpeaking,
   type VoiceRecorderHandle,
 } from "../lib/speechEngine";
@@ -32,8 +33,10 @@ interface BrowserSpeechRecognition extends EventTarget {
   lang: string;
   onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null;
   onerror: ((event: BrowserSpeechRecognitionErrorEvent) => void) | null;
+  onend: (() => void) | null;
   start(): void;
   stop(): void;
+  abort(): void;
 }
 type BrowserSpeechRecognitionCtor = new () => BrowserSpeechRecognition;
 interface WindowWithBrowserSpeech extends Window {
@@ -60,6 +63,7 @@ export function FlashcardPronunciationWidget({
   const transcriptRef = useRef<string>("");
   const autoStopTimerRef = useRef<number | null>(null);
   const audioUrlRef = useRef<string | null>(null);
+  const sessionIdRef = useRef<number>(0);
 
   const sentence = useMemo(() => {
     const syllablePinyins = card.pinyin
@@ -86,12 +90,21 @@ export function FlashcardPronunciationWidget({
       autoStopTimerRef.current = null;
     }
     if (recognitionRef.current) {
+      const rec = recognitionRef.current;
+      recognitionRef.current = null;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
       try {
-        recognitionRef.current.stop();
+        if (typeof rec.abort === "function") {
+          rec.abort();
+        } else {
+          rec.stop();
+        }
       } catch {
         // Ignore already-stopped recognition
       }
-      recognitionRef.current = null;
+      markMicReleased();
     }
   };
 
@@ -126,6 +139,7 @@ export function FlashcardPronunciationWidget({
   }, [card.id]);
 
   const finalizeRecording = async () => {
+    sessionIdRef.current += 1;
     stopActiveCapture();
     setIsRecording(false);
     let pitchPoints: number[] = [];
@@ -160,6 +174,13 @@ export function FlashcardPronunciationWidget({
       return;
     }
 
+    const sessionId = ++sessionIdRef.current;
+    stopActiveCapture();
+    if (recorderRef.current) {
+      const prevHandle = recorderRef.current;
+      recorderRef.current = null;
+      await prevHandle.stop().catch(() => undefined);
+    }
     stopSpeaking();
     setMicError(null);
     setResult(null);
@@ -167,6 +188,10 @@ export function FlashcardPronunciationWidget({
 
     try {
       const handle = await createVoiceRecorder();
+      if (sessionIdRef.current !== sessionId) {
+        if (handle) void handle.stop().catch(() => undefined);
+        return;
+      }
       if (!handle) {
         setMicError("Micro chưa sẵn sàng — bấm “Chấm thử” để xem đánh giá mẫu.");
         return;
@@ -177,33 +202,54 @@ export function FlashcardPronunciationWidget({
       const w = window as WindowWithBrowserSpeech;
       const SpeechRec = w.SpeechRecognition ?? w.webkitSpeechRecognition;
       if (SpeechRec) {
-        try {
-          const rec = new SpeechRec();
-          rec.continuous = false;
-          rec.interimResults = true;
-          rec.lang = "zh-CN";
-          rec.onresult = (event) => {
-            let text = "";
-            for (let i = 0; i < event.results.length; i += 1) {
-              text += event.results[i]?.[0]?.transcript ?? "";
+        const startRec = (retriesLeft: number) => {
+          if (sessionIdRef.current !== sessionId) return;
+          try {
+            const rec = new SpeechRec();
+            rec.continuous = false;
+            rec.interimResults = true;
+            rec.lang = "zh-CN";
+            rec.onresult = (event) => {
+              if (sessionIdRef.current !== sessionId) return;
+              let text = "";
+              for (let i = 0; i < event.results.length; i += 1) {
+                text += event.results[i]?.[0]?.transcript ?? "";
+              }
+              if (text.trim()) {
+                transcriptRef.current = text.trim();
+              }
+            };
+            rec.onerror = (ev) => {
+              if (sessionIdRef.current !== sessionId) return;
+              if (
+                retriesLeft > 0 &&
+                (ev.error === "aborted" || ev.error === "audio-capture" || ev.error === "no-speech")
+              ) {
+                window.setTimeout(() => startRec(retriesLeft - 1), 180);
+              }
+            };
+            rec.onend = () => {
+              if (sessionIdRef.current !== sessionId) return;
+              if (retriesLeft > 0 && !transcriptRef.current) {
+                window.setTimeout(() => startRec(retriesLeft - 1), 150);
+              }
+            };
+            rec.start();
+            recognitionRef.current = rec;
+          } catch {
+            if (retriesLeft > 0) {
+              window.setTimeout(() => startRec(retriesLeft - 1), 200);
             }
-            if (text.trim()) {
-              transcriptRef.current = text.trim();
-            }
-          };
-          rec.onerror = () => {
-            // Pitch + local fallback still works even if SpeechRecognition errors
-          };
-          rec.start();
-          recognitionRef.current = rec;
-        } catch {
-          // Proceed with recorder-only pitch evaluation
-        }
+          }
+        };
+        startRec(1);
       }
 
       // Auto-stop after 4.5s for single-word / short-phrase flashcards
       autoStopTimerRef.current = window.setTimeout(() => {
-        void finalizeRecording();
+        if (sessionIdRef.current === sessionId) {
+          void finalizeRecording();
+        }
       }, 4500);
     } catch {
       setIsRecording(false);

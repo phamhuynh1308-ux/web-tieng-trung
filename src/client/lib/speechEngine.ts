@@ -653,6 +653,41 @@ export interface VoiceRecorderHandle {
   }>;
 }
 
+// Shared AudioContext & mic cooldown tracker to prevent 2nd-attempt silent mic bugs
+// on iOS Safari, Android Chrome, and macOS browsers when re-opening mic rapidly.
+let sharedMicAudioCtx: AudioContext | null = null;
+let lastMicReleaseTs = 0;
+
+export async function getSharedAudioContext(): Promise<AudioContext | null> {
+  if (typeof window === "undefined") return null;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedMicAudioCtx || sharedMicAudioCtx.state === "closed") {
+    sharedMicAudioCtx = new AudioCtx();
+  }
+  if (sharedMicAudioCtx.state === "suspended") {
+    try {
+      await sharedMicAudioCtx.resume();
+    } catch {
+      // Ignore resume error if triggered outside gesture
+    }
+  }
+  return sharedMicAudioCtx;
+}
+
+export function markMicReleased(): void {
+  lastMicReleaseTs = Date.now();
+}
+
+export async function waitForMicCooldown(minGapMs = 220): Promise<void> {
+  const elapsed = Date.now() - lastMicReleaseTs;
+  if (elapsed < minGapMs) {
+    await new Promise<void>((resolve) => window.setTimeout(resolve, minGapMs - elapsed));
+  }
+}
+
 /**
  * Thu âm trực tiếp giọng người học qua MediaRecorder + lấy mẫu đường cao độ F0,
  * trả về Blob URL để người học nghe lại chính giọng mình so sánh cạnh giọng Neural bản xứ!
@@ -662,27 +697,38 @@ export async function createVoiceRecorder(): Promise<VoiceRecorderHandle | null>
     return null;
   }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stopSpeaking();
+    await waitForMicCooldown(200);
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+    stream.getAudioTracks().forEach((t) => {
+      t.enabled = true;
+    });
     const chunks: Blob[] = [];
     const mimeType =
       typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported("audio/webm")
         ? "audio/webm"
-        : "";
+        : typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported("audio/mp4")
+          ? "audio/mp4"
+          : "";
     const recorder =
       typeof MediaRecorder !== "undefined"
         ? new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
         : null;
 
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const audioCtx = AudioCtx ? new AudioCtx() : null;
+    const audioCtx = await getSharedAudioContext();
+    let srcNode: MediaStreamAudioSourceNode | null = null;
     let analyser: AnalyserNode | null = null;
     if (audioCtx) {
-      const src = audioCtx.createMediaStreamSource(stream);
+      srcNode = audioCtx.createMediaStreamSource(stream);
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 2048;
-      src.connect(analyser);
+      srcNode.connect(analyser);
     }
 
     const pitchSamples: number[] = [];
@@ -705,29 +751,50 @@ export async function createVoiceRecorder(): Promise<VoiceRecorderHandle | null>
       recorder.start(250);
     }
 
+    let stopped = false;
     return {
       stop: () =>
         new Promise((resolve) => {
+          if (stopped) {
+            resolve({ audioUrl: null, durationSec: 1, pitchPoints: pitchSamples });
+            return;
+          }
+          stopped = true;
           window.clearInterval(timer);
           const durationSec = Math.max(1, Math.round((Date.now() - startTs) / 1000));
           const cleanup = () => {
-            stream.getTracks().forEach((t) => t.stop());
-            if (audioCtx) {
-              void audioCtx.close().catch(() => {});
+            try {
+              srcNode?.disconnect();
+              analyser?.disconnect();
+            } catch {
+              // Ignore disconnect errors
             }
+            stream.getTracks().forEach((t) => t.stop());
+            markMicReleased();
           };
 
           if (recorder && recorder.state !== "inactive") {
+            const safetyTimer = window.setTimeout(() => {
+              cleanup();
+              resolve({ audioUrl: null, durationSec, pitchPoints: pitchSamples });
+            }, 800);
             recorder.onstop = () => {
+              window.clearTimeout(safetyTimer);
               cleanup();
               const blob =
                 chunks.length > 0
-                  ? new Blob(chunks, { type: mimeType || "audio/webm" })
+                  ? new Blob(chunks, { type: recorder.mimeType || mimeType || "audio/webm" })
                   : null;
               const audioUrl = blob && blob.size > 200 ? URL.createObjectURL(blob) : null;
               resolve({ audioUrl, durationSec, pitchPoints: pitchSamples });
             };
-            recorder.stop();
+            try {
+              recorder.stop();
+            } catch {
+              window.clearTimeout(safetyTimer);
+              cleanup();
+              resolve({ audioUrl: null, durationSec, pitchPoints: pitchSamples });
+            }
           } else {
             cleanup();
             resolve({ audioUrl: null, durationSec, pitchPoints: pitchSamples });
@@ -735,6 +802,7 @@ export async function createVoiceRecorder(): Promise<VoiceRecorderHandle | null>
         }),
     };
   } catch {
+    markMicReleased();
     return null;
   }
 }

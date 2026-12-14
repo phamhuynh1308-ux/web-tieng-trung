@@ -8,6 +8,9 @@ import type {
 import { HSK1_EXTRA_VOCAB } from "./hsk1Vocab";
 import { HSK2_EXTRA_VOCAB } from "./hsk2Vocab";
 import { HSK3_EXTRA_VOCAB } from "./hsk3Vocab";
+import { HSK30_BAND1_VOCAB } from "./hsk30Band1";
+import { HSK30_BAND2_VOCAB } from "./hsk30Band2";
+import { HSK30_BAND3_VOCAB } from "./hsk30Band3";
 import { EXTRA_LESSON_UNITS } from "./lessonsExtra";
 
 /**
@@ -521,7 +524,19 @@ export const PRONUNCIATION_SENTENCES: PronunciationSentence[] = [
   },
 ];
 
-export const VOCAB_CARDS: VocabCard[] = [
+function dedupeVocabByLevel(cards: VocabCard[]): VocabCard[] {
+  const seen = new Set<string>();
+  const out: VocabCard[] = [];
+  for (const card of cards) {
+    const key = `${card.hsk}:${card.hanzi}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(card);
+  }
+  return out;
+}
+
+const RAW_VOCAB_CARDS: VocabCard[] = [
   {
     id: "v-hao",
     hsk: 1,
@@ -897,9 +912,14 @@ export const VOCAB_CARDS: VocabCard[] = [
     exampleVi: "Chúc bạn công việc thuận lợi!",
   },
   ...HSK1_EXTRA_VOCAB,
+  ...HSK30_BAND1_VOCAB,
   ...HSK2_EXTRA_VOCAB,
+  ...HSK30_BAND2_VOCAB,
   ...HSK3_EXTRA_VOCAB,
+  ...HSK30_BAND3_VOCAB,
 ];
+
+export const VOCAB_CARDS: VocabCard[] = dedupeVocabByLevel(RAW_VOCAB_CARDS);
 
 export const TONE_PAIR_DRILLS: TonePairDrill[] = [
   {
