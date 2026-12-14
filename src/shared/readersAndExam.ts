@@ -5,6 +5,7 @@ import {
   EXTRA_READING_PASSAGES,
 } from "./readersAndExamExtra";
 import { V8_EXTRA_READING_PASSAGES } from "./readersExtraV8";
+import { QWEN_EXTRA_READING_PASSAGES } from "./readersQwenPack";
 export { CHENGYU_LIST };
 
 /**
@@ -551,6 +552,7 @@ export const READING_PASSAGES: ReadingPassage[] = [
   ...BASE_READING_PASSAGES,
   ...EXTRA_READING_PASSAGES,
   ...V8_EXTRA_READING_PASSAGES,
+  ...QWEN_EXTRA_READING_PASSAGES,
 ].sort((a, b) => a.hsk - b.hsk);
 
 const BASE_HSK_MOCK_EXAM: HSKMockQuestion[] = [
