@@ -295,6 +295,15 @@ function ToneBossBattleGame({
 
       {/* Challenge Word Stage */}
       <div className="relative flex flex-1 flex-col items-center justify-center rounded-3xl border-2 border-black/8 bg-[#FAF8F4] px-4 py-5 text-center">
+        <span
+          className={`mb-2 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-extrabold ${
+            getCardStatus(currentCard.id) === "new"
+              ? "bg-[#EEF2FF] text-[#4338CA]"
+              : "bg-[#FDECEB] text-[#A12317]"
+          }`}
+        >
+          {getCardStatus(currentCard.id) === "new" ? "Từ mới" : "Ôn lại"}
+        </span>
         {combo >= 2 && (
           <span className="mb-2 inline-flex items-center gap-1 rounded-full bg-[#FDF3E3] px-3 py-1 text-xs font-extrabold text-[#9A5511]">
             <Flame className="h-3.5 w-3.5 text-[#EA580C]" aria-hidden="true" />

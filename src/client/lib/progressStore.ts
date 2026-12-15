@@ -5,6 +5,7 @@ import type {
   ToneNumber,
   UserProgress,
 } from "../../shared/types";
+import { createDefaultGameMeta, normalizeGameMeta } from "../../shared/gameMeta";
 
 const STORAGE_KEY = "hanngu_speak_progress_v1";
 const CLOUD_ACCOUNT_KEY = "hanngu_speak_cloud_account_v1";
@@ -59,6 +60,7 @@ export function mergeWithDefaults(raw: Partial<UserProgress>): UserProgress {
       ...(raw.toneAccuracy ?? {}),
     },
     srs: raw.srs ?? {},
+    gameMeta: normalizeGameMeta(raw.gameMeta),
     completedLessonIds: Array.isArray(raw.completedLessonIds)
       ? raw.completedLessonIds
       : [],
@@ -196,6 +198,7 @@ export function getDefaultProgress(): UserProgress {
       5: { correct: 16, total: 18 },
     },
     srs: {},
+    gameMeta: createDefaultGameMeta(),
   };
 }
 
@@ -219,6 +222,7 @@ export function loadProgress(userId?: string | null): UserProgress {
             ...(obj.toneAccuracy ?? {}),
           },
           srs: obj.srs ?? {},
+          gameMeta: normalizeGameMeta(obj.gameMeta),
         };
       }
     }

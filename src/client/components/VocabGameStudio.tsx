@@ -33,6 +33,7 @@ import type {
   SRSRating,
   VocabCard,
 } from "../../shared/types";
+import type { GameMetaEvent, GameMetaState } from "../../shared/gameMeta";
 import { THEMATIC_VOCAB_PACKS } from "../../shared/thematicVocab";
 import { speakChinese } from "../lib/speechEngine";
 import {
@@ -45,6 +46,9 @@ import GameRoundSummaryModal from "./GameRoundSummaryModal";
 import FontScaleButton from "./FontScaleButton";
 import VocabExtraGames, { type ExtraGameMode } from "./VocabExtraGames";
 import VocabMoreGames, { type MoreGameMode } from "./VocabMoreGames";
+import SpeedLadderGame from "./SpeedLadderGame";
+import GameMetaHub from "./GameMetaHub";
+import BattleGameFrame from "./BattleGameFrame";
 import VocabArcadeProGames, { type ProGameMode } from "./VocabArcadeProGames";
 
 export interface VocabGameStudioProps {
@@ -53,6 +57,7 @@ export interface VocabGameStudioProps {
   srsState: Record<string, SRSCardState>;
   wrongWordIds: string[];
   gameStats?: Record<string, GameScoreRecord>;
+  gameMeta?: GameMetaState;
   onRecordGameScore?: (
     gameId: string,
     payload: {
@@ -62,6 +67,8 @@ export interface VocabGameStudioProps {
       isCorrect: boolean;
     }
   ) => void;
+  onGameMetaEvent?: (event: GameMetaEvent) => void;
+  onUnlockGamePerk?: (unlockId: string, cost: number) => void;
   onRateCard: (cardId: string, rating: SRSRating) => void;
   onEarnXp: (xp: number, message: string) => void;
   onMarkWrongWord?: (card: VocabCard) => void;
@@ -74,6 +81,7 @@ export type GameMode =
   | "meaning"
   | "listen"
   | "tone"
+  | "battle"
   | ExtraGameMode
   | MoreGameMode
   | ProGameMode;
@@ -101,6 +109,15 @@ const GAME_CATALOG: {
   gradient: string;
   icon: typeof Gamepad2;
 }[] = [
+  {
+    id: "battle",
+    title: "Đấu Trường Hán Tự",
+    subtitle: "4 nhân vật · kỹ năng · 1v1 học từ",
+    badge: "MỚI · 1v1",
+    category: "action",
+    gradient: "from-[#7C3AED] to-[#EC4899]",
+    icon: Swords,
+  },
   {
     id: "boss",
     title: "Đấu Boss Thanh Điệu",
@@ -211,9 +228,9 @@ const GAME_CATALOG: {
   },
   {
     id: "blitz",
-    title: "Chạy Đua 45s",
-    subtitle: "Đua tốc độ phá kỷ lục cá nhân",
-    badge: "60 FPS",
+    title: "Chạy Đua Tốc Độ",
+    subtitle: "3 mạng · 8s → 2s · kỷ lục số từ",
+    badge: "3 MẠNG",
     category: "action",
     gradient: "from-[#4338CA] to-[#06B6D4]",
     icon: Rocket,
@@ -277,7 +294,10 @@ export function VocabGameStudio({
   srsState,
   wrongWordIds,
   gameStats,
+  gameMeta,
   onRecordGameScore,
+  onGameMetaEvent,
+  onUnlockGamePerk,
   onRateCard,
   onEarnXp,
   onMarkWrongWord,
@@ -285,6 +305,7 @@ export function VocabGameStudio({
   initialGame = null,
 }: VocabGameStudioProps) {
   const [activeGame, setActiveGame] = useState<GameMode | null>(initialGame);
+  const [gameSession, setGameSession] = useState(0);
   const [gameCategory, setGameCategory] = useState<GameCategory>("all");
   const [poolFilter, setPoolFilter] = useState<PoolFilter>(globalHskLevel ?? 0);
 
@@ -414,6 +435,7 @@ export function VocabGameStudio({
   const feverMultiplier = combo >= 10 ? 3 : combo >= 5 ? 2 : 1;
 
   const recordGameCorrect = (card: VocabCard, xp: number, label: string) => {
+    const isNewWord = getCardStatus(card.id) === "new";
     const nextCombo = combo + 1;
     const mult = nextCombo >= 10 ? 3 : nextCombo >= 5 ? 2 : 1;
     const pointsDelta = (10 + Math.min(combo, 10) * 2) * mult;
@@ -429,6 +451,13 @@ export function VocabGameStudio({
         sessionScore: nextSessionScore,
         combo: nextCombo,
         isCorrect: true,
+      });
+      onGameMetaEvent?.({
+        type: "correct",
+        gameId: activeGame,
+        isNewWord,
+        points: pointsDelta,
+        combo: nextCombo,
       });
     }
     onResolveWrongWord?.(card.id);
@@ -448,6 +477,10 @@ export function VocabGameStudio({
         combo: 0,
         isCorrect: false,
       });
+      onGameMetaEvent?.({
+        type: "wrong",
+        gameId: activeGame,
+      });
     }
     onMarkWrongWord?.(card);
     onRateCard(card.id, "again");
@@ -455,6 +488,8 @@ export function VocabGameStudio({
 
   const openGame = (gameId: GameMode) => {
     setActiveGame(gameId);
+    setGameSession((value) => value + 1);
+    onGameMetaEvent?.({ type: "game-start", gameId });
     setScore(0);
     setCombo(0);
     setSessionCorrect(0);
@@ -464,6 +499,15 @@ export function VocabGameStudio({
     setShowDeckPicker(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+
+  useEffect(() => {
+    if (!activeGame) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [activeGame]);
 
   // --- Classic 4 Game States ---
   const [matchRound, setMatchRound] = useState(() =>
@@ -566,8 +610,7 @@ export function VocabGameStudio({
 
   const isExtraGame =
     activeGame === "truefalse" || activeGame === "cloze" || activeGame === "rain";
-  const isMoreGame =
-    activeGame === "bubbles" || activeGame === "scramble" || activeGame === "blitz";
+  const isMoreGame = activeGame === "bubbles" || activeGame === "scramble";
   const isProGame =
     activeGame === "boss" || activeGame === "shooter" || activeGame === "wheel";
 
@@ -638,9 +681,11 @@ export function VocabGameStudio({
         </div>
       )}
 
-      {/* NATIVE APP ARCADE HUB HOME (13 Synchronized Games + Category Pills + High Scores & Stars) */}
+      {/* NATIVE APP ARCADE HUB HOME (14 Synchronized Games + Category Pills + High Scores & Stars) */}
       {activeGame === null ? (
         <div className="space-y-2.5">
+          <GameMetaHub gameMeta={gameMeta} onUnlockPerk={onUnlockGamePerk} />
+
           {/* Compact 4-pill Category Filter Row */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
             {(
@@ -718,7 +763,8 @@ export function VocabGameStudio({
         </div>
       ) : (
         /* FULL-FOCUS GAME SCREEN (>= 2/3 Viewport Height + Unified Single-Line Game HUD!) */
-        <div className="space-y-2.5">
+        <div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-[#FAF8F4] p-2 pb-8 sm:p-4">
+          <div className="mx-auto max-w-3xl space-y-2.5">
           {/* Unified Single-Line Native App Game HUD Bar */}
           <div className="flex items-center justify-between gap-1.5 rounded-2xl border-2 border-black/8 bg-white px-2 py-1.5 shadow-xs">
             <button
@@ -728,11 +774,11 @@ export function VocabGameStudio({
                 setShowDeckPicker(false);
                 setShowSummary(false);
               }}
-              aria-label="Quay lại Kho 13 Game"
+              aria-label="Quay lại Kho 14 Game"
               className="btn-3d btn-3d-white inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-extrabold text-[#181A1F]"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Kho 13 Game</span>
+              <span className="hidden sm:inline">Kho 14 Game</span>
             </button>
 
             <button
@@ -821,7 +867,40 @@ export function VocabGameStudio({
             />
           )}
 
-          {/* 3 NEW 60 FPS GAMES (Bubbles, Scramble, 45s Blitz) */}
+          {/* SPEED LADDER UPGRADE (id: blitz): 3 lives, 8s -> 2s, shared new/review deck */}
+          {activeGame === "blitz" && (
+            <SpeedLadderGame
+              key={`blitz-${gameSession}-${String(poolFilter)}`}
+              pool={activePool}
+              allCards={allAvailableCards}
+              autoAudio={autoAudio}
+              getCardStatus={getCardStatus}
+              onCorrect={recordGameCorrect}
+              onWrong={recordGameWrong}
+              bestScore={activeGameBest}
+              startLives={gameMeta?.unlocked.includes("speed-extra-life") ? 4 : 3}
+              onReplay={() => openGame("blitz")}
+            />
+          )}
+
+          {/* 1v1 HANZI ARENA: standalone engine bridged to shared vocabulary/SRS */}
+          {activeGame === "battle" && (
+            <BattleGameFrame
+              key={`battle-${gameSession}-${String(poolFilter)}`}
+              pool={activePool}
+              getCardStatus={getCardStatus}
+              onCorrect={recordGameCorrect}
+              onWrong={recordGameWrong}
+              onResult={(victory) => {
+                onGameMetaEvent?.({ type: "game-end", gameId: "battle", victory });
+                if (victory) {
+                  onEarnXp(30, "Chiến thắng Đấu Trường Hán Tự · +30 XP");
+                }
+              }}
+            />
+          )}
+
+          {/* 2 NEW 60 FPS GAMES (Bubbles, Scramble) */}
           {isMoreGame && (
             <VocabMoreGames
               key={`${activeGame}-${String(poolFilter)}`}
@@ -1179,6 +1258,7 @@ export function VocabGameStudio({
             </div>
           )}
         </div>
+        </div>
       )}
 
       {/* IN-GAME DECK PICKER SHEET (Switch HSK Level or Thematic Vocab Pack without leaving the game!) */}
@@ -1187,7 +1267,7 @@ export function VocabGameStudio({
           role="dialog"
           aria-modal="true"
           aria-label="Chọn trình độ HSK hoặc chủ đề từ vựng cho trò chơi"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowDeckPicker(false);
           }}

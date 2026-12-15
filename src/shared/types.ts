@@ -1,3 +1,5 @@
+import type { GameMetaState } from "./gameMeta";
+
 export type ToneNumber = 1 | 2 | 3 | 4 | 5;
 
 export interface SyllableInfo {
@@ -273,6 +275,8 @@ export interface GameScoreRecord {
   wrongCount: number;
   plays: number;
   stars: 0 | 1 | 2 | 3;
+  bestLevel?: number;
+  bestWords?: number;
   lastPlayedAt?: string;
 }
 
@@ -297,6 +301,7 @@ export interface UserProgress {
   completedDialogueIds?: string[];
   completedStoryIds?: string[];
   speechProfile?: SpeechSkillMetrics;
+  gameMeta?: GameMetaState;
 }
 
 export type GrammarCategory =

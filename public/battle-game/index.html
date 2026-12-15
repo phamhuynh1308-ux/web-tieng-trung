@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+  <title>Đấu Trường Hán Tự - HánNgữ Speak</title>
+  
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app" class="battle-demo">
+    <!-- Màn Home -->
+    <section id="screen-home" class="screen active">
+      <header class="top-bar">
+        <div class="logo">
+          <div class="logo-icon">语</div>
+          <span class="brand-name">HánNgữ Speak</span>
+        </div>
+        <button id="btn-toggle-sound" class="icon-btn" aria-label="Bật/tắt âm thanh">
+          <span id="sound-icon">🔊</span>
+        </button>
+      </header>
+      
+      <main class="home-content">
+        <div class="hero-section">
+          <div class="badges">
+            <span class="badge badge-primary">HSK 1 · 1v1</span>
+          </div>
+          <h1 class="game-title">Đấu Trường Hán Tự</h1>
+          <p class="game-desc">Học từ vựng qua từng đòn đánh</p>
+          
+          <div class="glyph-horizon">
+            <span class="glyph-circle">火</span>
+            <span class="glyph-circle">雪</span>
+            <span class="glyph-circle">雷</span>
+            <span class="glyph-circle">铁</span>
+          </div>
+        </div>
+        
+        <button id="btn-start-battle" class="btn btn-primary btn-large">Vào trận</button>
+        <button id="btn-how-to-play" class="btn btn-secondary btn-large">Cách chơi</button>
+        
+        <div class="info-chips">
+          <span class="chip">🎮 4 nhân vật</span>
+          <span class="chip">❓ 4 kiểu câu hỏi</span>
+          <span class="chip">📚 60 từ HSK 1</span>
+        </div>
+      </main>
+    </section>
+    
+    <!-- Màn chọn nhân vật -->
+    <section id="screen-char-select" class="screen">
+      <header class="top-bar top-bar-back">
+        <button id="btn-back-to-home" class="icon-btn">&larr;</button>
+        <span class="bar-title">Chọn nhân vật</span>
+        <button id="btn-how-to-play-char" class="icon-btn">❓</button>
+      </header>
+      
+      <main class="char-select-content">
+        <h2 class="section-title">Lựa chọn chiến binh</h2>
+        
+        <div class="difficulty-selector">
+          <h3>Độ khó</h3>
+          <div class="difficulty-chips">
+            <button class="diff-btn" data-diff="easy" aria-label="Dễ">
+              <span class="diff-label">Dễ</span>
+              <span class="diff-meta">8s</span>
+            </button>
+            <button class="diff-btn active" data-diff="normal" aria-label="Vừa">
+              <span class="diff-label">Vừa</span>
+              <span class="diff-meta">6s</span>
+            </button>
+            <button class="diff-btn" data-diff="hard" aria-label="Khó">
+              <span class="diff-label">Khó</span>
+              <span class="diff-meta">5s</span>
+            </button>
+          </div>
+        </div>
+        
+        <div class="char-grid" id="char-grid">
+          <!-- Các thẻ nhân vật sẽ được render bởi JS -->
+        </div>
+        
+        <p class="note-text">⚡ Đối thủ sẽ được chọn ngẫu nhiên</p>
+        
+        <button id="btn-start-battle-char-select" class="btn btn-primary btn-large" disabled>Vào trận</button>
+      </main>
+    </section>
+    
+    <!-- Màn trận đấu -->
+    <section id="screen-battle" class="screen">
+      <header class="top-bar top-bar-back">
+        <button id="btn-quit-battle" class="icon-btn">&times;</button>
+        <span class="bar-title"><span id="battle-turn-indicator">Câu 1</span></span>
+        <button id="btn-toggle-sound-battle" class="icon-btn" aria-label="Bật/tắt âm thanh">
+          <span id="sound-icon-battle">🔊</span>
+        </button>
+      </header>
+      
+      <main class="battle-arena">
+        <!-- Nhân vật người chơi -->
+        <div class="battle-side player-side">
+          <div class="char-card">
+            <div class="char-avatar" id="player-glyph">火</div>
+            <div class="char-info">
+              <h3 id="player-name">Hỏa Long</h3>
+              <p class="char-hanzi" id="player-hanzi-text">火龙</p>
+              <span class="char-element" id="player-element-text">Hỏa</span>
+            </div>
+            <div class="bar-row hp-bar-row">
+              <div class="bar-label"><span class="bar-icon">❤️</span></div>
+              <div class="bar-track">
+                <div class="bar-fill" id="player-hp-bar" style="width: 100%">
+                  <span class="bar-bg-text"></span>
+                </div>
+              </div>
+              <div class="bar-value"><span id="player-hp-text">100</span>/<span id="player-max-hp-text">100</span></div>
+            </div>
+            <div class="bar-row energy-bar-row">
+              <div class="bar-label"><span class="bar-icon">⚡</span></div>
+              <div class="bar-track">
+                <div class="energy-grid" id="player-energy-container" aria-hidden="true">
+                  <!-- 4 ô năng lượng -->
+                </div>
+              </div>
+              <div class="bar-value"><span id="player-energy-text">0</span>/<span id="player-energy-max">4</span></div>
+            </div>
+            <div class="status-badges">
+              <div class="badge badge-combo" id="player-combo-badge" style="display: none;">
+                COMBO x<span id="player-combo-value">1</span>
+              </div>
+              <div class="badge badge-shield" id="player-shield-badge" style="display: none;">
+                🛡️ Khiên
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- VS Badge -->
+        <div class="vs-badge">VS</div>
+        
+        <!-- Nhân vật AI -->
+        <div class="battle-side ai-side">
+          <div class="char-card ai-card">
+            <div class="char-avatar" id="ai-glyph">雪</div>
+            <div class="char-info">
+              <h3 id="ai-name">Tuyết Linh</h3>
+              <p class="char-hanzi" id="ai-hanzi-text">雪灵</p>
+              <span class="char-element" id="ai-element-text">Băng</span>
+            </div>
+            <div class="bar-row hp-bar-row">
+              <div class="bar-label"><span class="bar-icon">❤️</span></div>
+              <div class="bar-track">
+                <div class="bar-fill" id="ai-hp-bar" style="width: 100%">
+                  <span class="bar-bg-text"></span>
+                </div>
+              </div>
+              <div class="bar-value"><span id="ai-hp-text">110</span>/<span id="ai-max-hp-text">110</span></div>
+            </div>
+            <div class="bar-row energy-bar-row">
+              <div class="bar-label"><span class="bar-icon">⚡</span></div>
+              <div class="bar-track">
+                <div class="energy-grid" id="ai-energy-container" aria-hidden="true">
+                  <!-- 4 ô năng lượng -->
+                </div>
+              </div>
+              <div class="bar-value"><span id="ai-energy-text">0</span>/<span id="ai-energy-max">4</span></div>
+            </div>
+            <div class="status-badges ai-badges">
+              <div class="badge badge-combo" id="ai-combo-badge" style="display: none;">
+                COMBO x<span id="ai-combo-value">1</span>
+              </div>
+              <div class="badge badge-shield" id="ai-shield-badge" style="display: none;">
+                🛡️ Khiên
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+      
+      <!-- Thẻ câu hỏi -->
+      <div class="question-card">
+        <div class="question-header">
+          <span class="question-label" id="question-type-label">Chọn pinyin đúng</span>
+          <span class="learning-badge" id="question-learning-badge">Từ mới</span>
+          <button class="btn-icon help-btn" id="btn-question-help" aria-label="Hướng dẫn câu hỏi">❓</button>
+        </div>
+        
+        <div class="question-content">
+          <p class="question-prompt-large" id="question-prompt-hanzi">你好</p>
+          <p class="question-prompt-medium" id="question-prompt-pinyin">nǐ hǎo</p>
+          <p class="question-prompt-medium" id="question-prompt-meaning">xin chào</p>
+        </div>
+        
+        <div class="question-timer">
+          <span class="timer-label">Thời gian:</span>
+          <div class="timer-bar">
+            <div class="timer-fill" id="timer-fill" style="width: 100%">
+              <span class="timer-bg-text"></span>
+            </div>
+          </div>
+          <span class="timer-value" id="timer-text">8</span>
+        </div>
+        
+        <!-- Các nút đáp án -->
+        <div class="answer-grid">
+          <button class="answer-btn" data-index="0">
+            <span class="answer-number">1</span>
+            <span class="answer-content"></span>
+          </button>
+          <button class="answer-btn" data-index="1">
+            <span class="answer-number">2</span>
+            <span class="answer-content"></span>
+          </button>
+          <button class="answer-btn" data-index="2">
+            <span class="answer-number">3</span>
+            <span class="answer-content"></span>
+          </button>
+          <button class="answer-btn" data-index="3">
+            <span class="answer-number">4</span>
+            <span class="answer-content"></span>
+          </button>
+        </div>
+      </div>
+      
+      <!-- Nút tung chiêu -->
+      <button id="btn-use-skill" class="btn btn-skill btn-large" disabled style="display: none;">
+        🌟 Tung chiêu
+      </button>
+      
+      <!-- Vùng phản hồi -->
+      <div class="feedback-area">
+        <p class="feedback-text" id="feedback-text"></p>
+        <div class="damage-popup" id="damage-popup">
+          <span class="damage-value">0</span>
+        </div>
+      </div>
+      
+      <!-- Banner chiêu đặc biệt -->
+      <div class="skill-banner" id="skill-banner" style="display: none;">
+        <span class="skill-banner-icon">🔥</span>
+        <p class="skill-banner-text"></p>
+      </div>
+    </section>
+    
+    <!-- Modal kết quả -->
+    <div id="modal-result" class="modal" style="display: none;">
+      <div class="modal-content">
+        <div class="result-header">
+          <span class="result-icon"></span>
+          <h2 class="result-title">Chiến thắng!</h2>
+        </div>
+        
+        <div class="result-stats">
+          <div class="stat-row">
+            <span class="stat-label">Đúng</span>
+            <span class="stat-value" id="result-correct">0</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Sai</span>
+            <span class="stat-value" id="result-wrong">0</span>
+          </div>
+          <div class="stat-row stat-highlight">
+            <span class="stat-label">Độ chính xác</span>
+            <span class="stat-value" id="result-accuracy">0%</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Combo cao nhất</span>
+            <span class="stat-value" id="result-max-combo">0</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Sát thương gây ra</span>
+            <span class="stat-value" id="result-damage">0</span>
+          </div>
+        </div>
+        
+        <!-- Danh sách từ cần ôn -->
+        <div class="review-section" id="review-section">
+          <h3 class="section-title small">Từ cần ôn lại</h3>
+          <ul class="review-list" id="review-list"></ul>
+        </div>
+        
+        <div class="result-actions">
+          <button class="btn btn-secondary" id="btn-change-char">Đổi nhân vật</button>
+          <button class="btn btn-primary" id="btn-restart-same">Chơi lại</button>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Modal luật chơi -->
+    <div id="modal-how-to-play" class="modal" style="display: none;">
+      <div class="modal-content modal-info">
+        <h2 class="modal-title">📖 Luật chơi</h2>
+        
+        <div class="info-content">
+          <p><strong>Mục tiêu:</strong> Đánh bại AI bằng cách trả lời đúng các câu hỏi từ vựng HSK 1.</p>
+          
+          <div class="info-section">
+            <h3>🎮 Cách chơi</h3>
+            <p>Trả lời đúng: AI bị tấn công (trừ HP), bạn nhận +1 nộ, combo tăng</p>
+            <p>Sai hoặc hết giờ: Bạn bị tấn công (trừ HP), combo reset</p>
+          </div>
+          
+          <div class="info-section">
+            <h3>⚡ Nộ &amp; Chiêu đặc biệt</h3>
+            <p>Tăng nộ +1 mỗi câu đúng. Tối đa 4 nộ.</p>
+            <p>Khi đầy 4 nộ, nút "Tung chiêu" sáng lên - dùng ngay để kích hoạt chiêu đặc biệt!</p>
+          </div>
+          
+          <div class="info-section">
+            <h3>🛡️ Khiên</h3>
+            <p>Một số chiêu tạo khiên, chặn hoàn toàn đòn tấn công kế tiếp của đối phương.</p>
+          </div>
+          
+          <div class="info-section">
+            <h3>⏱️ Độ khó</h3>
+            <p><strong>Dễ:</strong> 8 giây/câu, sát thương AI x0.85, AI có tối đa 4 nộ</p>
+            <p><strong>Vừa:</strong> 6 giây/câu, sát thương AI x1.0, AI có tối đa 4 nộ</p>
+            <p><strong>Khó:</strong> 5 giây/câu, sát thương AI x1.15, AI có tối đa 3 nộ</p>
+          </div>
+          
+          <div class="info-section">
+            <h3>🏆 Chiến thắng</h3>
+            <p>Khi HP đối thủ về ≤ 0: BẠN THẮNG!</p>
+            <p>Khi HP bạn về ≤ 0: BẠN THUA!</p>
+          </div>
+        </div>
+        
+        <button class="btn btn-primary" id="btn-close-how-to-play">Hiểu rồi!</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

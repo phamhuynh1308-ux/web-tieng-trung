@@ -23,6 +23,17 @@
 - **Hội Thoại AI Thực Chiến (ELSA AI Roleplay):**
   - 5 tình huống đời thực (Gọi trà sữa, Mặc cả chợ đêm, Làm quen bạn mới, Hỏi đường tàu điện ngầm, Phỏng vấn tiếng Trung) qua API **Hono trên Cloudflare Workers** với chấm điểm tự nhiên & gợi ý sửa câu tức thì.
 
+## Hệ thống game v2 (pilot)
+
+- **Kho 14 game**, trong đó pilot nâng cấp 2 game và thêm 1 game mới:
+  - `Đấu Boss Thanh Điệu` — Boss nhiều tầng, HP, đòn theo thanh điệu, siêu đòn.
+  - `Chạy Đua Tốc Độ` — thay cho Chạy Đua 45s: 3 mạng (có thể mở khóa 4 mạng), 8 giây/câu giảm dần còn 2 giây, kỷ lục số từ.
+  - `Đấu Trường Hán Tự` — 4 nhân vật, kỹ năng, 1v1, dùng chung kho từ vựng của web.
+- **GameShell full-screen**: vào game là vào màn chơi, ẩn thanh điều hướng, khóa scroll trang, có HUD riêng.
+- **Từ vựng dùng chung**: mọi game lấy từ cùng `VOCAB_CARDS` và cập nhật cùng `srsState` / `wrongWordIds`; từ đã học ở game này không còn là "từ mới" ở game khác. Mỗi phiên trộn từ mới + từ ôn theo trạng thái SRS.
+- **Meta v1**: coin, 3 nhiệm vụ ngày, thành tựu, kỷ lục/sao theo game và shop mở khóa bằng coin; lưu trong `UserProgress.gameMeta` để đồng bộ D1.
+- **Đấu Trường Hán Tự** chạy engine standalone trong `public/battle-game/` và nhận deck từ vựng qua `postMessage`; kết quả đúng/sai quay về app để cập nhật SRS chung.
+
 ## Công nghệ sử dụng
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Lucide Icons, `hanzi-writer`

@@ -32,6 +32,11 @@ import type {
   VocabCard,
   WeakSpotItem,
 } from "../shared/types";
+import {
+  applyGameMetaEvent,
+  normalizeGameMeta,
+  type GameMetaEvent,
+} from "../shared/gameMeta";
 import type { SpeakStudioMode } from "./components/PronunciationCoach";
 import type { VoiceAssessmentSummary } from "./components/VoiceAssessmentRunner";
 import type { GrammarProgressPatch } from "./components/GrammarStudio";
@@ -99,7 +104,7 @@ const NAV_ITEMS: NavItem[] = [
     id: "games",
     label: "Trò chơi",
     shortLabel: "Trò chơi",
-    pageTitle: "Kho 13 Trò chơi Từ vựng & Pinyin",
+    pageTitle: "Kho 14 Trò chơi Từ vựng & Pinyin",
     icon: Gamepad2,
   },
   {
@@ -723,6 +728,28 @@ export default function App() {
     });
   };
 
+  const handleGameMetaEvent = (event: GameMetaEvent) => {
+    updateProgress((prev) => ({
+      ...prev,
+      gameMeta: applyGameMetaEvent(prev.gameMeta, event),
+    }));
+  };
+
+  const handleUnlockGamePerk = (unlockId: string, cost: number) => {
+    updateProgress((prev) => {
+      const meta = normalizeGameMeta(prev.gameMeta);
+      if (meta.unlocked.includes(unlockId) || meta.coins < cost) return prev;
+      return {
+        ...prev,
+        gameMeta: {
+          ...meta,
+          coins: meta.coins - cost,
+          unlocked: [...meta.unlocked, unlockId],
+        },
+      };
+    });
+  };
+
   const handleRecordMistake = (item: Omit<WeakSpotItem, "wrongCount" | "updatedAt">) => {
     const nowIso = new Date().toISOString();
     updateProgress((prev) => {
@@ -1172,7 +1199,10 @@ export default function App() {
               srsState={progress.srs}
               wrongWordIds={progress.wrongWordIds ?? []}
               gameStats={progress.gameStats}
+              gameMeta={progress.gameMeta}
               onRecordGameScore={handleRecordGameScore}
+              onGameMetaEvent={handleGameMetaEvent}
+              onUnlockGamePerk={handleUnlockGamePerk}
               onRateCard={handleRateCard}
               onEarnXp={handleEarnXp}
               onMarkWrongWord={handleMarkWrongWord}

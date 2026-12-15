@@ -35,7 +35,7 @@ export default function GameRoundSummaryModal({
       role="dialog"
       aria-modal="true"
       aria-label="Tổng kết ván chơi"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget && onClose) onClose();
       }}
