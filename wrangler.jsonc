@@ -17,6 +17,15 @@
       "migrations_dir": "migrations"
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "AUDIO_BUCKET",
+      "bucket_name": "web-tieng-trung-audio"
+    }
+  ],
+  "triggers": {
+    "crons": ["0 * * * *"]
+  },
   "send_email": [
     {
       "name": "EMAIL"

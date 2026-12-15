@@ -1,18 +1,33 @@
 {
-  "name": "HánNgữ Speak (汉语说) — Học Tiếng Trung & ELSA Phát Âm",
+  "name": "HánNgữ Speak (汉语说) — Học Tiếng Trung & Chấm Phát Âm",
   "short_name": "HánNgữ Speak",
-  "description": "Lộ trình tự học tiếng Trung từ số 0 đến HSK 3 kết hợp chấm phát âm & đường thanh điệu chuẩn ELSA Speak.",
-  "start_url": "/",
+  "description": "Ứng dụng tự học tiếng Trung HSK 1–4 kết hợp chấm phát âm thanh điệu, 4.000+ từ vựng, ngữ pháp, truyện đọc & 13 trò chơi tương tác.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#FAF8F4",
   "theme_color": "#D93829",
   "lang": "vi",
+  "categories": ["education", "books"],
   "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

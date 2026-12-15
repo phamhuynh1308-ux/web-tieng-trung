@@ -13,6 +13,8 @@ import { THEMATIC_VOCAB_PACKS } from "../shared/thematicVocab";
 import { SOUND_SKILL_SETS, FREE_SPEECH_PROMPTS } from "../shared/soundSets";
 import { NEURAL_AUDIO_KEYS } from "../shared/audioManifest";
 import { registerMultiUserRoutes } from "./auth";
+import { registerTtsRoutes } from "./tts";
+import { registerPushRoutes, runDailyReminderCron } from "./push";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -108,6 +110,12 @@ app.get("/api/health", async (c) => {
 
 // Multi-user Auth, Per-User Roadmap Analytics & Leaderboard routes
 registerMultiUserRoutes(app);
+
+// On-demand Native Mandarin TTS cached permanently in Cloudflare R2
+registerTtsRoutes(app);
+
+// Daily study reminder Web Push subscriptions
+registerPushRoutes(app);
 
 app.get("/api/curriculum", (c) => {
   return c.json({
@@ -617,4 +625,9 @@ app.post("/api/progress/:userId", async (c) => {
 // Serve static SPA assets for all non-API routes
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
-export default app;
+export default {
+  fetch: app.fetch,
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(runDailyReminderCron(env));
+  },
+} satisfies ExportedHandler<Env>;

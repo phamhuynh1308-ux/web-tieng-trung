@@ -54,6 +54,8 @@ import {
 import FlashcardsSRS from "./components/FlashcardsSRS";
 import { initFontScales } from "./components/FontScaleButton";
 import HskRoadmapBar from "./components/HskRoadmapBar";
+import PwaInstallAndStatus from "./components/PwaInstallAndStatus";
+import DailyReminderToggle from "./components/DailyReminderToggle";
 
 const DashboardAndLessons = lazy(() => import("./components/DashboardAndLessons"));
 const VocabGameStudio = lazy(() => import("./components/VocabGameStudio"));
@@ -230,6 +232,50 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== "undefined" ? navigator.onLine : true
+  );
+  const [syncStatus, setSyncStatus] = useState<"idle" | "offline-pending" | "syncing" | "synced">(() => {
+    try {
+      return localStorage.getItem("hanngu_pending_sync_v1") === "1" ? "offline-pending" : "idle";
+    } catch {
+      return "idle";
+    }
+  });
+
+  // Track online/offline state and automatically flush queued offline progress to D1 on reconnect
+  useEffect(() => {
+    const handleOffline = () => setIsOnline(false);
+    const handleOnline = () => {
+      setIsOnline(true);
+      try {
+        if (localStorage.getItem("hanngu_pending_sync_v1") === "1" && authUser) {
+          setSyncStatus("syncing");
+          void syncAuthenticatedProgress(progressRef.current).then((fresh) => {
+            if (fresh) {
+              localStorage.removeItem("hanngu_pending_sync_v1");
+              setRoadmapAnalytics(fresh);
+              setGuestLeaderboard(fresh.leaderboard);
+              setTotalRegisteredUsers(fresh.totalRegisteredUsers);
+              setSyncStatus("synced");
+              window.setTimeout(() => setSyncStatus("idle"), 3500);
+            } else {
+              setSyncStatus("offline-pending");
+            }
+          });
+        }
+      } catch {
+        // ignore storage errors
+      }
+    };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, [authUser]);
+
   const updateProgress = (
     updater: (prev: UserProgress) => UserProgress,
     toast?: string,
@@ -245,11 +291,32 @@ export default function App() {
     }
 
     if (authUser) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        try {
+          localStorage.setItem("hanngu_pending_sync_v1", "1");
+        } catch {
+          // ignore
+        }
+        setSyncStatus("offline-pending");
+        return;
+      }
       void syncAuthenticatedProgress(next, activity).then((freshAnalytics) => {
         if (freshAnalytics) {
+          try {
+            localStorage.removeItem("hanngu_pending_sync_v1");
+          } catch {
+            // ignore
+          }
           setRoadmapAnalytics(freshAnalytics);
           setGuestLeaderboard(freshAnalytics.leaderboard);
           setTotalRegisteredUsers(freshAnalytics.totalRegisteredUsers);
+        } else {
+          try {
+            localStorage.setItem("hanngu_pending_sync_v1", "1");
+          } catch {
+            // ignore
+          }
+          setSyncStatus("offline-pending");
         }
       });
     }
@@ -1037,7 +1104,9 @@ export default function App() {
       </div>
 
       {/* Main Content Landmark */}
-      <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-3 pt-3 pb-24 sm:px-6 sm:pt-6 lg:pb-12">
+      <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-3 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 lg:pb-12">
+        <PwaInstallAndStatus isOnline={isOnline} syncStatus={syncStatus} />
+        {activeTab === "dashboard" && <DailyReminderToggle />}
         <Suspense
           fallback={
             <div className="studio-card rounded-3xl p-10 text-center text-sm font-semibold text-[#5A616E]">

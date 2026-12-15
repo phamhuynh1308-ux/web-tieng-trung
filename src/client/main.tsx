@@ -11,3 +11,12 @@ if (rootEl) {
     </StrictMode>
   );
 }
+
+// Register PWA Service Worker for full offline learning, audio cache & Web Push reminders
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      // Ignore SW registration failure in private/unsupported contexts
+    });
+  });
+}

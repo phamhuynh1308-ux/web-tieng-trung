@@ -727,9 +727,9 @@ async function getLoadedVoices(): Promise<SpeechSynthesisVoice[]> {
   });
 }
 
-function playNeuralAudioFile(key: string, rate: number): Promise<boolean> {
+function playAudioUrl(url: string, rate: number, loadTimeoutMs = 5500): Promise<boolean> {
   return new Promise((resolve) => {
-    const audio = new Audio(`/audio/${key}.mp3`);
+    const audio = new Audio(url);
     audio.preload = "auto";
     audio.playbackRate = Math.max(0.6, Math.min(1.4, rate));
     // Keep natural human vocal pitch when slowing down to 0.7x-0.8x
@@ -742,33 +742,49 @@ function playNeuralAudioFile(key: string, rate: number): Promise<boolean> {
 
     activeHtmlAudio = audio;
     let settled = false;
+    let startedPlaying = false;
     const finish = (ok: boolean) => {
       if (settled) return;
       settled = true;
+      window.clearTimeout(loadGuard);
+      window.clearTimeout(maxWait);
       if (activeHtmlAudio === audio) activeHtmlAudio = null;
       resolve(ok);
     };
 
-    const maxWait = window.setTimeout(() => finish(true), 25_000);
-    audio.onended = () => {
-      window.clearTimeout(maxWait);
-      finish(true);
+    // If audio hasn't started playing within loadTimeoutMs (e.g. offline/slow network), fall back cleanly
+    const loadGuard = window.setTimeout(() => {
+      if (!startedPlaying) {
+        try {
+          audio.pause();
+          audio.src = "";
+        } catch {
+          // ignore
+        }
+        finish(false);
+      }
+    }, loadTimeoutMs);
+
+    const maxWait = window.setTimeout(() => finish(true), 28_000);
+    audio.onplaying = () => {
+      startedPlaying = true;
+      window.clearTimeout(loadGuard);
     };
-    audio.onerror = () => {
-      window.clearTimeout(maxWait);
-      finish(false);
-    };
-    audio.play().catch(() => {
-      window.clearTimeout(maxWait);
-      finish(false);
-    });
+    audio.onended = () => finish(true);
+    audio.onerror = () => finish(false);
+    audio.play().catch(() => finish(false));
   });
+}
+
+function playNeuralAudioFile(key: string, rate: number): Promise<boolean> {
+  return playAudioUrl(`/audio/${key}.mp3`, rate, 4500);
 }
 
 /**
  * Phát âm tiếng Trung bản xứ chất lượng phòng thu:
- * - Tầng 1: Audio Neural MP3 (Xiaoxiao Nữ / Yunxi Nam) phục vụ từ Cloudflare Edge CDN (mượt, không máy móc).
- * - Tầng 2: Smart Natural Browser Voice Fallback cho câu chat tự do không nằm trong manifest.
+ * - Tầng 1: Audio Neural MP3 tĩnh (/audio/*.mp3) phục vụ từ Cloudflare Edge CDN.
+ * - Tầng 2: On-demand Native Mandarin TTS (/api/tts) lưu vĩnh viễn trên Cloudflare R2 + Cache API offline.
+ * - Tầng 3: Smart Natural Browser Voice Fallback khi offline & chưa cache.
  */
 export async function speakChinese(
   text: string,
@@ -778,9 +794,10 @@ export async function speakChinese(
   if (typeof window === "undefined" || !text.trim()) return;
   stopSpeaking();
 
+  const normalized = text.trim().replace(/\s+/g, " ");
   const gender = genderOverride ?? getPreferredVoiceGender();
-  const primaryKey = computeAudioKey(text, gender);
-  const altKey = computeAudioKey(text, gender === "female" ? "male" : "female");
+  const primaryKey = computeAudioKey(normalized, gender);
+  const altKey = computeAudioKey(normalized, gender === "female" ? "male" : "female");
 
   const matchedKey = NEURAL_AUDIO_KEYS.has(primaryKey)
     ? primaryKey
@@ -791,6 +808,13 @@ export async function speakChinese(
   if (matchedKey) {
     const played = await playNeuralAudioFile(matchedKey, rate);
     if (played) return;
+  }
+
+  // Layer 2: On-demand Cloudflare R2-cached Native Mandarin TTS (also cached in browser SW for offline!)
+  if (normalized.length <= 260) {
+    const ttsUrl = `/api/tts?text=${encodeURIComponent(normalized)}&voice=${gender}`;
+    const playedCloud = await playAudioUrl(ttsUrl, rate, 4200);
+    if (playedCloud) return;
   }
 
   // Fallback: smart ranked Web Speech Synthesis (preferring Natural / Neural / Google / Enhanced)

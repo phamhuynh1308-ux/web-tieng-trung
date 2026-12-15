@@ -143,6 +143,9 @@ export default function FlashcardsSRS({
   const [onlyWrongMode, setOnlyWrongMode] = useState(false);
   const [showDeckModal, setShowDeckModal] = useState(false);
   const [activePackId, setActivePackId] = useState<string | null>(null);
+  const [swipeDx, setSwipeDx] = useState(0);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const swipeConsumedRef = useRef(false);
   const [packSearch, setPackSearch] = useState("");
   const [packStudyMode, setPackStudyMode] = useState(false);
   const [packStudyIndex, setPackStudyIndex] = useState(0);
@@ -601,9 +604,64 @@ export default function FlashcardsSRS({
         <div className="mx-auto max-w-2xl space-y-4">
           {activeCard && (
             <>
-              <div className="perspective-1000">
+              <div
+                className="perspective-1000 relative touch-pan-y select-none"
+                onTouchStart={(e) => {
+                  const t = e.touches[0];
+                  if (!t) return;
+                  swipeStartRef.current = { x: t.clientX, y: t.clientY };
+                  swipeConsumedRef.current = false;
+                }}
+                onTouchMove={(e) => {
+                  if (!swipeStartRef.current) return;
+                  const t = e.touches[0];
+                  if (!t) return;
+                  const dx = t.clientX - swipeStartRef.current.x;
+                  const dy = t.clientY - swipeStartRef.current.y;
+                  if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                    setSwipeDx(Math.max(-140, Math.min(140, dx)));
+                  }
+                }}
+                onTouchEnd={() => {
+                  if (Math.abs(swipeDx) >= 72) {
+                    swipeConsumedRef.current = true;
+                    try {
+                      navigator.vibrate?.(16);
+                    } catch {
+                      // ignore unsupported vibrate
+                    }
+                    handleRate(swipeDx > 0 ? "easy" : "again");
+                  }
+                  swipeStartRef.current = null;
+                  setSwipeDx(0);
+                }}
+                onTouchCancel={() => {
+                  swipeStartRef.current = null;
+                  setSwipeDx(0);
+                }}
+                style={{
+                  transform: swipeDx !== 0 ? `translateX(${swipeDx}px) rotate(${swipeDx * 0.05}deg)` : undefined,
+                  transition: swipeDx === 0 ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)" : "none",
+                }}
+              >
+                {swipeDx > 30 && (
+                  <div className="pointer-events-none absolute top-4 left-4 z-20 rounded-xl border-2 border-[#0F8B6D] bg-[#E6F5F0]/95 px-3 py-1 text-xs font-black tracking-wide text-[#0B6650] shadow-md">
+                    NHỚ RỒI ✓
+                  </div>
+                )}
+                {swipeDx < -30 && (
+                  <div className="pointer-events-none absolute top-4 right-4 z-20 rounded-xl border-2 border-[#D93829] bg-[#FDECEB]/95 px-3 py-1 text-xs font-black tracking-wide text-[#A12317] shadow-md">
+                    CHƯA NHỚ ↺
+                  </div>
+                )}
                 <div
-                  onClick={() => setFlipped((v) => !v)}
+                  onClick={() => {
+                    if (swipeConsumedRef.current) {
+                      swipeConsumedRef.current = false;
+                      return;
+                    }
+                    setFlipped((v) => !v);
+                  }}
                   className={`preserve-3d relative w-full cursor-pointer transition-transform duration-500 ${
                     flipped ? "rotate-y-180" : ""
                   }`}
