@@ -5,7 +5,7 @@
  * - Web Push notifications: Display daily Streak reminder & focus/open app on click
  */
 
-const SHELL_CACHE = "hanngu-shell-v32";
+const SHELL_CACHE = "hanngu-shell-v34";
 const AUDIO_CACHE = "hanngu-audio-v23";
 const MAX_CACHED_AUDIO = 450;
 
@@ -150,7 +150,35 @@ self.addEventListener("push", (event) => {
     // use default payload
   }
 
+  const buildFromSummary = async () => {
+    // Push rỗng: dùng bản tóm tắt mà app đã lưu lần mở gần nhất (chuỗi, thẻ đến hạn).
+    try {
+      const cache = await caches.open("hanngu-reminder-v1");
+      const res = await cache.match("/__reminder.json");
+      if (!res) return;
+      const s = await res.json();
+      const d = new Date();
+      const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const studiedToday = s.lastStudyDate === today;
+      const due = Number(s.due) || 0;
+      const streak = Number(s.streak) || 0;
+      if (!studiedToday && streak > 0) {
+        data.title = `Chuỗi ${streak} ngày sắp mất`;
+        data.body = due > 0 ? `Học 2 phút để giữ chuỗi. Còn ${due} thẻ đến hạn ôn.` : "Học 2 phút để giữ chuỗi hôm nay nhé.";
+      } else if (!studiedToday && due > 0) {
+        data.title = "Đến giờ học rồi";
+        data.body = `Có ${due} thẻ sắp quên, ôn nhanh 2 phút nhé.`;
+      } else if (studiedToday && due > 0) {
+        data.title = "Hôm nay bạn đã học rồi";
+        data.body = `Còn ${due} thẻ đến hạn, ôn thêm cho chắc nhé.`;
+      }
+    } catch {
+      // giữ nội dung mặc định
+    }
+  };
+
   event.waitUntil(
+    buildFromSummary().then(() =>
     self.registration.showNotification(data.title, {
       body: data.body,
       icon: "/icon-192.png",
@@ -159,6 +187,7 @@ self.addEventListener("push", (event) => {
       renotify: true,
       data: { url: data.url || "/" },
     })
+    )
   );
 });
 

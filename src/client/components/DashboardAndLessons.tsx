@@ -1,3 +1,4 @@
+import { effectiveStreak } from "../lib/habit";
 import { useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -211,7 +212,7 @@ export default function DashboardAndLessons({
                 <div className="mt-2.5 flex items-center gap-3 text-xs font-bold text-white/85">
                   <span className="inline-flex items-center gap-1">
                     <Flame className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-                    {progress.streak} ngày
+                    {effectiveStreak(progress)} ngày
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <Award className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />

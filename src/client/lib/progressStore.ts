@@ -183,9 +183,9 @@ export function getTodayISO(): string {
 export function getDefaultProgress(): UserProgress {
   return {
     xp: 120,
-    streak: 3,
-    lastStudyDate: getTodayISO(),
-    dailyMinutes: 8,
+    streak: 0,
+    lastStudyDate: "",
+    dailyMinutes: 0,
     dailyGoalMinutes: 15,
     completedLessonIds: [],
     avgPronunciationScore: 82,
@@ -388,8 +388,6 @@ export function recordPronunciationSession(
   return {
     ...progress,
     xp: progress.xp + xpGain,
-    streak: isNewDay ? progress.streak + 1 : progress.streak,
-    lastStudyDate: today,
     dailyMinutes: isNewDay ? 2 : progress.dailyMinutes + 2,
     toneAccuracy: newToneAccuracy,
     pronunciationHistory: newHistory,
@@ -447,8 +445,6 @@ export function recordPathItemDone(
   return {
     ...progress,
     xp: progress.xp + (alreadyDone ? Math.round(xpReward / 3) : xpReward),
-    streak: isNewDay ? progress.streak + 1 : progress.streak,
-    lastStudyDate: today,
     dailyMinutes: isNewDay ? 10 : progress.dailyMinutes + 10,
     pathDoneIds: alreadyDone ? done : [...done, itemId],
   };

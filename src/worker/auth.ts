@@ -473,7 +473,206 @@ async function buildUserAnalytics(
   };
 }
 
+// ───────────── Phòng thi đua (nhóm bạn học) ─────────────
+const ROOM_CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const MAX_ROOMS_PER_USER = 5;
+const MAX_ROOM_MEMBERS = 30;
+let roomTablesReady = false;
+
+async function ensureRoomTables(db: D1Database): Promise<void> {
+  if (roomTablesReady) return;
+  await db.batch([
+    db.prepare(
+      "CREATE TABLE IF NOT EXISTS rooms (code TEXT PRIMARY KEY, name TEXT NOT NULL, owner_id TEXT NOT NULL, created_at TEXT NOT NULL)"
+    ),
+    db.prepare(
+      "CREATE TABLE IF NOT EXISTS room_members (code TEXT NOT NULL, user_id TEXT NOT NULL, joined_at TEXT NOT NULL, PRIMARY KEY (code, user_id))"
+    ),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_room_members_user ON room_members(user_id)"),
+  ]);
+  roomTablesReady = true;
+}
+
+function makeRoomCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(bytes, (b) => ROOM_CODE_CHARS[b % ROOM_CODE_CHARS.length]).join("");
+}
+
+/** Mốc tuần hiện tại: thứ Hai 00:00 giờ Việt Nam, trả về ISO UTC. */
+function currentWeekWindow(): { startIso: string; endIso: string } {
+  const VN = 7 * 3600 * 1000;
+  const local = new Date(Date.now() + VN);
+  const sinceMonday = (local.getUTCDay() + 6) % 7;
+  const mondayLocal = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - sinceMonday);
+  return {
+    startIso: new Date(mondayLocal - VN).toISOString(),
+    endIso: new Date(mondayLocal - VN + 7 * 86400000).toISOString(),
+  };
+}
+
+async function readJsonBody(c: Context<{ Bindings: Env }>): Promise<Record<string, unknown> | null> {
+  try {
+    const raw: unknown = await c.req.json();
+    return raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function loadRoomBoard(db: D1Database, code: string, startIso: string, meId: string) {
+  const rows = await db
+    .prepare(
+      `SELECT u.id AS user_id, u.display_name, u.avatar_color,
+              COALESCE(SUM(CASE WHEN a.created_at >= ?1 AND a.activity_type != 'account_created' THEN a.xp_earned ELSE 0 END), 0) AS weekly_xp
+       FROM room_members m
+       JOIN users u ON u.id = m.user_id
+       LEFT JOIN learning_activities a ON a.user_id = u.id
+       WHERE m.code = ?2
+       GROUP BY u.id
+       ORDER BY weekly_xp DESC, u.display_name ASC`
+    )
+    .bind(startIso, code)
+    .all<{ user_id: string; display_name: string; avatar_color: string; weekly_xp: number }>();
+  return (rows.results ?? []).map((r, i) => ({
+    rank: i + 1,
+    displayName: r.display_name,
+    avatarColor: r.avatar_color || "#D93829",
+    weeklyXp: Number(r.weekly_xp ?? 0),
+    isCurrentUser: r.user_id === meId,
+  }));
+}
+
 export function registerMultiUserRoutes(app: Hono<{ Bindings: Env }>): void {
+  // Danh sách phòng của tôi, kèm bảng điểm tuần của từng phòng
+  app.get("/api/rooms/mine", async (c) => {
+    try {
+      const auth = await getAuthenticatedUser(c);
+      if (!auth) return c.json({ ok: false, error: "Vui lòng đăng nhập." }, 401);
+      await ensureRoomTables(c.env.DB);
+      const { startIso, endIso } = currentWeekWindow();
+      const mine = await c.env.DB.prepare(
+        `SELECT r.code, r.name, r.owner_id FROM room_members m JOIN rooms r ON r.code = m.code
+         WHERE m.user_id = ?1 ORDER BY m.joined_at ASC`
+      )
+        .bind(auth.user.id)
+        .all<{ code: string; name: string; owner_id: string }>();
+      const rooms = [];
+      for (const r of mine.results ?? []) {
+        rooms.push({
+          code: r.code,
+          name: r.name,
+          isOwner: r.owner_id === auth.user.id,
+          members: await loadRoomBoard(c.env.DB, r.code, startIso, auth.user.id),
+        });
+      }
+      return c.json({ ok: true, weekEnd: endIso, rooms });
+    } catch (err) {
+      console.error(JSON.stringify({ event: "rooms_mine_error", error: String(err) }));
+      return c.json({ ok: false, error: "Không tải được phòng thi đua." }, 500);
+    }
+  });
+
+  app.post("/api/rooms/create", async (c) => {
+    try {
+      const auth = await getAuthenticatedUser(c);
+      if (!auth) return c.json({ ok: false, error: "Vui lòng đăng nhập." }, 401);
+      const body = await readJsonBody(c);
+      const name = typeof body?.name === "string" ? body.name.trim().slice(0, 30) : "";
+      if (name.length < 2) return c.json({ ok: false, error: "Tên phòng cần ít nhất 2 ký tự." }, 400);
+      await ensureRoomTables(c.env.DB);
+      const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM room_members WHERE user_id = ?1")
+        .bind(auth.user.id)
+        .first<{ n: number }>();
+      if (Number(count?.n ?? 0) >= MAX_ROOMS_PER_USER) {
+        return c.json({ ok: false, error: `Mỗi người chỉ ở tối đa ${MAX_ROOMS_PER_USER} phòng.` }, 400);
+      }
+      const now = new Date().toISOString();
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const code = makeRoomCode();
+        const taken = await c.env.DB.prepare("SELECT 1 AS x FROM rooms WHERE code = ?1").bind(code).first();
+        if (taken) continue;
+        await c.env.DB.batch([
+          c.env.DB.prepare("INSERT INTO rooms (code, name, owner_id, created_at) VALUES (?1, ?2, ?3, ?4)").bind(
+            code,
+            name,
+            auth.user.id,
+            now
+          ),
+          c.env.DB.prepare("INSERT INTO room_members (code, user_id, joined_at) VALUES (?1, ?2, ?3)").bind(
+            code,
+            auth.user.id,
+            now
+          ),
+        ]);
+        return c.json({ ok: true, code });
+      }
+      return c.json({ ok: false, error: "Không tạo được mã phòng, thử lại nhé." }, 500);
+    } catch (err) {
+      console.error(JSON.stringify({ event: "rooms_create_error", error: String(err) }));
+      return c.json({ ok: false, error: "Không tạo được phòng." }, 500);
+    }
+  });
+
+  app.post("/api/rooms/join", async (c) => {
+    try {
+      const auth = await getAuthenticatedUser(c);
+      if (!auth) return c.json({ ok: false, error: "Vui lòng đăng nhập." }, 401);
+      const body = await readJsonBody(c);
+      const code = typeof body?.code === "string" ? body.code.trim().toUpperCase() : "";
+      if (!/^[A-Z0-9]{6}$/.test(code)) return c.json({ ok: false, error: "Mã phòng gồm 6 ký tự." }, 400);
+      await ensureRoomTables(c.env.DB);
+      const room = await c.env.DB.prepare("SELECT code, name FROM rooms WHERE code = ?1")
+        .bind(code)
+        .first<{ code: string; name: string }>();
+      if (!room) return c.json({ ok: false, error: "Không tìm thấy phòng với mã này." }, 404);
+      const already = await c.env.DB.prepare("SELECT 1 AS x FROM room_members WHERE code = ?1 AND user_id = ?2")
+        .bind(code, auth.user.id)
+        .first();
+      if (already) return c.json({ ok: true, code, name: room.name, alreadyMember: true });
+      const members = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM room_members WHERE code = ?1")
+        .bind(code)
+        .first<{ n: number }>();
+      if (Number(members?.n ?? 0) >= MAX_ROOM_MEMBERS) {
+        return c.json({ ok: false, error: "Phòng đã đủ người." }, 400);
+      }
+      const mine = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM room_members WHERE user_id = ?1")
+        .bind(auth.user.id)
+        .first<{ n: number }>();
+      if (Number(mine?.n ?? 0) >= MAX_ROOMS_PER_USER) {
+        return c.json({ ok: false, error: `Mỗi người chỉ ở tối đa ${MAX_ROOMS_PER_USER} phòng.` }, 400);
+      }
+      await c.env.DB.prepare("INSERT INTO room_members (code, user_id, joined_at) VALUES (?1, ?2, ?3)")
+        .bind(code, auth.user.id, new Date().toISOString())
+        .run();
+      return c.json({ ok: true, code, name: room.name });
+    } catch (err) {
+      console.error(JSON.stringify({ event: "rooms_join_error", error: String(err) }));
+      return c.json({ ok: false, error: "Không vào được phòng." }, 500);
+    }
+  });
+
+  app.post("/api/rooms/leave", async (c) => {
+    try {
+      const auth = await getAuthenticatedUser(c);
+      if (!auth) return c.json({ ok: false, error: "Vui lòng đăng nhập." }, 401);
+      const body = await readJsonBody(c);
+      const code = typeof body?.code === "string" ? body.code.trim().toUpperCase() : "";
+      if (!/^[A-Z0-9]{6}$/.test(code)) return c.json({ ok: false, error: "Mã phòng không hợp lệ." }, 400);
+      await ensureRoomTables(c.env.DB);
+      await c.env.DB.prepare("DELETE FROM room_members WHERE code = ?1 AND user_id = ?2").bind(code, auth.user.id).run();
+      const left = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM room_members WHERE code = ?1")
+        .bind(code)
+        .first<{ n: number }>();
+      if (Number(left?.n ?? 0) === 0) {
+        await c.env.DB.prepare("DELETE FROM rooms WHERE code = ?1").bind(code).run();
+      }
+      return c.json({ ok: true });
+    } catch (err) {
+      console.error(JSON.stringify({ event: "rooms_leave_error", error: String(err) }));
+      return c.json({ ok: false, error: "Không rời được phòng." }, 500);
+    }
+  });
+
   // Public community overview (works for guests too)
   app.get("/api/community/leaderboard", async (c) => {
     try {
@@ -483,6 +682,58 @@ export function registerMultiUserRoutes(app: Hono<{ Bindings: Env }>): void {
     } catch (err) {
       console.error(JSON.stringify({ event: "leaderboard_error", error: String(err) }));
       return c.json({ ok: false, error: "Không tải được bảng xếp hạng." }, 500);
+    }
+  });
+
+  // Bảng xếp hạng TUẦN (tính từ nhật ký hoạt động, reset thứ Hai 00:00 giờ Việt Nam)
+  app.get("/api/community/weekly", async (c) => {
+    try {
+      const auth = await getAuthenticatedUser(c);
+      const meId = auth?.user.id ?? null;
+      const VN = 7 * 3600 * 1000;
+      const local = new Date(Date.now() + VN);
+      const sinceDow = (local.getUTCDay() + 6) % 7; // thứ Hai = 0
+      const mondayLocal = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - sinceDow);
+      const weekStartIso = new Date(mondayLocal - VN).toISOString();
+      const nextMondayIso = new Date(mondayLocal - VN + 7 * 86400000).toISOString();
+
+      const rows = await c.env.DB.prepare(
+        `SELECT u.id AS user_id, u.display_name, u.avatar_color,
+                SUM(a.xp_earned) AS weekly_xp, COUNT(*) AS acts
+         FROM learning_activities a
+         JOIN users u ON u.id = a.user_id
+         WHERE a.created_at >= ?1 AND a.activity_type != 'account_created'
+         GROUP BY u.id
+         HAVING weekly_xp > 0
+         ORDER BY weekly_xp DESC, acts DESC
+         LIMIT 200`
+      )
+        .bind(weekStartIso)
+        .all<{ user_id: string; display_name: string; avatar_color: string; weekly_xp: number; acts: number }>();
+
+      const all = rows.results ?? [];
+      const toEntry = (r: (typeof all)[number], i: number) => ({
+        rank: i + 1,
+        displayName: r.display_name,
+        avatarColor: r.avatar_color || "#D93829",
+        weeklyXp: Number(r.weekly_xp ?? 0),
+        isCurrentUser: meId === r.user_id,
+      });
+      const top = all.slice(0, 10).map(toEntry);
+      const meIdx = meId ? all.findIndex((r) => r.user_id === meId) : -1;
+      const me = meIdx >= 0 ? toEntry(all[meIdx], meIdx) : null;
+      return c.json({
+        ok: true,
+        weekStart: weekStartIso,
+        weekEnd: nextMondayIso,
+        top,
+        me,
+        participants: all.length,
+        signedIn: meId !== null,
+      });
+    } catch (err) {
+      console.error(JSON.stringify({ event: "weekly_leaderboard_error", error: String(err) }));
+      return c.json({ ok: false, error: "Không tải được bảng xếp hạng tuần." }, 500);
     }
   });
 

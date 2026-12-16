@@ -284,6 +284,10 @@ export interface UserProgress {
   xp: number;
   streak: number;
   lastStudyDate: string;
+  /** Lượt đóng băng chuỗi còn lại (tối đa 2, nhận mỗi mốc 7 ngày). */
+  streakFreezes?: number;
+  /** Các ngày đã học (YYYY-MM-DD), giữ 60 ngày gần nhất. */
+  studyDays?: string[];
   dailyMinutes: number;
   dailyGoalMinutes: number;
   completedLessonIds: string[];

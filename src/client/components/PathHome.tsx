@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   ChevronDown,
   Compass,
+  Flame,
+  Snowflake,
   Gamepad2,
   Layers,
   Lock,
@@ -13,6 +15,10 @@ import {
   X,
 } from "lucide-react";
 import type { AppTab, UserProgress } from "../../shared/types";
+import { effectiveStreak, lastSevenDays, streakAtRisk, FREEZE_PRICE_XP, MAX_FREEZES } from "../lib/habit";
+import FriendRooms from "./FriendRooms";
+import WeeklyBoard from "./WeeklyBoard";
+import DailyReminderToggle from "./DailyReminderToggle";
 import {
   MINUTES_PER_LESSON,
   PATH,
@@ -38,6 +44,8 @@ interface PathHomeProps {
   onNavigate: (tab: AppTab) => void;
   onOpenWeakSpots: () => void;
   onOpenPlacementTest: () => void;
+  onOpenAuth?: () => void;
+  onBuyFreeze?: () => void;
 }
 
 const STEP_CHIPS = ["Khởi động", "Học mới", "Chơi để nhớ", "Chốt"];
@@ -56,6 +64,8 @@ export default function PathHome({
   onNavigate,
   onOpenWeakSpots,
   onOpenPlacementTest,
+  onOpenAuth,
+  onBuyFreeze,
 }: PathHomeProps) {
   const doneIds = progress.pathDoneIds ?? [];
   const snapshot = useMemo(
@@ -90,6 +100,10 @@ export default function PathHome({
     : 0;
   const missions = progress.gameMeta?.dailyMissions ?? [];
   const weakCount = progress.weakSpots?.length ?? 0;
+  const streakNow = effectiveStreak(progress);
+  const atRisk = streakAtRisk(progress);
+  const week = lastSevenDays(progress);
+  const freezes = progress.streakFreezes ?? 0;
 
   const nodeClass = (state: string) =>
     state === "done"
@@ -130,6 +144,26 @@ export default function PathHome({
               </button>
             ))}
           </div>
+        </div>
+
+        <div
+          className={`flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-sm font-extrabold lg:hidden ${
+            atRisk ? "bg-[#FFF1E6] text-[#9A3412]" : "bg-[#F4F5F8] text-[#464D59]"
+          }`}
+        >
+          <Flame className={`h-5 w-5 shrink-0 ${streakNow > 0 ? "text-[#EA580C]" : "text-[#9CA3AF]"}`} aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            {atRisk
+              ? `Học hôm nay để giữ chuỗi ${streakNow} ngày`
+              : streakNow > 0
+                ? `Chuỗi ${streakNow} ngày · hôm nay đã xong`
+                : "Học hôm nay để bắt đầu chuỗi"}
+          </span>
+          {freezes > 0 && (
+            <span className="inline-flex shrink-0 items-center gap-1 text-xs text-[#0369A1]">
+              <Snowflake className="h-3.5 w-3.5" aria-hidden="true" /> {freezes}
+            </span>
+          )}
         </div>
 
         {current ? (
@@ -341,6 +375,61 @@ export default function PathHome({
       </div>
 
       <aside className="flex flex-col gap-4" aria-label="Mục tiêu và nhiệm vụ">
+        <section className="studio-card rounded-3xl border border-black/8 bg-white p-4" aria-label="Chuỗi ngày học">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-extrabold text-[#181A1F]">
+              <Flame className={`h-5 w-5 ${streakNow > 0 ? "text-[#EA580C]" : "text-[#9CA3AF]"}`} aria-hidden="true" />
+              {streakNow > 0 ? `Chuỗi ${streakNow} ngày` : "Bắt đầu chuỗi mới"}
+            </h2>
+            <span
+              className="inline-flex items-center gap-1 rounded-full bg-[#E0F2FE] px-2.5 py-1 text-xs font-extrabold text-[#0369A1]"
+              title="Đóng băng chuỗi: tự cứu chuỗi khi bạn lỡ một ngày. Nhận thêm mỗi mốc 7 ngày."
+            >
+              <Snowflake className="h-3.5 w-3.5" aria-hidden="true" /> {freezes}/{MAX_FREEZES}
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-7 gap-1.5" role="list" aria-label="7 ngày gần nhất">
+            {week.map((d) => (
+              <div key={d.iso} role="listitem" className="flex flex-col items-center gap-1">
+                <span
+                  className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-extrabold ${
+                    d.studied ? "bg-[#EA580C] text-white" : d.isToday ? "bg-white text-[#EA580C] ring-2 ring-[#EA580C]" : "bg-[#EEF1F6] text-[#9CA3AF]"
+                  }`}
+                  aria-label={`${d.label}: ${d.studied ? "đã học" : "chưa học"}`}
+                >
+                  {d.studied ? "✓" : ""}
+                </span>
+                <span className={`text-[11px] font-bold ${d.isToday ? "text-[#181A1F]" : "text-[#5A616E]"}`}>{d.label}</span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2.5 text-xs font-semibold text-[#5A616E]">
+            {atRisk
+              ? `Hôm nay bạn chưa học. Học 2 phút để giữ chuỗi ${streakNow} ngày.`
+              : streakNow > 0
+                ? "Hôm nay đã xong. Mai nhớ quay lại để chuỗi dài thêm."
+                : "Học một buổi hôm nay để bắt đầu chuỗi."}
+          </p>
+          {onBuyFreeze && freezes < MAX_FREEZES && (
+            <button
+              type="button"
+              onClick={onBuyFreeze}
+              disabled={progress.xp < FREEZE_PRICE_XP}
+              className="mt-2.5 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#E0F2FE] text-xs font-extrabold text-[#0369A1] disabled:opacity-50"
+            >
+              <Snowflake className="h-3.5 w-3.5" aria-hidden="true" />
+              Mua 1 lượt đóng băng · {FREEZE_PRICE_XP} XP
+              {progress.xp < FREEZE_PRICE_XP ? ` (còn thiếu ${FREEZE_PRICE_XP - progress.xp})` : ""}
+            </button>
+          )}
+        </section>
+
+        <DailyReminderToggle />
+
+        <WeeklyBoard onOpenAuth={onOpenAuth} />
+
+        <FriendRooms onOpenAuth={onOpenAuth} />
+
         <section className="studio-card rounded-3xl border border-black/8 bg-white p-4">
           <h2 className="flex items-center gap-2 text-sm font-extrabold text-[#181A1F]">
             <Target className="h-4 w-4 text-[#4F46E5]" aria-hidden="true" />

@@ -70,6 +70,7 @@ import { initFontScales } from "./components/FontScaleButton";
 import HskRoadmapBar from "./components/HskRoadmapBar";
 import PwaInstallAndStatus from "./components/PwaInstallAndStatus";
 import DailyReminderToggle from "./components/DailyReminderToggle";
+import { buyFreeze, effectiveStreak, markStudied, publishReminderSummary, rollDay } from "./lib/habit";
 
 const PathHome = lazy(() => import("./components/PathHome"));
 const LessonSession = lazy(() => import("./components/LessonSession"));
@@ -347,7 +348,10 @@ export default function App() {
     toast?: string,
     activity?: ActivityPayload
   ) => {
-    const next = updater(progressRef.current);
+    const before = rollDay(progressRef.current);
+    let next = updater(before);
+    // Mọi hoạt động có XP đều tính là đã học hôm nay (chuỗi ngày, đóng băng, 7 ngày gần nhất).
+    if (next.xp > before.xp || activity) next = markStudied(next);
     progressRef.current = next;
     setProgress(next);
 
@@ -819,6 +823,12 @@ export default function App() {
     });
   };
 
+  const handleBuyFreeze = () => {
+    const bought = buyFreeze(progressRef.current);
+    if (!bought) return;
+    updateProgress(() => bought, "Đã mua 1 lượt đóng băng chuỗi");
+  };
+
   const handleCampaignStars = (key: string, stars: number) => {
     updateProgress((prev) => {
       const cur = prev.campaignStars?.[key] ?? 0;
@@ -927,6 +937,18 @@ export default function App() {
   const currentLessonTitle = currentLesson
     ? `Bài ${currentLesson.number} · ${currentLesson.title}`
     : undefined;
+
+  // Cập nhật bản tóm tắt cho thông báo nhắc học (service worker đọc khi có push).
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void publishReminderSummary({
+        streak: effectiveStreak(progress),
+        lastStudyDate: progress.lastStudyDate,
+        due: getDueCardIds(progress.srs).length,
+      });
+    }, 1500);
+    return () => window.clearTimeout(t);
+  }, [progress.streak, progress.lastStudyDate, progress.streakFreezes, progress.srs]);
 
   const sessionProps = (() => {
     if (!session) return null;
@@ -1196,11 +1218,11 @@ export default function App() {
           {/* Compact Gamification Stats + User Account Pill + Theme Toggle */}
           <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-bold">
             <div
-              className="hidden 2xl:flex items-center gap-1 whitespace-nowrap rounded-full border border-[#D9821E]/25 bg-[#FDF3E3] px-2.5 py-1.5 text-[#9A5511]"
-              aria-label={`Chuỗi ${progress.streak} ngày học liên tiếp`}
+              className="hidden sm:flex items-center gap-1 whitespace-nowrap rounded-full border border-[#D9821E]/25 bg-[#FDF3E3] px-2.5 py-1.5 text-[#9A5511]"
+              aria-label={`Chuỗi ${effectiveStreak(progress)} ngày học liên tiếp`}
             >
               <Flame className="h-3.5 w-3.5 shrink-0 text-[#D9821E]" aria-hidden="true" />
-              <span>{progress.streak}</span>
+              <span>{effectiveStreak(progress)}</span>
             </div>
             <div
               className="hidden 2xl:flex items-center gap-1 whitespace-nowrap rounded-full border border-[#0F8B6D]/25 bg-[#E6F5F0] px-2.5 py-1.5 text-[#0B6650]"
@@ -1338,6 +1360,8 @@ export default function App() {
               onNavigate={handleNavigate}
               onOpenPlacementTest={() => setShowPlacementModal(true)}
               onOpenWeakSpots={() => setShowWeakSpotModal(true)}
+              onOpenAuth={() => setAuthModalMode("login")}
+              onBuyFreeze={handleBuyFreeze}
             />
           )}
           {activeTab === "dashboard" && (
