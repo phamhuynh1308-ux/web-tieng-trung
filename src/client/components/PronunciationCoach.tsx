@@ -729,14 +729,14 @@ export default function PronunciationCoach({
                 setStudioMode("sentences");
                 setResult(null);
               }}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-extrabold transition sm:gap-1.5 sm:px-3 sm:text-xs ${
+              className={`inline-flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-extrabold transition sm:min-h-[40px] sm:flex-row sm:gap-1.5 sm:px-3 sm:text-xs ${
                 studioMode === "sentences"
                   ? "bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] text-white shadow-xs"
                   : "text-[#5A616E] hover:text-[#181A1F]"
               }`}
             >
               <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">Chấm câu</span>
+              <span className="whitespace-nowrap">Chấm câu</span>
             </button>
             <button
               type="button"
@@ -745,14 +745,14 @@ export default function PronunciationCoach({
                 setStudioMode("dialogue");
                 setResult(null);
               }}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-extrabold transition sm:gap-1.5 sm:px-3 sm:text-xs ${
+              className={`inline-flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-extrabold transition sm:min-h-[40px] sm:flex-row sm:gap-1.5 sm:px-3 sm:text-xs ${
                 studioMode === "dialogue"
                   ? "bg-[#4F46E5] text-white shadow-xs"
                   : "text-[#5A616E] hover:text-[#181A1F]"
               }`}
             >
               <MessagesSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">Đối đáp</span>
+              <span className="whitespace-nowrap">Đối đáp</span>
             </button>
             <button
               type="button"
@@ -761,14 +761,14 @@ export default function PronunciationCoach({
                 setStudioMode("skills");
                 setResult(null);
               }}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-extrabold transition sm:gap-1.5 sm:px-3 sm:text-xs ${
+              className={`inline-flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-extrabold transition sm:min-h-[40px] sm:flex-row sm:gap-1.5 sm:px-3 sm:text-xs ${
                 studioMode === "skills"
                   ? "bg-[#0D9488] text-white shadow-xs"
                   : "text-[#5A616E] hover:text-[#181A1F]"
               }`}
             >
               <Target className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">Âm khó</span>
+              <span className="whitespace-nowrap">Âm khó</span>
             </button>
             <button
               type="button"
@@ -777,14 +777,14 @@ export default function PronunciationCoach({
                 setStudioMode("analyzer");
                 setResult(null);
               }}
-              className={`inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-[11px] font-extrabold transition sm:gap-1.5 sm:px-3 sm:text-xs ${
+              className={`inline-flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-extrabold transition sm:min-h-[40px] sm:flex-row sm:gap-1.5 sm:px-3 sm:text-xs ${
                 studioMode === "analyzer"
                   ? "bg-[#181A1F] text-white shadow-xs"
                   : "text-[#5A616E] hover:text-[#181A1F]"
               }`}
             >
               <BarChart3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">Nói tự do</span>
+              <span className="whitespace-nowrap">Nói tự do</span>
             </button>
           </div>
           <FontScaleButton className="min-h-[40px]" />
@@ -1198,6 +1198,61 @@ export default function PronunciationCoach({
       ) : (
         /* MODE 2: TOPIC SENTENCE PRACTICE — ZERO-SCROLL 1-SCREEN ELSA SPEAK */
         <div className="space-y-2.5 sm:space-y-4">
+          {/* Thẻ "Luyện hôm nay": tiến độ + câu mới kế tiếp */}
+          {(() => {
+            const total = ALL_SENTENCES.length;
+            const done = ALL_SENTENCES.filter((x) => completedSentenceIds.includes(x.id)).length;
+            const pct = total ? Math.round((done / total) * 100) : 0;
+            const pool = ALL_SENTENCES.filter((x) => hskFilter === 0 || x.hsk === hskFilter);
+            const nextNew = pool.find((x) => !completedSentenceIds.includes(x.id));
+            const r = 22;
+            const c = 2 * Math.PI * r;
+            return (
+              <div className="tab-enter flex items-center gap-3 rounded-3xl bg-gradient-to-br from-[#4F46E5] to-[#06B6D4] p-3.5 text-white shadow-sm">
+                <svg width="56" height="56" viewBox="0 0 56 56" className="shrink-0" aria-hidden="true">
+                  <circle cx="28" cy="28" r={r} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="6" />
+                  <circle
+                    cx="28"
+                    cy="28"
+                    r={r}
+                    fill="none"
+                    stroke="#fff"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    strokeDasharray={c}
+                    strokeDashoffset={c * (1 - pct / 100)}
+                    transform="rotate(-90 28 28)"
+                    style={{ transition: "stroke-dashoffset 900ms cubic-bezier(0.2,0.8,0.2,1)" }}
+                  />
+                  <text x="28" y="33" textAnchor="middle" fontSize="14" fontWeight="800" fill="#fff">
+                    {pct}%
+                  </text>
+                </svg>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-bold opacity-85">Luyện hôm nay</p>
+                  <p className="text-base font-extrabold leading-tight">
+                    Đã luyện {done}/{total} câu
+                  </p>
+                  <p className="text-xs font-semibold opacity-90">
+                    {nextNew ? "Mỗi ngày 3 câu mới là đủ để nói tự tin hơn" : "Bạn đã luyện hết câu ở cấp này!"}
+                  </p>
+                </div>
+                {nextNew && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedSentence(nextNew);
+                      setResult(null);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    className="shrink-0 rounded-full bg-white px-4 py-2 text-sm font-extrabold text-[#4338CA] shadow-xs transition active:scale-95"
+                  >
+                    Câu mới
+                  </button>
+                )}
+              </div>
+            );
+          })()}
           {/* Desktop-only topic filter pills (HSK level is controlled cleanly by the Global HSK Bar above!) */}
           <div className="hidden flex-wrap items-center gap-1.5 lg:flex">
             <button

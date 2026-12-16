@@ -122,7 +122,7 @@ const NAV_ITEMS: NavItem[] = [
     id: "games",
     label: "Trò chơi",
     shortLabel: "Trò chơi",
-    pageTitle: "Kho 14 Trò chơi Từ vựng & Pinyin",
+    pageTitle: "Kho Trò chơi Từ vựng & Pinyin",
     icon: Gamepad2,
   },
   {
@@ -1301,11 +1301,17 @@ export default function App() {
         {activeTab === "dashboard" && <DailyReminderToggle />}
         <Suspense
           fallback={
-            <div className="studio-card rounded-3xl p-10 text-center text-sm font-semibold text-[#5A616E]">
-              Đang tải phòng học…
+            <div className="space-y-3" role="status" aria-label="Đang tải">
+              <div className="skeleton h-28 rounded-3xl" />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="skeleton h-32 rounded-3xl" />
+                <div className="skeleton h-32 rounded-3xl" />
+              </div>
+              <div className="skeleton h-24 rounded-3xl" />
             </div>
           }
         >
+          <div key={activeTab} className="tab-enter">
           {activeTab === "path" && (
             <PathHome
               progress={progress}
@@ -1424,6 +1430,7 @@ export default function App() {
           {activeTab === "roleplay" && (
             <RoleplayTutor onTurnCompleted={handleRoleplayTurn} />
           )}
+          </div>
         </Suspense>
       </main>
 

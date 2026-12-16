@@ -504,9 +504,9 @@ function ConfusingGame({ allCards, autoAudio, onCorrect, onWrong }: VocabSentenc
               data-choice
               className={`min-h-[72px] rounded-2xl text-3xl font-bold shadow-sm ring-1 transition active:scale-95 ${
                 isRight
-                  ? "bg-[#E6F5F0] text-[#0B6650] ring-[#0F8B6D]"
+                  ? "anim-pop bg-[#E6F5F0] text-[#0B6650] ring-[#0F8B6D]"
                   : isWrong
-                    ? "bg-[#FDECEB] text-[#A12317] ring-[#D93829]"
+                    ? "anim-shake bg-[#FDECEB] text-[#A12317] ring-[#D93829]"
                     : "bg-white text-[#17181C] ring-black/10"
               }`}
             >
@@ -678,9 +678,9 @@ function DialogueGame({ pool, allCards, autoAudio, onCorrect, onWrong }: VocabSe
               data-choice
               className={`rounded-2xl px-4 py-3 text-left shadow-sm ring-1 transition active:scale-[0.99] ${
                 isRight
-                  ? "bg-[#E6F5F0] ring-[#0F8B6D]"
+                  ? "anim-pop bg-[#E6F5F0] ring-[#0F8B6D]"
                   : isWrong
-                    ? "bg-[#FDECEB] ring-[#D93829]"
+                    ? "anim-shake bg-[#FDECEB] ring-[#D93829]"
                     : "bg-white ring-black/10"
               }`}
             >
@@ -814,9 +814,9 @@ function RadicalGame({ pool, allCards, getCardStatus, onCorrect, onWrong }: Voca
               data-choice
               className={`min-h-[84px] rounded-2xl text-5xl font-bold shadow-sm ring-1 transition active:scale-95 ${
                 isRight
-                  ? "bg-[#E6F5F0] text-[#0B6650] ring-[#0F8B6D]"
+                  ? "anim-pop bg-[#E6F5F0] text-[#0B6650] ring-[#0F8B6D]"
                   : isWrong
-                    ? "bg-[#FDECEB] text-[#A12317] ring-[#D93829]"
+                    ? "anim-shake bg-[#FDECEB] text-[#A12317] ring-[#D93829]"
                     : "bg-white text-[#17181C] ring-black/10"
               }`}
             >
@@ -941,9 +941,9 @@ function TranslateGame({ pool, allCards, autoAudio, getCardStatus, onCorrect, on
               data-choice
               className={`rounded-2xl px-4 py-3 text-left text-2xl font-bold shadow-sm ring-1 transition active:scale-[0.99] ${
                 isRight
-                  ? "bg-[#E6F5F0] text-[#0B6650] ring-[#0F8B6D]"
+                  ? "anim-pop bg-[#E6F5F0] text-[#0B6650] ring-[#0F8B6D]"
                   : isWrong
-                    ? "bg-[#FDECEB] text-[#A12317] ring-[#D93829]"
+                    ? "anim-shake bg-[#FDECEB] text-[#A12317] ring-[#D93829]"
                     : "bg-white text-[#17181C] ring-black/10"
               }`}
             >
@@ -1074,9 +1074,9 @@ function ListenViGame({ pool, allCards, onCorrect, onWrong }: VocabSentenceGames
               disabled={!!picked}
               className={`rounded-2xl px-4 py-3 text-left text-xl font-bold shadow-sm ring-1 transition active:scale-[0.99] ${
                 isRight
-                  ? "bg-[#E6F5F0] text-[#0B6650] ring-[#0F8B6D]"
+                  ? "anim-pop bg-[#E6F5F0] text-[#0B6650] ring-[#0F8B6D]"
                   : isWrong
-                    ? "bg-[#FDECEB] text-[#A12317] ring-[#D93829]"
+                    ? "anim-shake bg-[#FDECEB] text-[#A12317] ring-[#D93829]"
                     : "bg-white text-[#17181C] ring-black/10"
               }`}
             >
@@ -1192,7 +1192,7 @@ function ErrorHuntGame({ pool, allCards, getCardStatus, onCorrect, onWrong }: Vo
               onClick={() => answer(i)}
               className={`min-h-[60px] rounded-xl px-3 text-3xl font-bold shadow-sm ring-1 transition active:scale-95 ${
                 isErr
-                  ? "bg-[#FDECEB] text-[#A12317] ring-[#D93829]"
+                  ? "anim-shake bg-[#FDECEB] text-[#A12317] ring-[#D93829]"
                   : isBadPick
                     ? "bg-[#FEF3C7] text-[#92400E] ring-[#F59E0B]"
                     : "bg-white text-[#17181C] ring-black/10"

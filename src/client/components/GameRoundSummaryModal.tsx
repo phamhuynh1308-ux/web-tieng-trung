@@ -76,14 +76,29 @@ export default function GameRoundSummaryModal({
         if (e.target === e.currentTarget && onClose) onClose();
       }}
     >
-      <div className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-3xl border-2 border-[#4F46E5]/20 bg-white shadow-2xl">
+      <div className="anim-sheet relative max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-3xl border-2 border-[#4F46E5]/20 bg-white shadow-2xl">
         {/* Vibrant Celebratory Top Banner */}
-        <div className="bg-gradient-to-br from-[#4F46E5] via-[#6366F1] to-[#06B6D4] px-6 py-6 text-center text-white">
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#4F46E5] via-[#6366F1] to-[#06B6D4] px-6 py-6 text-center text-white">
+          {stars === 3 &&
+            Array.from({ length: 18 }, (_, i) => (
+              <span
+                key={i}
+                className="confetti-bit"
+                style={{
+                  left: `${(i * 37) % 100}%`,
+                  background: ["#FBBF24", "#F472B6", "#34D399", "#fff", "#60A5FA"][i % 5],
+                  animationDelay: `${(i % 6) * 90}ms`,
+                  ["--dx" as string]: `${((i % 5) - 2) * 18}px`,
+                }}
+                aria-hidden="true"
+              />
+            ))}
           <div className="flex items-center justify-center gap-2">
             {[1, 2, 3].map((s) => (
               <Star
                 key={s}
-                className={`h-10 w-10 transition-transform ${
+                style={{ animationDelay: `${s * 140}ms` }}
+                className={`anim-pop h-10 w-10 transition-transform ${
                   s === 2 ? "-translate-y-2 scale-115" : ""
                 } ${
                   s <= stars

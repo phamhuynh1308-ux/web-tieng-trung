@@ -95,7 +95,7 @@ export default function PathHome({
     state === "done"
       ? "bg-[#0D9488] text-white"
       : state === "current"
-        ? "bg-[#E11D48] text-white shadow-[0_0_0_6px_rgba(225,29,72,0.18)]"
+        ? "anim-glow bg-[#E11D48] text-white shadow-[0_0_0_6px_rgba(225,29,72,0.18)]"
         : "bg-[#E2E8F3] text-[#64748B]";
 
   return (
