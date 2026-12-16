@@ -18,9 +18,9 @@ export interface CampaignGameProps {
   onFinish?: (victory: boolean) => void;
 }
 
-type Kind = "meaning" | "read" | "listen" | "tone";
+export type Kind = "meaning" | "read" | "listen" | "tone";
 
-interface Bot {
+export interface Bot {
   id: string;
   name: string;
   emoji: string;
@@ -74,14 +74,14 @@ function shuffle<T>(arr: T[]): T[] {
   return c;
 }
 
-interface Option {
+export interface Option {
   key: string;
   label: string;
   correct: boolean;
   hanzi: boolean;
 }
 
-interface Question {
+export interface Question {
   card: VocabCard;
   kind: Kind;
   prompt: string;
@@ -89,7 +89,7 @@ interface Question {
   options: Option[];
 }
 
-function buildQuestion(
+export function buildQuestion(
   level: VocabCard[],
   stage: number,
   bot: Bot,
@@ -153,7 +153,7 @@ function buildQuestion(
   };
 }
 
-const KIND_LABEL: Record<Kind, string> = {
+export const KIND_LABEL: Record<Kind, string> = {
   meaning: "Chọn chữ Hán đúng nghĩa",
   read: "Chọn nghĩa của chữ này",
   listen: "Nghe và chọn chữ",

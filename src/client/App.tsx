@@ -827,6 +827,14 @@ export default function App() {
     });
   };
 
+  const handleJourneyStars = (key: string, stars: number) => {
+    updateProgress((prev) => {
+      const cur = prev.journeyStars?.[key] ?? 0;
+      if (stars <= cur) return prev;
+      return { ...prev, journeyStars: { ...(prev.journeyStars ?? {}), [key]: stars } };
+    });
+  };
+
   const handleGameMetaEvent = (event: GameMetaEvent) => {
     updateProgress((prev) => ({
       ...prev,
@@ -1395,6 +1403,8 @@ export default function App() {
               gameMeta={progress.gameMeta}
               campaignStars={progress.campaignStars}
               onCampaignStars={handleCampaignStars}
+              journeyStars={progress.journeyStars}
+              onJourneyStars={handleJourneyStars}
               onRecordGameScore={handleRecordGameScore}
               onGameMetaEvent={handleGameMetaEvent}
               onUnlockGamePerk={handleUnlockGamePerk}

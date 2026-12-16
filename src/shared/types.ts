@@ -296,6 +296,8 @@ export interface UserProgress {
   gameStats?: Record<string, GameScoreRecord>;
   /** Vượt Ải: sao theo cửa, khóa "<hsk>-<cửa>" → 1..3. Đồng bộ qua D1 cùng tiến độ. */
   campaignStars?: Record<string, number>;
+  /** Hành Trình Trung Hoa: khóa "<hsk>-<thành phố>-<chặng>" → 1..3 sao. */
+  journeyStars?: Record<string, number>;
   weakSpots?: WeakSpotItem[];
   placedLevel?: 0 | 1 | 2 | 3;
   activeHskLevel?: 0 | 1 | 2 | 3 | 4;

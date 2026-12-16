@@ -19,6 +19,7 @@ import {
   Star,
   Zap,
   Swords,
+  Map as MapIcon,
   Trophy,
   Volume2,
   VolumeX,
@@ -46,6 +47,7 @@ import VocabExtraGames, { type ExtraGameMode } from "./VocabExtraGames";
 import VocabMoreGames, { type MoreGameMode } from "./VocabMoreGames";
 import SpinReward from "./SpinReward";
 import CampaignGame from "./CampaignGame";
+import JourneyGame from "./JourneyGame";
 import VocabSentenceGames, { type SentenceGameMode } from "./VocabSentenceGames";
 import SpeedLadderGame from "./SpeedLadderGame";
 import GameMetaHub from "./GameMetaHub";
@@ -60,6 +62,8 @@ export interface VocabGameStudioProps {
   wrongWordIds: string[];
   gameStats?: Record<string, GameScoreRecord>;
   campaignStars?: Record<string, number>;
+  journeyStars?: Record<string, number>;
+  onJourneyStars?: (key: string, stars: number) => void;
   onCampaignStars?: (key: string, stars: number) => void;
   gameMeta?: GameMetaState;
   onRecordGameScore?: (
@@ -90,6 +94,7 @@ export type GameMode =
   | "tone"
   | "battle"
   | "campaign"
+  | "journey"
   | ExtraGameMode
   | SentenceGameMode
   | MoreGameMode
@@ -135,6 +140,7 @@ const GAME_EVIDENCE: Record<GameMode, GameEvidence> = {
   cloze: "medium",
   battle: "medium",
   campaign: "medium",
+  journey: "medium",
   boss: "medium",
   blitz: "medium",
   truefalse: "light",
@@ -150,6 +156,7 @@ const GAME_SKILL: Record<GameMode, GameSkill> = {
   meaning: "Mặt chữ",
   battle: "Mặt chữ",
   campaign: "Phản xạ",
+  journey: "Ngữ cảnh",
   listen: "Nghe",
   tone: "Thanh điệu",
   boss: "Thanh điệu",
@@ -179,6 +186,7 @@ const GAME_MINUTES: Partial<Record<GameMode, string>> = {
   tone: "~2 phút",
   battle: "~4 phút",
   campaign: "~3 phút/cửa",
+  journey: "~3 phút/chặng",
   boss: "~3 phút",
   blitz: "~2 phút",
   cloze: "~3 phút",
@@ -231,6 +239,15 @@ const GAME_CATALOG: {
   gradient: string;
   icon: typeof Gamepad2;
 }[] = [
+  {
+    id: "journey",
+    title: "Hành Trình Trung Hoa",
+    subtitle: "5 thành phố, 25 chặng tình huống, chia theo từng cấp HSK",
+    badge: "MỚI · Phiêu lưu",
+    category: "brain",
+    gradient: "from-[#0891B2] to-[#10B981]",
+    icon: MapIcon,
+  },
   {
     id: "campaign",
     title: "Vượt Ải",
@@ -496,6 +513,8 @@ export function VocabGameStudio({
   wrongWordIds,
   gameStats,
   campaignStars,
+  journeyStars,
+  onJourneyStars,
   onCampaignStars,
   gameMeta,
   onRecordGameScore,
@@ -1409,6 +1428,21 @@ export function VocabGameStudio({
           )}
 
           {/* VƯỢT ẢI: chiến dịch đánh bot qua 10 cửa */}
+          {activeGame === "journey" && (
+            <JourneyGame
+              key={`journey-${gameSession}`}
+              allCards={allAvailableCards}
+              autoAudio={autoAudio}
+              getCardStatus={getCardStatus}
+              onCorrect={recordGameCorrect}
+              onWrong={recordGameWrong}
+              onEarnXp={onEarnXp}
+              stars={journeyStars}
+              onStars={onJourneyStars}
+              onFinish={(victory) => onGameMetaEvent?.({ type: "game-end", gameId: "journey", completed: true, victory })}
+            />
+          )}
+
           {activeGame === "campaign" && (
             <CampaignGame
               key={`campaign-${gameSession}`}
