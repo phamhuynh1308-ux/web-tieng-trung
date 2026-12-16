@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Flame, RotateCcw, SlidersHorizontal, Star, Trophy, Volume2 } from "lucide-react";
 
 interface MissedWord {
@@ -23,6 +24,11 @@ export interface GameRoundSummaryModalProps {
   onSpeak?: (hanzi: string) => void;
   /** Có thì hiện nút "Luyện lại các từ sai". */
   onPracticeMissed?: () => void;
+  /** Khối thưởng (vòng quay) hiện trên các nút. */
+  reward?: ReactNode;
+  /** Có thì hiện nút chính "game kế tiếp" (chuỗi học). */
+  onNext?: () => void;
+  nextLabel?: string;
 }
 
 export default function GameRoundSummaryModal({
@@ -39,6 +45,9 @@ export default function GameRoundSummaryModal({
   missed = [],
   onSpeak,
   onPracticeMissed,
+  reward,
+  onNext,
+  nextLabel,
 }: GameRoundSummaryModalProps) {
   if (!open) return null;
 
@@ -156,7 +165,18 @@ export default function GameRoundSummaryModal({
             </div>
           )}
 
+          {reward}
+
           <div className="space-y-2">
+            {onNext && (
+              <button
+                type="button"
+                onClick={onNext}
+                className="btn-3d btn-3d-green flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-lg font-extrabold"
+              >
+                {nextLabel ?? "Game kế tiếp"} →
+              </button>
+            )}
             {onPracticeMissed && (
               <button
                 type="button"

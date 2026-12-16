@@ -6,7 +6,7 @@ import { CONFUSING_WORDS } from "../../shared/grammar";
 import { INTERACTIVE_DIALOGUES } from "../../shared/pronunciationDialogues";
 import { QWEN_EXTRA_DIALOGUES } from "../../shared/dialoguesQwenPack";
 
-export type SentenceGameMode = "sentence" | "dictation" | "confusing" | "dialogue" | "radical" | "translate";
+export type SentenceGameMode = "sentence" | "dictation" | "confusing" | "dialogue" | "radical" | "translate" | "listenvi" | "errorhunt" | "speak";
 
 export interface VocabSentenceGamesProps {
   mode: SentenceGameMode;
@@ -213,6 +213,7 @@ function SentenceGame({ pool, allCards, autoAudio, getCardStatus, onCorrect, onW
           <button
             type="button"
             onClick={next}
+            data-next
             className="mt-3 min-h-[48px] rounded-xl bg-[#17181C] px-6 text-lg font-black text-white"
           >
             Tiếp tục
@@ -405,6 +406,7 @@ function DictationGame({ pool, getCardStatus, onCorrect, onWrong }: VocabSentenc
           <button
             type="button"
             onClick={next}
+            data-next
             className="mt-3 min-h-[48px] rounded-xl bg-[#17181C] px-6 text-lg font-black text-white"
           >
             Tiếp tục
@@ -499,6 +501,7 @@ function ConfusingGame({ allCards, autoAudio, onCorrect, onWrong }: VocabSentenc
               type="button"
               onClick={() => answer(opt)}
               disabled={!!picked}
+              data-choice
               className={`min-h-[72px] rounded-2xl text-3xl font-bold shadow-sm ring-1 transition active:scale-95 ${
                 isRight
                   ? "bg-[#E6F5F0] text-[#0B6650] ring-[#0F8B6D]"
@@ -672,6 +675,7 @@ function DialogueGame({ pool, allCards, autoAudio, onCorrect, onWrong }: VocabSe
               type="button"
               onClick={() => answer(o.hanzi)}
               disabled={!!picked}
+              data-choice
               className={`rounded-2xl px-4 py-3 text-left shadow-sm ring-1 transition active:scale-[0.99] ${
                 isRight
                   ? "bg-[#E6F5F0] ring-[#0F8B6D]"
@@ -690,6 +694,7 @@ function DialogueGame({ pool, allCards, autoAudio, onCorrect, onWrong }: VocabSe
         <button
           type="button"
           onClick={nextRound}
+            data-next
           className="min-h-[48px] self-center rounded-xl bg-[#17181C] px-6 text-lg font-black text-white"
         >
           Tiếp tục
@@ -806,6 +811,7 @@ function RadicalGame({ pool, allCards, getCardStatus, onCorrect, onWrong }: Voca
               type="button"
               onClick={() => answer(o)}
               disabled={!!picked}
+              data-choice
               className={`min-h-[84px] rounded-2xl text-5xl font-bold shadow-sm ring-1 transition active:scale-95 ${
                 isRight
                   ? "bg-[#E6F5F0] text-[#0B6650] ring-[#0F8B6D]"
@@ -829,6 +835,7 @@ function RadicalGame({ pool, allCards, getCardStatus, onCorrect, onWrong }: Voca
             <button
               type="button"
               onClick={next}
+            data-next
               className="mt-3 min-h-[48px] rounded-xl bg-[#17181C] px-6 text-lg font-black text-white"
             >
               Tiếp tục
@@ -931,6 +938,7 @@ function TranslateGame({ pool, allCards, autoAudio, getCardStatus, onCorrect, on
               type="button"
               onClick={() => answer(o)}
               disabled={!!picked}
+              data-choice
               className={`rounded-2xl px-4 py-3 text-left text-2xl font-bold shadow-sm ring-1 transition active:scale-[0.99] ${
                 isRight
                   ? "bg-[#E6F5F0] text-[#0B6650] ring-[#0F8B6D]"
@@ -951,6 +959,7 @@ function TranslateGame({ pool, allCards, autoAudio, getCardStatus, onCorrect, on
             <button
               type="button"
               onClick={next}
+            data-next
               className="mt-3 min-h-[48px] rounded-xl bg-[#17181C] px-6 text-lg font-black text-white"
             >
               Tiếp tục
@@ -962,10 +971,402 @@ function TranslateGame({ pool, allCards, autoAudio, getCardStatus, onCorrect, on
   );
 }
 
+/* ───────────────────────── Nghe hiểu ───────────────────────── */
+
+function findCardIn(text: string, pool: VocabCard[], allCards: VocabCard[]): VocabCard | undefined {
+  const poolSet = new Set(pool.map((c) => c.id));
+  let best: VocabCard | undefined;
+  for (const c of allCards) {
+    if (Array.from(c.hanzi).length < 2 || !text.includes(c.hanzi)) continue;
+    if (
+      !best ||
+      (poolSet.has(c.id) && !poolSet.has(best.id)) ||
+      (poolSet.has(c.id) === poolSet.has(best.id) && c.hanzi.length > best.hanzi.length)
+    ) {
+      best = c;
+    }
+  }
+  return best;
+}
+
+interface ListenViRound {
+  card: VocabCard;
+  hanzi: string;
+  pinyin: string;
+  options: { vi: string; correct: boolean }[];
+}
+
+function buildListenViRound(pool: VocabCard[], allCards: VocabCard[], recent: Set<string>): ListenViRound | null {
+  const turns = ALL_DIALOGUES.flatMap((d) => d.turns.map((t, i) => ({ key: `${d.id}:${i}`, t })));
+  for (let k = 0; k < 40; k += 1) {
+    const it = turns[Math.floor(Math.random() * turns.length)];
+    if (recent.has(it.key) || it.t.hanzi.length > 22 || it.t.hanzi.length < 4) continue;
+    const card = findCardIn(it.t.hanzi, pool, allCards);
+    if (!card) continue;
+    const others = shuffle(turns.filter((x) => x.t.vietnamese !== it.t.vietnamese)).slice(0, 2);
+    recent.add(it.key);
+    return {
+      card,
+      hanzi: it.t.hanzi,
+      pinyin: it.t.pinyin,
+      options: shuffle([
+        { vi: it.t.vietnamese, correct: true },
+        ...others.map((o) => ({ vi: o.t.vietnamese, correct: false })),
+      ]),
+    };
+  }
+  return null;
+}
+
+function ListenViGame({ pool, allCards, onCorrect, onWrong }: VocabSentenceGamesProps) {
+  const recentRef = useRef<Set<string>>(new Set());
+  const [round, setRound] = useState<ListenViRound | null>(() => buildListenViRound(pool, allCards, recentRef.current));
+  const [picked, setPicked] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (round) void speakChinese(round.hanzi, 0.8);
+  }, [round]);
+
+  if (!round) {
+    return (
+      <div className="studio-card rounded-3xl p-6 text-center text-lg font-bold text-[#5A616E]">
+        Chưa có đoạn hội thoại phù hợp.
+      </div>
+    );
+  }
+  const next = () => {
+    setRound(buildListenViRound(pool, allCards, recentRef.current));
+    setPicked(null);
+  };
+  const answer = (o: ListenViRound["options"][number]) => {
+    if (picked) return;
+    setPicked(o.vi);
+    if (o.correct) {
+      onCorrect(round.card, 12, "Nghe hiểu đúng · +12 XP!");
+      window.setTimeout(next, 2000);
+    } else {
+      onWrong(round.card);
+    }
+  };
+  return (
+    <div className="studio-card flex min-h-[60dvh] flex-col gap-4 rounded-3xl p-4 sm:p-6">
+      <p className="text-center text-sm font-black uppercase tracking-wide text-[#0284C7]">Nghe hiểu</p>
+      <button
+        type="button"
+        data-replay
+        onClick={() => void speakChinese(round.hanzi, 0.8)}
+        className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white shadow-lg active:scale-95"
+        aria-label="Nghe lại"
+      >
+        <Volume2 className="h-12 w-12" aria-hidden="true" />
+      </button>
+      <p className="text-center text-base font-bold text-[#17181C]">Câu vừa nghe có nghĩa là gì?</p>
+      <div className="flex flex-col gap-3">
+        {round.options.map((o) => {
+          const isRight = picked && o.correct;
+          const isWrong = picked === o.vi && !o.correct;
+          return (
+            <button
+              key={o.vi}
+              type="button"
+              data-choice
+              onClick={() => answer(o)}
+              disabled={!!picked}
+              className={`rounded-2xl px-4 py-3 text-left text-xl font-bold shadow-sm ring-1 transition active:scale-[0.99] ${
+                isRight
+                  ? "bg-[#E6F5F0] text-[#0B6650] ring-[#0F8B6D]"
+                  : isWrong
+                    ? "bg-[#FDECEB] text-[#A12317] ring-[#D93829]"
+                    : "bg-white text-[#17181C] ring-black/10"
+              }`}
+            >
+              {o.vi}
+            </button>
+          );
+        })}
+      </div>
+      {picked && (
+        <div className="rounded-2xl bg-[#F0F9FF] p-3 text-center">
+          <p className="text-3xl font-bold text-[#17181C]">{round.hanzi}</p>
+          <p className="text-base text-[#0284C7]">{round.pinyin}</p>
+          {!round.options.find((o) => o.vi === picked)?.correct && (
+            <button
+              type="button"
+              data-next
+              onClick={next}
+              className="mt-3 min-h-[48px] rounded-xl bg-[#17181C] px-6 text-lg font-black text-white"
+            >
+              Tiếp tục
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ───────────────────────── Tìm lỗi sai (trật tự từ) ───────────────────────── */
+
+interface ErrorRound {
+  card: VocabCard;
+  tokens: string[];
+  swapAt: number;
+  correct: string;
+}
+
+function buildErrorRound(
+  pool: VocabCard[],
+  vocab: Set<string>,
+  getStatus: (id: string) => "wrong" | "mastered" | "new",
+  recent: Set<string>
+): ErrorRound | null {
+  const usable = pool.filter((c) => {
+    const t = stripPunct(c.exampleHanzi ?? "");
+    return t.length >= 5 && t.length <= 14 && !/[a-zA-Z0-9]/.test(t) && !c.exampleHanzi.includes("造句");
+  });
+  for (let k = 0; k < 14; k += 1) {
+    const card = pickWeighted(usable, getStatus, recent);
+    if (!card) return null;
+    const tokens = segment(card.exampleHanzi, vocab, 4);
+    recent.add(card.id);
+    if (tokens.length < 4 || tokens.length > 8) continue;
+    const idxs = shuffle(tokens.map((_, i) => i).filter((i) => i < tokens.length - 1 && tokens[i] !== tokens[i + 1]));
+    if (idxs.length === 0) continue;
+    const swapAt = idxs[0];
+    const bad = [...tokens];
+    [bad[swapAt], bad[swapAt + 1]] = [bad[swapAt + 1], bad[swapAt]];
+    return { card, tokens: bad, swapAt, correct: tokens.join("") };
+  }
+  return null;
+}
+
+function ErrorHuntGame({ pool, allCards, getCardStatus, onCorrect, onWrong }: VocabSentenceGamesProps) {
+  const vocab = useMemo(() => new Set(allCards.map((c) => c.hanzi)), [allCards]);
+  const recentRef = useRef<Set<string>>(new Set());
+  const [round, setRound] = useState<ErrorRound | null>(() =>
+    buildErrorRound(pool, vocab, getCardStatus, recentRef.current)
+  );
+  const [picked, setPicked] = useState<number | null>(null);
+  if (!round) {
+    return (
+      <div className="studio-card rounded-3xl p-6 text-center text-lg font-bold text-[#5A616E]">
+        Bộ từ này chưa đủ câu để chơi Tìm lỗi sai.
+      </div>
+    );
+  }
+  const next = () => {
+    setRound(buildErrorRound(pool, vocab, getCardStatus, recentRef.current));
+    setPicked(null);
+  };
+  const answer = (i: number) => {
+    if (picked !== null) return;
+    setPicked(i);
+    const ok = i === round.swapAt || i === round.swapAt + 1;
+    if (ok) {
+      onCorrect(round.card, 10, "Tìm đúng chỗ sai · +10 XP!");
+      window.setTimeout(next, 2000);
+    } else {
+      onWrong(round.card);
+    }
+  };
+  const ok = picked !== null && (picked === round.swapAt || picked === round.swapAt + 1);
+  return (
+    <div className="studio-card flex min-h-[60dvh] flex-col gap-4 rounded-3xl p-4 sm:p-6">
+      <div className="text-center">
+        <p className="text-sm font-black uppercase tracking-wide text-[#D93829]">Tìm lỗi sai</p>
+        <p className="mt-1 text-base text-[#5A616E]">
+          Câu này có hai từ bị đảo chỗ. Chạm vào một trong hai từ đó.
+        </p>
+        <p className="mt-1 text-lg font-bold text-[#17181C]">{round.card.exampleVi}</p>
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl bg-[#FAF8F4] p-4">
+        {round.tokens.map((t, i) => {
+          const isErr = picked !== null && (i === round.swapAt || i === round.swapAt + 1);
+          const isBadPick = picked === i && !isErr;
+          return (
+            <button
+              key={`${i}-${t}`}
+              type="button"
+              data-choice
+              disabled={picked !== null}
+              onClick={() => answer(i)}
+              className={`min-h-[60px] rounded-xl px-3 text-3xl font-bold shadow-sm ring-1 transition active:scale-95 ${
+                isErr
+                  ? "bg-[#FDECEB] text-[#A12317] ring-[#D93829]"
+                  : isBadPick
+                    ? "bg-[#FEF3C7] text-[#92400E] ring-[#F59E0B]"
+                    : "bg-white text-[#17181C] ring-black/10"
+              }`}
+            >
+              {t}
+            </button>
+          );
+        })}
+      </div>
+      {picked !== null && (
+        <div className="rounded-2xl bg-[#E6F5F0] p-3 text-center">
+          <p className="text-base font-black text-[#0B6650]">{ok ? "Chuẩn!" : "Chưa đúng, hai từ bị đảo là phần màu đỏ."} Câu đúng:</p>
+          <p className="text-3xl font-bold text-[#17181C]">{round.correct}</p>
+          <p className="text-base text-[#4338CA]">{round.card.examplePinyin}</p>
+          {!ok && (
+            <button
+              type="button"
+              data-next
+              onClick={next}
+              className="mt-3 min-h-[48px] rounded-xl bg-[#17181C] px-6 text-lg font-black text-white"
+            >
+              Tiếp tục
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ───────────────────────── Đọc to chấm điểm (thử nghiệm) ───────────────────────── */
+
+interface SpeechRecLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+function getRecognition(): (new () => SpeechRecLike) | null {
+  const w = window as unknown as Record<string, unknown>;
+  return (w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null) as (new () => SpeechRecLike) | null;
+}
+
+function SpeakGame({ pool, getCardStatus, onCorrect, onWrong }: VocabSentenceGamesProps) {
+  const Rec = useMemo(() => getRecognition(), []);
+  const recentRef = useRef<Set<string>>(new Set());
+  const usable = useMemo(() => pool.filter((c) => Array.from(c.hanzi).length >= 1 && Array.from(c.hanzi).length <= 4), [pool]);
+  const [card, setCard] = useState<VocabCard | null>(() => pickWeighted(usable, getCardStatus, recentRef.current));
+  const [listening, setListening] = useState(false);
+  const [heard, setHeard] = useState("");
+  const [result, setResult] = useState<"idle" | "right" | "wrong" | "error">("idle");
+
+  if (!Rec) {
+    return (
+      <div className="studio-card rounded-3xl p-6 text-center text-lg font-bold text-[#5A616E]">
+        Trình duyệt này chưa hỗ trợ nhận giọng nói. Hãy mở bằng Chrome hoặc Safari mới nhất để chơi Đọc to.
+      </div>
+    );
+  }
+  if (!card) {
+    return (
+      <div className="studio-card rounded-3xl p-6 text-center text-lg font-bold text-[#5A616E]">
+        Bộ từ này chưa có từ phù hợp.
+      </div>
+    );
+  }
+  const next = () => {
+    if (card) recentRef.current.add(card.id);
+    setCard(pickWeighted(usable, getCardStatus, recentRef.current));
+    setHeard("");
+    setResult("idle");
+  };
+  const listen = () => {
+    if (listening) return;
+    const rec = new Rec();
+    rec.lang = "zh-CN";
+    rec.interimResults = false;
+    rec.maxAlternatives = 5;
+    let got = false;
+    rec.onresult = (e) => {
+      got = true;
+      const alts = Array.from(e.results[0] ?? []).map((a) => stripPunct(a.transcript));
+      setHeard(alts[0] ?? "");
+      const ok = alts.some((t) => t.includes(card.hanzi));
+      if (ok) {
+        setResult("right");
+        onCorrect(card, 12, `Đọc chuẩn “${card.hanzi}” · +12 XP!`);
+        window.setTimeout(next, 1600);
+      } else {
+        setResult("wrong");
+        onWrong(card);
+      }
+    };
+    rec.onerror = () => {
+      setResult("error");
+      setListening(false);
+    };
+    rec.onend = () => {
+      setListening(false);
+      if (!got) setResult((r) => (r === "idle" ? "error" : r));
+    };
+    setResult("idle");
+    setHeard("");
+    setListening(true);
+    try {
+      rec.start();
+    } catch {
+      setListening(false);
+      setResult("error");
+    }
+  };
+  return (
+    <div className="studio-card flex min-h-[60dvh] flex-col items-center gap-4 rounded-3xl p-4 sm:p-6">
+      <p className="text-sm font-black uppercase tracking-wide text-[#7C3AED]">Đọc to · thử nghiệm</p>
+      <p className="text-7xl font-bold text-[#17181C] sm:text-8xl">{card.hanzi}</p>
+      <p className="text-xl font-bold text-[#4338CA]">{card.pinyin}</p>
+      <p className="text-lg text-[#5A616E]">{card.vietnamese}</p>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          data-replay
+          onClick={() => void speakChinese(card.hanzi, 0.8)}
+          className="flex min-h-[48px] items-center gap-1 rounded-xl border border-black/10 bg-white px-4 text-base font-bold text-[#4338CA]"
+        >
+          <Volume2 className="h-5 w-5" aria-hidden="true" /> Nghe mẫu
+        </button>
+        <button
+          type="button"
+          onClick={listen}
+          disabled={listening}
+          className={`min-h-[48px] rounded-xl px-6 text-lg font-black text-white ${listening ? "bg-[#D93829]" : "bg-[#7C3AED]"}`}
+        >
+          {listening ? "🎙 Đang nghe…" : "🎙 Đọc"}
+        </button>
+      </div>
+      {result === "right" && <p className="text-xl font-black text-[#0B6650]">✓ Chuẩn! Máy nghe được: {heard}</p>}
+      {result === "wrong" && (
+        <div className="text-center">
+          <p className="text-lg font-black text-[#A12317]">Máy nghe được: {heard || "…"}</p>
+          <p className="text-base text-[#5A616E]">Nghe mẫu rồi thử lại, hoặc bỏ qua từ này.</p>
+        </div>
+      )}
+      {result === "error" && (
+        <p className="text-center text-base font-bold text-[#A12317]">
+          Không nghe được. Hãy cho phép dùng micro và đọc lại.
+        </p>
+      )}
+      {result !== "right" && (
+        <button
+          type="button"
+          data-next
+          onClick={next}
+          className="min-h-[44px] rounded-xl border border-black/10 bg-white px-4 text-base font-bold text-[#5A616E]"
+        >
+          Bỏ qua từ này
+        </button>
+      )}
+    </div>
+  );
+}
+
 export default function VocabSentenceGames(props: VocabSentenceGamesProps) {
   if (props.mode === "sentence") return <SentenceGame {...props} />;
   if (props.mode === "dictation") return <DictationGame {...props} />;
   if (props.mode === "confusing") return <ConfusingGame {...props} />;
+  if (props.mode === "listenvi") return <ListenViGame {...props} />;
+  if (props.mode === "errorhunt") return <ErrorHuntGame {...props} />;
+  if (props.mode === "speak") return <SpeakGame {...props} />;
   if (props.mode === "radical") return <RadicalGame {...props} />;
   if (props.mode === "translate") return <TranslateGame {...props} />;
   return <DialogueGame {...props} />;

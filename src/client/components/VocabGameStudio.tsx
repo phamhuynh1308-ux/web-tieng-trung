@@ -44,6 +44,7 @@ import GameRoundSummaryModal from "./GameRoundSummaryModal";
 import FontScaleButton from "./FontScaleButton";
 import VocabExtraGames, { type ExtraGameMode } from "./VocabExtraGames";
 import VocabMoreGames, { type MoreGameMode } from "./VocabMoreGames";
+import SpinReward from "./SpinReward";
 import VocabSentenceGames, { type SentenceGameMode } from "./VocabSentenceGames";
 import SpeedLadderGame from "./SpeedLadderGame";
 import GameMetaHub from "./GameMetaHub";
@@ -121,6 +122,9 @@ const GAME_EVIDENCE: Record<GameMode, GameEvidence> = {
   dialogue: "medium",
   radical: "medium",
   translate: "medium",
+  listenvi: "medium",
+  errorhunt: "strong",
+  speak: "medium",
   meaning: "medium",
   listen: "medium",
   tone: "medium",
@@ -151,6 +155,9 @@ const GAME_SKILL: Record<GameMode, GameSkill> = {
   dialogue: "Ngữ cảnh",
   radical: "Mặt chữ",
   translate: "Ngữ cảnh",
+  listenvi: "Nghe",
+  errorhunt: "Ngữ cảnh",
+  speak: "Thanh điệu",
   truefalse: "Phản xạ",
   wheel: "Phản xạ",
   rain: "Phản xạ",
@@ -175,6 +182,9 @@ const GAME_MINUTES: Partial<Record<GameMode, string>> = {
   dialogue: "~3 phút",
   radical: "~2 phút",
   translate: "~2 phút",
+  listenvi: "~3 phút",
+  errorhunt: "~3 phút",
+  speak: "~3 phút",
   rain: "~2 phút",
   shooter: "~2 phút",
 };
@@ -196,6 +206,9 @@ const ROUND_CAP: Partial<Record<GameMode, number>> = {
   dialogue: 8,
   radical: 10,
   translate: 8,
+  listenvi: 8,
+  errorhunt: 8,
+  speak: 8,
   shooter: 12,
   wheel: 8,
 };
@@ -291,6 +304,33 @@ const GAME_CATALOG: {
     category: "brain",
     gradient: "from-[#E11D48] to-[#F472B6]",
     icon: Zap,
+  },
+  {
+    id: "listenvi",
+    title: "Nghe Hiểu",
+    subtitle: "Nghe một câu hội thoại, chọn nghĩa tiếng Việt",
+    badge: "MỚI · Nghe",
+    category: "audio",
+    gradient: "from-[#0369A1] to-[#38BDF8]",
+    icon: Headphones,
+  },
+  {
+    id: "errorhunt",
+    title: "Tìm Lỗi Sai",
+    subtitle: "Câu có hai từ đảo chỗ, tìm ra chỗ sai",
+    badge: "MỚI · Ngữ pháp",
+    category: "brain",
+    gradient: "from-[#B91C1C] to-[#F97316]",
+    icon: Puzzle,
+  },
+  {
+    id: "speak",
+    title: "Đọc To Chấm Điểm",
+    subtitle: "Đọc vào micro, máy nghe và chấm (thử nghiệm)",
+    badge: "THỬ NGHIỆM",
+    category: "audio",
+    gradient: "from-[#6D28D9] to-[#A855F7]",
+    icon: Sparkles,
   },
   {
     id: "match",
@@ -482,6 +522,8 @@ export function VocabGameStudio({
   const [showDeckPicker, setShowDeckPicker] = useState(false);
   const [deckSearch, setDeckSearch] = useState("");
   const [showSummary, setShowSummary] = useState(false);
+  /** Chuỗi học: danh sách game chạy liền, idx là game đang chơi. */
+  const [playlist, setPlaylist] = useState<{ games: GameMode[]; idx: number } | null>(null);
   const [matchTargetType, setMatchTargetType] = useState<MatchTargetType>("pinyin");
   const [autoAudio, setAutoAudio] = useState<boolean>(true);
   const [sfxOn, setSfxOn] = useState<boolean>(() => getSfxEnabled());
@@ -884,6 +926,57 @@ export function VocabGameStudio({
     setPickedQuizId(null);
   };
 
+  const startPlaylist = () => {
+    const pickOne = (ids: GameMode[]) => ids[Math.floor(Math.random() * ids.length)];
+    const games = shuffleArray<GameMode>([
+      pickOne(["dictation", "listen", "listenvi"]),
+      "tone",
+      pickOne(["sentence", "dialogue", "translate", "cloze", "confusing", "errorhunt"]),
+      pickOne(["meaning", "radical", "match"]),
+    ]);
+    setPlaylist({ games, idx: 0 });
+    openGame(games[0]);
+  };
+
+  const nextInPlaylist = () => {
+    if (!playlist || playlist.idx + 1 >= playlist.games.length) return;
+    const idx = playlist.idx + 1;
+    setPlaylist({ ...playlist, idx });
+    openGame(playlist.games[idx]);
+  };
+
+  // Phím tắt khi chơi: 1–4 chọn đáp án, Space nghe lại, Enter tiếp tục.
+  useEffect(() => {
+    if (!activeGame || showSummary) return;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (/^[1-6]$/.test(e.key)) {
+        const btns = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-choice]:not([disabled])"));
+        const b = btns[Number(e.key) - 1];
+        if (b) {
+          e.preventDefault();
+          b.click();
+        }
+      } else if (e.key === " ") {
+        const b = document.querySelector<HTMLButtonElement>("[data-replay]");
+        if (b) {
+          e.preventDefault();
+          b.click();
+        }
+      } else if (e.key === "Enter") {
+        const b = document.querySelector<HTMLButtonElement>("[data-next]");
+        if (b) {
+          e.preventDefault();
+          b.click();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [activeGame, showSummary]);
+
   const isExtraGame =
     activeGame === "truefalse" || activeGame === "cloze" || activeGame === "rain";
   const isSentenceGame =
@@ -892,7 +985,10 @@ export function VocabGameStudio({
     activeGame === "confusing" ||
     activeGame === "dialogue" ||
     activeGame === "radical" ||
-    activeGame === "translate";
+    activeGame === "translate" ||
+    activeGame === "listenvi" ||
+    activeGame === "errorhunt" ||
+    activeGame === "speak";
   const isMoreGame = activeGame === "bubbles" || activeGame === "scramble";
   const isProGame =
     activeGame === "boss" || activeGame === "shooter" || activeGame === "wheel";
@@ -1031,6 +1127,21 @@ export function VocabGameStudio({
             </button>
           )}
 
+          <button
+            type="button"
+            onClick={startPlaylist}
+            className="flex w-full items-center gap-3 rounded-3xl border-2 border-dashed border-[#4F46E5]/35 bg-[#EEF2FF] p-3 text-left transition active:scale-[0.99]"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-2xl shadow-xs">🎯</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-extrabold text-[#3730A3]">Chuỗi học 4 game · ~10 phút</span>
+              <span className="block text-xs font-semibold text-[#5A616E]">
+                Nghe → Thanh điệu → Ngữ cảnh → Mặt chữ, chạy liền, một tổng kết cuối
+              </span>
+            </span>
+            <span className="shrink-0 rounded-full bg-[#4F46E5] px-4 py-2 text-sm font-extrabold text-white">Bắt đầu</span>
+          </button>
+
           {/* Lọc theo kỹ năng rèn luyện */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [mask-image:linear-gradient(to_right,black_88%,transparent)] pr-6 sm:[mask-image:none]">
             {([{ id: "all" as const, label: "Tất cả" }, ...SKILL_ORDER.map((sk) => ({ id: sk, label: sk }))]).map(
@@ -1162,6 +1273,7 @@ export function VocabGameStudio({
                 setActiveGame(null);
                 setShowDeckPicker(false);
                 setShowSummary(false);
+                setPlaylist(null);
               }}
               aria-label="Quay lại Kho Game"
               className="btn-3d btn-3d-white inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-extrabold text-[#181A1F]"
@@ -1480,6 +1592,7 @@ export function VocabGameStudio({
                       key={`${quizRound.target.id}-${opt.id}`}
                       type="button"
                       disabled={pickedQuizId !== null}
+                      data-choice
                       onClick={(e) => {
                         e.currentTarget.blur();
                         handlePickQuizOption(opt);
@@ -1497,6 +1610,7 @@ export function VocabGameStudio({
                 <button
                   type="button"
                   onClick={advanceQuiz}
+                  data-next
                   className="btn-3d btn-3d-indigo inline-flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl px-5 py-2.5 text-sm font-extrabold"
                 >
                   <XCircle className="h-4 w-4" aria-hidden="true" />
@@ -1555,6 +1669,7 @@ export function VocabGameStudio({
                       key={`${quizRound.target.id}-${opt.id}`}
                       type="button"
                       disabled={pickedQuizId !== null}
+                      data-choice
                       onClick={(e) => {
                         e.currentTarget.blur();
                         handlePickQuizOption(opt);
@@ -1579,6 +1694,7 @@ export function VocabGameStudio({
                 <button
                   type="button"
                   onClick={advanceQuiz}
+                  data-next
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-[#181A1F] px-5 py-2.5 text-sm font-bold text-white"
                 >
                   <XCircle className="h-4 w-4 text-[#D93829]" aria-hidden="true" />
@@ -1635,6 +1751,7 @@ export function VocabGameStudio({
                       key={`${quizRound.target.id}-${opt.id}`}
                       type="button"
                       disabled={pickedQuizId !== null}
+                      data-choice
                       onClick={(e) => {
                         e.currentTarget.blur();
                         handlePickQuizOption(opt);
@@ -1651,6 +1768,7 @@ export function VocabGameStudio({
                 <button
                   type="button"
                   onClick={advanceQuiz}
+                  data-next
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-[#181A1F] px-5 py-2.5 text-sm font-bold text-white"
                 >
                   <XCircle className="h-4 w-4 text-[#D93829]" aria-hidden="true" />
@@ -1924,8 +2042,19 @@ export function VocabGameStudio({
       {/* Celebratory Duolingo-style Round Summary Modal */}
       <GameRoundSummaryModal
         open={showSummary}
-        title="Hết ván!"
-        subtitle={`Bộ từ: ${poolLabel}`}
+        title={playlist && playlist.idx + 1 >= playlist.games.length ? "Xong chuỗi học!" : "Hết ván!"}
+        subtitle={
+          playlist
+            ? `Chuỗi học ${playlist.idx + 1}/${playlist.games.length} · Bộ từ: ${poolLabel}`
+            : `Bộ từ: ${poolLabel}`
+        }
+        reward={<SpinReward key={`spin-${gameSession}-${showSummary}`} answered={sessionCorrect + sessionWrong} onEarnXp={onEarnXp} />}
+        onNext={playlist && playlist.idx + 1 < playlist.games.length ? nextInPlaylist : undefined}
+        nextLabel={
+          playlist && playlist.idx + 1 < playlist.games.length
+            ? `Game ${playlist.idx + 2}/${playlist.games.length}: ${GAME_CATALOG.find((g) => g.id === playlist.games[playlist.idx + 1])?.title ?? ""}`
+            : undefined
+        }
         missed={missedCards}
         onSpeak={(hanzi) => void speakChinese(hanzi, 0.85)}
         onPracticeMissed={missedCards.length > 0 ? handlePracticeMissed : undefined}

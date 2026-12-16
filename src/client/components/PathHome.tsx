@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -68,6 +68,15 @@ export default function PathHome({
 
   const [openStages, setOpenStages] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState<PathLesson | null>(null);
+  const ctaRef = useRef<HTMLButtonElement>(null);
+  const [ctaVisible, setCtaVisible] = useState(true);
+  useEffect(() => {
+    const el = ctaRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => setCtaVisible(entry.isIntersecting), { threshold: 0.1 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [current?.id]);
 
   const isStageOpen = (stage: PathStage) =>
     openStages[stage.id] ?? stage.number === currentStageNumber;
@@ -91,6 +100,16 @@ export default function PathHome({
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+      {current && !ctaVisible && !selected && (
+        <button
+          type="button"
+          onClick={() => onStartLesson(current.id)}
+          className="fixed inset-x-4 bottom-[84px] z-30 flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#4F46E5] text-base font-extrabold text-white shadow-lg sm:hidden"
+        >
+          <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+          {wordsKnown(current.cardIds, progress.srs) > 0 ? "Tiếp tục buổi học" : "Bắt đầu buổi học"}
+        </button>
+      )}
       <div className="flex min-w-0 flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-extrabold tracking-tight text-[#181A1F]">Hôm nay</h1>
@@ -142,6 +161,7 @@ export default function PathHome({
             </div>
             <button
               type="button"
+              ref={ctaRef}
               onClick={() => onStartLesson(current.id)}
               className="mt-4 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-white text-base font-extrabold text-[#4338CA] transition hover:bg-[#EEF2FF] sm:w-auto sm:px-8"
             >
