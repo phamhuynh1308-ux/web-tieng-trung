@@ -6,7 +6,6 @@ import {
   ChevronDown,
   CloudRain,
   Crosshair,
-  Disc3,
   Flame,
   Gamepad2,
   Headphones,
@@ -19,13 +18,11 @@ import {
   Sparkles,
   Star,
   Swords,
-  Target,
   Trophy,
   Volume2,
   VolumeX,
   X,
   XCircle,
-  Zap,
 } from "lucide-react";
 import type {
   GameScoreRecord,
@@ -46,6 +43,7 @@ import GameRoundSummaryModal from "./GameRoundSummaryModal";
 import FontScaleButton from "./FontScaleButton";
 import VocabExtraGames, { type ExtraGameMode } from "./VocabExtraGames";
 import VocabMoreGames, { type MoreGameMode } from "./VocabMoreGames";
+import VocabSentenceGames, { type SentenceGameMode } from "./VocabSentenceGames";
 import SpeedLadderGame from "./SpeedLadderGame";
 import GameMetaHub from "./GameMetaHub";
 import BattleGameFrame from "./BattleGameFrame";
@@ -87,6 +85,7 @@ export type GameMode =
   | "tone"
   | "battle"
   | ExtraGameMode
+  | SentenceGameMode
   | MoreGameMode
   | ProGameMode;
 
@@ -115,6 +114,10 @@ type GameEvidence = "strong" | "medium" | "light";
 const GAME_EVIDENCE: Record<GameMode, GameEvidence> = {
   match: "strong",
   scramble: "strong",
+  sentence: "strong",
+  dictation: "strong",
+  confusing: "medium",
+  dialogue: "medium",
   meaning: "medium",
   listen: "medium",
   tone: "medium",
@@ -139,6 +142,10 @@ const GAME_SKILL: Record<GameMode, GameSkill> = {
   boss: "Thanh điệu",
   cloze: "Ngữ cảnh",
   scramble: "Ngữ cảnh",
+  sentence: "Ngữ cảnh",
+  dictation: "Nghe",
+  confusing: "Ngữ cảnh",
+  dialogue: "Ngữ cảnh",
   truefalse: "Phản xạ",
   wheel: "Phản xạ",
   rain: "Phản xạ",
@@ -158,11 +165,15 @@ const ROUND_CAP: Partial<Record<GameMode, number>> = {
   rain: 15,
   bubbles: 15,
   scramble: 8,
+  sentence: 8,
+  dictation: 10,
+  confusing: 10,
+  dialogue: 8,
   shooter: 12,
   wheel: 8,
 };
 /** Ba game rơi chữ gộp thành một thẻ "Rơi Chữ" trên màn chọn game. */
-const FALLING_GAMES: GameMode[] = ["rain", "bubbles", "shooter"];
+const FALLING_GAMES: GameMode[] = ["rain", "shooter"];
 
 const GAME_CATALOG: {
   id: GameMode;
@@ -201,13 +212,40 @@ const GAME_CATALOG: {
     icon: Crosshair,
   },
   {
-    id: "wheel",
-    title: "Vòng Quay Thử Thách",
-    subtitle: "Quay may mắn nhận thử thách nhân điểm x2 / x3",
-    badge: "HOT · x3",
+    id: "sentence",
+    title: "Xếp Câu",
+    subtitle: "Chạm từng từ theo thứ tự để thành câu đúng",
+    badge: "MỚI · Ngữ pháp",
     category: "brain",
-    gradient: "from-[#7C3AED] to-[#EC4899]",
-    icon: Disc3,
+    gradient: "from-[#EA580C] to-[#F59E0B]",
+    icon: Blocks,
+  },
+  {
+    id: "dictation",
+    title: "Nghe – Gõ Pinyin",
+    subtitle: "Nghe từ rồi gõ pinyin kèm thanh điệu",
+    badge: "MỚI · Nghe",
+    category: "audio",
+    gradient: "from-[#0284C7] to-[#06B6D4]",
+    icon: Headphones,
+  },
+  {
+    id: "confusing",
+    title: "Từ Dễ Nhầm",
+    subtitle: "Chọn đúng từ trong cặp hay lẫn (的/得, 会/能…)",
+    badge: "MỚI · Ngữ pháp",
+    category: "brain",
+    gradient: "from-[#7C3AED] to-[#A855F7]",
+    icon: Puzzle,
+  },
+  {
+    id: "dialogue",
+    title: "Hội Thoại Đáp Lời",
+    subtitle: "Nghe người kia nói, chọn câu đáp tự nhiên",
+    badge: "MỚI · Giao tiếp",
+    category: "brain",
+    gradient: "from-[#0F8B6D] to-[#34D399]",
+    icon: Sparkles,
   },
   {
     id: "match",
@@ -246,15 +284,6 @@ const GAME_CATALOG: {
     icon: Sparkles,
   },
   {
-    id: "truefalse",
-    title: "Đúng / Sai 8s",
-    subtitle: "Phản xạ chớp nhoáng 60 FPS",
-    badge: "60 FPS",
-    category: "action",
-    gradient: "from-[#E11D48] to-[#F43F5E]",
-    icon: Zap,
-  },
-  {
     id: "cloze",
     title: "Điền vào câu",
     subtitle: "Hoàn thành câu ví dụ HSK thật",
@@ -271,15 +300,6 @@ const GAME_CATALOG: {
     category: "action",
     gradient: "from-[#1E3A8A] to-[#0284C7]",
     icon: CloudRain,
-  },
-  {
-    id: "bubbles",
-    title: "Bắn Bong Bóng",
-    subtitle: "Chạm bong bóng bay mượt 60 FPS",
-    badge: "60 FPS",
-    category: "action",
-    gradient: "from-[#0D9488] to-[#10B981]",
-    icon: Target,
   },
   {
     id: "scramble",
@@ -821,6 +841,11 @@ export function VocabGameStudio({
 
   const isExtraGame =
     activeGame === "truefalse" || activeGame === "cloze" || activeGame === "rain";
+  const isSentenceGame =
+    activeGame === "sentence" ||
+    activeGame === "dictation" ||
+    activeGame === "confusing" ||
+    activeGame === "dialogue";
   const isMoreGame = activeGame === "bubbles" || activeGame === "scramble";
   const isProGame =
     activeGame === "boss" || activeGame === "shooter" || activeGame === "wheel";
@@ -1230,6 +1255,20 @@ export function VocabGameStudio({
               onCorrect={recordGameCorrect}
               onWrong={recordGameWrong}
               bonusLife={hasBonusLife}
+            />
+          )}
+
+          {/* Xếp câu, Nghe–gõ pinyin, Từ dễ nhầm, Hội thoại */}
+          {isSentenceGame && !showSummary && (
+            <VocabSentenceGames
+              key={`${activeGame}-${gameSession}-${poolKey}`}
+              mode={activeGame}
+              pool={activePool}
+              allCards={allAvailableCards}
+              autoAudio={autoAudio}
+              getCardStatus={getCardStatus}
+              onCorrect={recordGameCorrect}
+              onWrong={recordGameWrong}
             />
           )}
 
