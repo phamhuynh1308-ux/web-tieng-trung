@@ -45,6 +45,7 @@ import FontScaleButton from "./FontScaleButton";
 import VocabExtraGames, { type ExtraGameMode } from "./VocabExtraGames";
 import VocabMoreGames, { type MoreGameMode } from "./VocabMoreGames";
 import SpinReward from "./SpinReward";
+import CampaignGame from "./CampaignGame";
 import VocabSentenceGames, { type SentenceGameMode } from "./VocabSentenceGames";
 import SpeedLadderGame from "./SpeedLadderGame";
 import GameMetaHub from "./GameMetaHub";
@@ -58,6 +59,8 @@ export interface VocabGameStudioProps {
   srsState: Record<string, SRSCardState>;
   wrongWordIds: string[];
   gameStats?: Record<string, GameScoreRecord>;
+  campaignStars?: Record<string, number>;
+  onCampaignStars?: (key: string, stars: number) => void;
   gameMeta?: GameMetaState;
   onRecordGameScore?: (
     gameId: string,
@@ -86,6 +89,7 @@ export type GameMode =
   | "listen"
   | "tone"
   | "battle"
+  | "campaign"
   | ExtraGameMode
   | SentenceGameMode
   | MoreGameMode
@@ -130,6 +134,7 @@ const GAME_EVIDENCE: Record<GameMode, GameEvidence> = {
   tone: "medium",
   cloze: "medium",
   battle: "medium",
+  campaign: "medium",
   boss: "medium",
   blitz: "medium",
   truefalse: "light",
@@ -144,6 +149,7 @@ const GAME_SKILL: Record<GameMode, GameSkill> = {
   match: "Mặt chữ",
   meaning: "Mặt chữ",
   battle: "Mặt chữ",
+  campaign: "Phản xạ",
   listen: "Nghe",
   tone: "Thanh điệu",
   boss: "Thanh điệu",
@@ -172,6 +178,7 @@ const GAME_MINUTES: Partial<Record<GameMode, string>> = {
   listen: "~2 phút",
   tone: "~2 phút",
   battle: "~4 phút",
+  campaign: "~3 phút/cửa",
   boss: "~3 phút",
   blitz: "~2 phút",
   cloze: "~3 phút",
@@ -224,6 +231,15 @@ const GAME_CATALOG: {
   gradient: string;
   icon: typeof Gamepad2;
 }[] = [
+  {
+    id: "campaign",
+    title: "Vượt Ải",
+    subtitle: "Đánh bot qua 10 cửa ải, mỗi cấp HSK một hành trình",
+    badge: "MỚI · Chiến dịch",
+    category: "action",
+    gradient: "from-[#7C3AED] to-[#F97316]",
+    icon: Swords,
+  },
   {
     id: "battle",
     title: "Đấu Trường Hán Tự",
@@ -479,6 +495,8 @@ export function VocabGameStudio({
   srsState,
   wrongWordIds,
   gameStats,
+  campaignStars,
+  onCampaignStars,
   gameMeta,
   onRecordGameScore,
   onGameMetaEvent,
@@ -1387,6 +1405,22 @@ export function VocabGameStudio({
               bestScore={activeGameBest}
               startLives={gameMeta?.unlocked.includes("speed-extra-life") ? 4 : 3}
               onReplay={() => openGame("blitz")}
+            />
+          )}
+
+          {/* VƯỢT ẢI: chiến dịch đánh bot qua 10 cửa */}
+          {activeGame === "campaign" && (
+            <CampaignGame
+              key={`campaign-${gameSession}`}
+              allCards={allAvailableCards}
+              autoAudio={autoAudio}
+              getCardStatus={getCardStatus}
+              onCorrect={recordGameCorrect}
+              onWrong={recordGameWrong}
+              onEarnXp={onEarnXp}
+              stars={campaignStars}
+              onStars={onCampaignStars}
+              onFinish={(victory) => onGameMetaEvent?.({ type: "game-end", gameId: "campaign", completed: true, victory })}
             />
           )}
 

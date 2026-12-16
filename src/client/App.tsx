@@ -819,6 +819,14 @@ export default function App() {
     });
   };
 
+  const handleCampaignStars = (key: string, stars: number) => {
+    updateProgress((prev) => {
+      const cur = prev.campaignStars?.[key] ?? 0;
+      if (stars <= cur) return prev;
+      return { ...prev, campaignStars: { ...(prev.campaignStars ?? {}), [key]: stars } };
+    });
+  };
+
   const handleGameMetaEvent = (event: GameMetaEvent) => {
     updateProgress((prev) => ({
       ...prev,
@@ -1385,6 +1393,8 @@ export default function App() {
               wrongWordIds={progress.wrongWordIds ?? []}
               gameStats={progress.gameStats}
               gameMeta={progress.gameMeta}
+              campaignStars={progress.campaignStars}
+              onCampaignStars={handleCampaignStars}
               onRecordGameScore={handleRecordGameScore}
               onGameMetaEvent={handleGameMetaEvent}
               onUnlockGamePerk={handleUnlockGamePerk}
