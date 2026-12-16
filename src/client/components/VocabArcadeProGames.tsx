@@ -20,6 +20,7 @@ import {
   playSfxVictory,
 } from "../lib/gameSfx";
 import { pickDistractors } from "../lib/distractors";
+import ToneContour, { ToneChip } from "./ToneContour";
 
 export type ProGameMode = "boss" | "shooter" | "wheel";
 
@@ -94,12 +95,14 @@ interface BossQuestion {
   /** Âm tiết được hỏi (-1 khi hỏi cả dãy thanh). */
   idx: number;
   answerTone: 1 | 2 | 3 | 4;
-  options?: { key: string; label: string }[];
+  options?: { key: string; label: string; tones: number[] }[];
   answerKey?: string;
 }
 
+const TONE_WORD = ["", "cao", "lên", "trầm", "rơi"];
+
 function toneLabel(tones: number[]): string {
-  return tones.map((t) => (t >= 1 && t <= 4 ? String(t) : "·")).join(" + ");
+  return tones.map((t) => (t >= 1 && t <= 4 ? `${t} (${TONE_WORD[t]})` : "·")).join(" + ");
 }
 
 function buildBossQuestion(card: VocabCard): BossQuestion {
@@ -135,6 +138,7 @@ function buildBossQuestion(card: VocabCard): BossQuestion {
     const options = shuffle<number[]>([[...tones], ...variants]).map((v) => ({
       key: v.join("-"),
       label: toneLabel(v),
+      tones: v,
     }));
     return { kind: "pair", idx: -1, answerTone: fallback.tone, options, answerKey };
   }
@@ -476,10 +480,12 @@ function ToneBossBattleGame({
                 e.currentTarget.blur();
                 handlePair(opt.key);
               }}
-              className="btn-3d btn-3d-white flex min-h-[76px] flex-col items-center justify-center rounded-2xl px-2 py-2.5 text-center text-[#181A1F]"
+              aria-label={`Dãy thanh ${opt.label}`}
+              className="btn-3d btn-3d-white flex min-h-[104px] items-end justify-center gap-2 rounded-2xl px-2 py-3 text-center text-[#181A1F]"
             >
-              <span className="font-mono-code text-xl font-black leading-none">{opt.label}</span>
-              <span className="mt-1 text-[11px] font-bold text-[#5A616E]">Dãy thanh</span>
+              {opt.tones.map((t, i) => (
+                <ToneChip key={i} tone={t} size={opt.tones.length > 2 ? 36 : 44} />
+              ))}
             </button>
           ))}
         {question.kind !== "pair" && TONE_SHIELDS.map((s) => (
@@ -491,9 +497,9 @@ function ToneBossBattleGame({
               e.currentTarget.blur();
               handleAttack(s.tone);
             }}
-            className={`btn-3d flex min-h-[76px] flex-col items-center justify-center rounded-2xl px-2 py-2.5 text-center ${s.cls}`}
+            className={`btn-3d flex min-h-[92px] flex-col items-center justify-center rounded-2xl px-2 py-2.5 text-center ${s.cls}`}
           >
-            <span className="text-2xl font-black leading-none">{s.mark}</span>
+            <ToneContour tone={s.tone} size={52} />
             <span className="mt-1 text-xs font-extrabold">{s.label}</span>
           </button>
         ))}

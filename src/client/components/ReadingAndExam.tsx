@@ -83,16 +83,15 @@ export default function ReadingAndExam({
       const firstUnread = nextPool.find((p) => !completedStoryIds.includes(p.id));
       const target = firstUnread ?? nextPool[0] ?? READING_PASSAGES[0];
       setActivePassage(target);
-      setSelectedToken(target.sentences[0]?.tokens[0] ?? null);
+      setSelectedToken(null);
       setReaderAnswers({});
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [globalHskLevel]);
   const [showPinyin, setShowPinyin] = useState(true);
   const [showFullVi, setShowFullVi] = useState(false);
-  const [selectedToken, setSelectedToken] = useState<ReadingToken | null>(
-    READING_PASSAGES[0].sentences[0].tokens[0]
-  );
+  // Không chọn sẵn từ nào: bảng nghĩa chỉ hiện khi người học chạm vào từ, để không che bài đọc.
+  const [selectedToken, setSelectedToken] = useState<ReadingToken | null>(null);
   const [readerAnswers, setReaderAnswers] = useState<Record<string, number>>({});
 
   // --- Mode B: Timed HSK Mock Exam state ---
@@ -139,7 +138,7 @@ export default function ReadingAndExam({
 
   const handleSelectPassage = (passage: ReadingPassage) => {
     setActivePassage(passage);
-    setSelectedToken(passage.sentences[0]?.tokens[0] ?? null);
+    setSelectedToken(null);
     setReaderAnswers({});
   };
 
@@ -479,7 +478,7 @@ export default function ReadingAndExam({
               {selectedToken && !selectedToken.isPunctuation && (
                 <div
                   aria-live="polite"
-                  className="fixed inset-x-3 bottom-[78px] z-40 rounded-3xl border-2 border-[#4F46E5]/30 bg-white/98 px-4 py-3.5 shadow-2xl backdrop-blur-md lg:hidden"
+                  className="fixed inset-x-3 bottom-[calc(var(--mobile-nav-h,72px)+8px)] z-40 rounded-3xl border-2 border-[#4F46E5]/30 bg-white/98 px-4 py-3.5 shadow-2xl backdrop-blur-md lg:hidden"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">

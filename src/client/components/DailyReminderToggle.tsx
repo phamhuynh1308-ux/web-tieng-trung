@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Bell, BellOff } from "lucide-react";
+import { BellOff } from "lucide-react";
 import { track } from "../lib/analytics";
+import Mascot from "./Mascot";
 
 const PREF_KEY = "hanngu_daily_reminder_v1";
 
@@ -99,7 +100,7 @@ export default function DailyReminderToggle() {
     <div className="mb-3 rounded-2xl border border-black/10 bg-white px-3.5 py-2.5 dark:border-white/10 dark:bg-slate-900">
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-          <Bell className="h-4 w-4 shrink-0 text-[#D93829]" />
+          <Mascot state={enabledHour !== null ? "happy" : "sleep"} size={36} className="shrink-0" />
           <span className="truncate">Nhắc học mỗi ngày</span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">

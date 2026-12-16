@@ -1,4 +1,4 @@
-import { hanVietLabel } from "../lib/hanViet";
+import { hanVietIsPos, hanVietLabel } from "../lib/hanViet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import HanziWriter from "hanzi-writer";
 import {
@@ -338,12 +338,15 @@ export default function HanziWriterStudio({
                 </button>
               </div>
 
-              <div className="rounded-2xl bg-[#FAF8F4] p-3.5 text-xs space-y-1.5">
-                <p className="font-bold text-[#D93829]">
-                  Bộ thủ: <span lang="zh-Hans" className="font-hanzi text-sm">{matchedCard.radical}</span> · {matchedCard.strokeCount} nét
-                </p>
-                <p className="text-[#464D59]">{matchedCard.radicalMeaning}</p>
-              </div>
+              {/* Thẻ HSK 3.0 sinh hàng loạt chưa có bộ thủ / số nét thật: không hiện số liệu ước lượng. */}
+              {!hanVietIsPos(matchedCard) && (
+                <div className="rounded-2xl bg-[#FAF8F4] p-3.5 text-xs space-y-1.5">
+                  <p className="font-bold text-[#D93829]">
+                    Bộ thủ: <span lang="zh-Hans" className="font-hanzi text-sm">{matchedCard.radical}</span> · {matchedCard.strokeCount} nét
+                  </p>
+                  <p className="text-[#464D59]">{matchedCard.radicalMeaning}</p>
+                </div>
+              )}
 
               <div className="rounded-2xl border border-[#0F8B6D]/20 bg-[#E6F5F0]/70 p-3.5 text-xs">
                 <p className="flex items-center gap-1.5 font-extrabold text-[#0B6650]">

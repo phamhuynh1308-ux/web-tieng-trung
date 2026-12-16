@@ -3,13 +3,13 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
-  Sparkles,
   Volume2,
   X,
 } from "lucide-react";
 import { VOCAB_CARDS } from "../../shared/curriculum";
 import type { AppTab, ToneNumber, UserProgress, WeakSpotItem } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import Mascot from "./Mascot";
 
 interface WeakSpotModalProps {
   open: boolean;
@@ -145,7 +145,7 @@ export default function WeakSpotModal({
         <div className="mt-4 space-y-3">
           {filtered.length === 0 && srsHardCards.length === 0 ? (
             <div className="rounded-2xl border border-[#0F8B6D]/25 bg-[#E6F5F0] p-6 text-center">
-              <Sparkles className="mx-auto h-7 w-7 text-[#0F8B6D]" aria-hidden="true" />
+              <Mascot state="cheer" size={88} className="mx-auto" />
               <p className="mt-2 text-sm font-extrabold text-[#0B6650]">
                 Sổ tay lỗi sai đang sạch bóng!
               </p>

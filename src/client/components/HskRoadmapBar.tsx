@@ -42,7 +42,7 @@ const ALL_DIALOGUES = [
   ...QWEN_EXTRA_DIALOGUES,
 ];
 
-const LEVEL_META: Record<
+export const LEVEL_META: Record<
   0 | 1 | 2 | 3 | 4,
   { label: string; short: string; desc: string; badgeCls: string; barCls: string }
 > = {

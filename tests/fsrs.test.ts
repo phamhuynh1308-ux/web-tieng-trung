@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAY_MS, forecastMemory, fsrsNext, retrievability } from "../src/shared/fsrs";
+import { DAY_MS, forecastMemory, fsrsNext, memoryCurve, retrievability } from "../src/shared/fsrs";
 import type { SRSCardState } from "../src/shared/types";
 
 const T0 = Date.UTC(2026, 11, 1);
@@ -52,5 +52,15 @@ describe("FSRS", () => {
     expect(f.forgetting).toBe(1);
     expect(f.avgRetention).toBeLessThan(80);
     expect(forecastMemory({ a: fresh }, T0).forgetting).toBe(0);
+  });
+
+  it("đường cong trí nhớ giảm dần và rỗng khi chưa học", () => {
+    expect(memoryCurve({}, 30, T0)).toEqual([]);
+    const a = fsrsNext("a", undefined, "good", T0);
+    const curve = memoryCurve({ a }, 30, T0);
+    expect(curve).toHaveLength(31);
+    expect(curve[0]).toBeGreaterThanOrEqual(95);
+    for (let i = 1; i < curve.length; i++) expect(curve[i]).toBeLessThanOrEqual(curve[i - 1]);
+    expect(curve[30]).toBeLessThan(curve[0]);
   });
 });

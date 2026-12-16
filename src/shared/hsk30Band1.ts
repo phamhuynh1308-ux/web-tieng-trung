@@ -322,7 +322,7 @@ const HSK30_BAND1_TUPLES: Hsk30CompactTuple[] = [
   ["新年", "xīn nián", [1, 2], "năm mới", "Thời gian", "斤", "Thời gian", "新年快乐！", "xīn nián kuài lè!", "Chúc mừng năm mới!"],
   ["星期日", "Xīng qī rì", [1, 1, 4], "chủ nhật", "Thời gian", "日", "Thời gian", "我星期日上学。", "wǒ xīng qī rì shàng xué.", "Tôi đi học vào Chủ nhật."],
   ["星期天", "Xīng qī tiān", [1, 1, 1], "chủ nhật", "Thời gian", "日", "Thời gian", "我们星期天去公园。", "wǒ men xīng qī tiān qù gōng yuán.", "Chúng tôi đi công viên vào Chủ nhật."],
-  ["行", "háng", [2], "Được; đi", "Ngữ pháp", "行", "Động từ", "这一行的字很多。", "zhè yī háng de zì hěn duō.", "Số chữ trong hàng này rất nhiều."],
+  ["行", "xíng", [2], "Được; đi", "Ngữ pháp", "行", "Động từ", "这个办法行不行？", "zhège bànfǎ xíng bu xíng?", "Cách này được không?"],
   ["休息", "xiū xi", [1, 5], "nghỉ ngơi", "Sức khỏe", "亻", "Động từ", "我们休息一下。", "wǒmen xiūxi yīxià.", "Chúng ta nghỉ ngơi một chút."],
   ["学院", "xué yuàn", [2, 4], "học viện", "Học tập", "子", "Danh từ", "这个学院很有名。", "zhège xuéyuàn hěn yǒumíng.", "Học viện này rất nổi tiếng."],
   ["要", "yāo", [1], "cần", "Động từ", "覀", "Động từ", "我要去学校。", "wǒ yào qù xuéxiào.", "Tôi cần đến trường."],

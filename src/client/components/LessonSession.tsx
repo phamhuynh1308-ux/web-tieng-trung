@@ -1,10 +1,14 @@
 import { hanVietLabel } from "../lib/hanViet";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, RotateCcw, Trophy, Volume2, X } from "lucide-react";
+import { ArrowRight, Check, Flame, Volume2, X } from "lucide-react";
 import type { SRSRating, VocabCard } from "../../shared/types";
 import { LESSON_PASS_RATIO } from "../../shared/pathPlan";
 import { speakChinese } from "../lib/speechEngine";
 import { playSfxCorrect, playSfxVictory, playSfxWrong } from "../lib/gameSfx";
+import { useCountUp } from "../lib/useCountUp";
+import Confetti from "./Confetti";
+import FontScaleButton from "./FontScaleButton";
+import Mascot from "./Mascot";
 
 export type SessionMode = "lesson" | "boss";
 
@@ -28,6 +32,8 @@ interface LessonSessionProps {
   onRate: (cardId: string, rating: SRSRating) => void;
   onFinish: (result: SessionResult) => void;
   onClose: () => void;
+  /** XP sẽ nhận khi hoàn thành (hiện ở màn kết quả). */
+  xpReward?: number;
 }
 
 type StepId = "warmup" | "learn" | "play" | "wrap" | "done";
@@ -94,6 +100,55 @@ const STEP_LABEL: Record<StepId, string> = {
   done: "Kết quả",
 };
 
+const PRAISE = ["Chính xác!", "Tuyệt vời!", "Giỏi lắm!", "Quá chuẩn!", "Đúng rồi!"];
+
+interface FeedbackSheetProps {
+  kind: "right" | "wrong";
+  title: string;
+  children?: React.ReactNode;
+  onContinue: () => void;
+  extra?: React.ReactNode;
+}
+
+/** Bảng phản hồi trượt từ đáy màn hình: xanh khi đúng, đỏ khi sai. */
+function FeedbackSheet({ kind, title, children, onContinue, extra }: FeedbackSheetProps) {
+  const right = kind === "right";
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-[70]" role="status" aria-live="assertive">
+      <div
+        className={`anim-sheet mx-auto w-full max-w-xl rounded-t-3xl px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-10px_30px_rgba(15,23,42,0.14)] ${
+          right ? "bg-[#DDF6F1]" : "bg-[#FDE4E2]"
+        }`}
+      >
+        <div className="flex items-center gap-2.5">
+          <span
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white ${
+              right ? "bg-[#0D9488]" : "bg-[#E11D48]"
+            }`}
+          >
+            {right ? <Check className="h-5 w-5" strokeWidth={3.5} aria-hidden="true" /> : <X className="h-5 w-5" strokeWidth={3.5} aria-hidden="true" />}
+          </span>
+          <p className={`text-lg font-extrabold ${right ? "text-[#0B6B62]" : "text-[#A12317]"}`}>{title}</p>
+        </div>
+        {children && <div className="mt-3">{children}</div>}
+        <div className="mt-3 flex gap-2">
+          {extra}
+          <button
+            type="button"
+            autoFocus
+            onClick={onContinue}
+            className={`min-h-[52px] flex-1 rounded-2xl text-base font-extrabold text-white shadow-[0_4px_0_rgba(0,0,0,0.18)] active:translate-y-[2px] active:shadow-none ${
+              right ? "bg-[#0D9488]" : "bg-[#E11D48]"
+            }`}
+          >
+            Tiếp tục
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function WordFace({ card, size = "xl" }: { card: VocabCard; size?: "xl" | "lg" }) {
   return (
     <span
@@ -117,6 +172,7 @@ export default function LessonSession({
   onRate,
   onFinish,
   onClose,
+  xpReward = 0,
 }: LessonSessionProps) {
   const warmupCards = useMemo(() => (mode === "lesson" ? dueCards.slice(0, 8) : []), [mode, dueCards]);
   const clozeQuestions = useMemo(
@@ -156,6 +212,8 @@ export default function LessonSession({
   const [missedIds, setMissedIds] = useState<string[]>([]);
   const [retryDone, setRetryDone] = useState(false);
   const [combo, setCombo] = useState(0);
+  const [bestCombo, setBestCombo] = useState(0);
+  const [praise, setPraise] = useState(PRAISE[0]);
   const advanceTimer = useRef<number | undefined>(undefined);
   const current = queue[qIndex];
 
@@ -185,7 +243,9 @@ export default function LessonSession({
   useEffect(() => {
     if (step === "done" && !reportedRef.current) {
       reportedRef.current = true;
-      if (passed) playSfxVictory();
+      if (passed) {
+        playSfxVictory();
+      }
     }
   }, [step, passed]);
 
@@ -215,12 +275,14 @@ export default function LessonSession({
     if (correct) {
       playSfxCorrect(combo + 1);
       setCombo((c) => c + 1);
+      setBestCombo((b) => Math.max(b, combo + 1));
+      setPraise(combo + 1 >= 3 ? `${combo + 1} câu liên tiếp!` : PRAISE[(qIndex + id.length) % PRAISE.length]);
       onRate(id, "good");
       setKnownIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
       if (!retryDone && !missedIds.includes(id)) {
         setFirstTryIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
       }
-      advanceTimer.current = window.setTimeout(() => nextQuestion(missedIds), 900);
+      advanceTimer.current = window.setTimeout(() => nextQuestion(missedIds), 1300);
     } else {
       playSfxWrong();
       setCombo(0);
@@ -230,6 +292,10 @@ export default function LessonSession({
   };
 
   const nextQuestion = (missed: string[]) => {
+    if (advanceTimer.current) {
+      window.clearTimeout(advanceTimer.current);
+      advanceTimer.current = undefined;
+    }
     setPicked(null);
     if (qIndex + 1 < queue.length) {
       setQIndex((i) => i + 1);
@@ -272,7 +338,34 @@ export default function LessonSession({
   };
 
   const visibleSteps = stepOrder.filter((s) => s !== "done");
-  const progressPct = Math.round((stepIndex / (stepOrder.length - 1)) * 100);
+  const stepFrac = (s: StepId): number => {
+    const idx = stepOrder.indexOf(s);
+    if (step === "done" || idx < stepIndex) return 1;
+    if (idx > stepIndex) return 0;
+    switch (s) {
+      case "warmup":
+        return warmupCards.length ? (warmupIndex + (warmupRevealed ? 0.5 : 0)) / warmupCards.length : 1;
+      case "learn":
+        return cards.length ? learnIndex / cards.length : 1;
+      case "play":
+        return queue.length ? (qIndex + (current && picked === current.card.id ? 1 : 0)) / queue.length : 1;
+      case "wrap":
+        return clozeQuestions.length ? (clozeIndex + (clozePicked !== null ? 1 : 0)) / clozeQuestions.length : 1;
+      default:
+        return 0;
+    }
+  };
+  const overallPct = Math.round(
+    (visibleSteps.reduce((sum, s) => sum + stepFrac(s), 0) / Math.max(1, visibleSteps.length)) * 100
+  );
+  const playSheet = step === "play" && current && picked !== null ? (picked === current.card.id ? "right" : "wrong") : null;
+  const clozeSheet =
+    step === "wrap" && clozeQuestions[clozeIndex] && clozePicked !== null
+      ? clozePicked === clozeQuestions[clozeIndex].card.id
+        ? "right"
+        : "wrong"
+      : null;
+  const xpShown = useCountUp(passed && step === "done" ? xpReward : 0, 900, true);
 
   return (
     <div
@@ -292,35 +385,54 @@ export default function LessonSession({
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
           <div className="min-w-0 flex-1">
-            <div className="h-2.5 overflow-hidden rounded-full bg-[#DFE5F1]">
-              <div
-                className="h-full rounded-full bg-[#4F46E5] transition-[width] duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
+            <div
+              className="flex gap-1.5"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={overallPct}
+              aria-label="Tiến độ buổi học"
+            >
+              {visibleSteps.map((st) => {
+                const f = stepFrac(st);
+                return (
+                  <span key={st} className="h-3 flex-1 overflow-hidden rounded-full bg-[#DFE5F1]">
+                    <span
+                      key={f >= 1 ? "full" : "part"}
+                      className={`block h-full rounded-full transition-[width] duration-300 ${f >= 1 ? "seg-done" : ""} ${
+                        step === "done" && passed ? "bg-[#0D9488]" : "bg-[#4F46E5]"
+                      }`}
+                      style={{ width: `${Math.round(f * 100)}%` }}
+                    />
+                  </span>
+                );
+              })}
+            </div>
+            <div className="mt-1 flex gap-1.5">
+              {visibleSteps.map((st) => (
+                <span
+                  key={st}
+                  className={`flex-1 truncate text-center text-[11px] font-bold ${
+                    st === step ? "text-[#4338CA]" : stepOrder.indexOf(st) < stepIndex ? "text-[#0B6B62]" : "text-[#8492A8]"
+                  }`}
+                >
+                  {STEP_LABEL[st]}
+                </span>
+              ))}
             </div>
           </div>
           {step === "play" && combo >= 2 && (
-            <span className="shrink-0 rounded-full bg-[#FDF3E3] px-3 py-1 text-xs font-extrabold text-[#9A5511]">
-              Combo ×{combo}
+            <span
+              key={combo}
+              className={`anim-pop inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-sm font-extrabold ${
+                combo >= 5 ? "combo-hot bg-[#FFEDD5] text-[#C2410C]" : "bg-[#FDF3E3] text-[#9A5511]"
+              }`}
+              aria-label={`Combo ${combo} câu đúng liên tiếp`}
+            >
+              <Flame className={`h-4 w-4 ${combo >= 5 ? "flame-flicker" : ""}`} aria-hidden="true" />×{combo}
             </span>
           )}
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5" aria-label="Các bước">
-          {visibleSteps.map((s) => (
-            <span
-              key={s}
-              className={`rounded-full px-3 py-1 text-[11px] font-extrabold ${
-                s === step
-                  ? "bg-[#4F46E5] text-white"
-                  : stepOrder.indexOf(s) < stepIndex
-                    ? "bg-[#E6F5F0] text-[#0B6650]"
-                    : "bg-white text-[#5A616E]"
-              }`}
-            >
-              {STEP_LABEL[s]}
-            </span>
-          ))}
+          <FontScaleButton className="!min-h-[40px] !rounded-full" />
         </div>
 
         <p className="mt-3 text-center text-xs font-bold text-[#5A616E]">
@@ -336,8 +448,8 @@ export default function LessonSession({
               <WordFace card={warmupCards[warmupIndex]} />
               {warmupRevealed ? (
                 <div className="rounded-3xl bg-white p-4 text-center ring-1 ring-black/8">
-                  <p className="text-lg font-extrabold text-[#4338CA]">{warmupCards[warmupIndex].pinyin}</p>
-                  <p className="mt-1 text-base font-bold text-[#181A1F]">{warmupCards[warmupIndex].vietnamese}</p>
+                  <p className="font-mono-code text-lg font-extrabold text-[#4338CA]">{warmupCards[warmupIndex].pinyin}</p>
+                  <p className="vi-text mt-1 text-base font-bold text-[#181A1F]">{warmupCards[warmupIndex].vietnamese}</p>
                 </div>
               ) : (
                 <button
@@ -384,7 +496,7 @@ export default function LessonSession({
               <WordFace card={cards[learnIndex]} />
               <div className="rounded-3xl bg-white p-4 text-center ring-1 ring-black/8">
                 <div className="flex items-center justify-center gap-3">
-                  <p className="text-xl font-extrabold text-[#4338CA]">{cards[learnIndex].pinyin}</p>
+                  <p className="font-mono-code text-xl font-extrabold text-[#4338CA]">{cards[learnIndex].pinyin}</p>
                   <button
                     type="button"
                     onClick={() => void speakChinese(cards[learnIndex].hanzi, 0.88)}
@@ -394,10 +506,10 @@ export default function LessonSession({
                     <Volume2 className="h-5 w-5" aria-hidden="true" />
                   </button>
                 </div>
-                <p className="mt-1 text-lg font-bold text-[#181A1F]">{cards[learnIndex].vietnamese}</p>
+                <p className="vi-text mt-1 text-lg font-bold text-[#181A1F]">{cards[learnIndex].vietnamese}</p>
                 <p className="mt-1 text-xs font-bold text-[#5A616E]">{hanVietLabel(cards[learnIndex])}</p>
                 {cards[learnIndex].mnemonic && (
-                  <p className="mt-3 rounded-2xl bg-[#EEF2FF] px-3 py-2 text-left text-xs font-semibold leading-relaxed text-[#3730A3]">
+                  <p className="vi-text mt-3 rounded-2xl bg-[#EEF2FF] px-3 py-2 text-left text-xs font-semibold leading-relaxed text-[#3730A3]">
                     {cards[learnIndex].mnemonic}
                   </p>
                 )}
@@ -410,8 +522,8 @@ export default function LessonSession({
                 <span lang="zh-Hans" className="font-hanzi block text-2xl font-bold leading-relaxed text-[#181A1F]">
                   {cards[learnIndex].exampleHanzi}
                 </span>
-                <span className="mt-1 block text-sm font-semibold text-[#4338CA]">{cards[learnIndex].examplePinyin}</span>
-                <span className="block text-sm font-semibold text-[#5A616E]">{cards[learnIndex].exampleVi}</span>
+                <span className="font-mono-code mt-1 block text-sm font-semibold text-[#4338CA]">{cards[learnIndex].examplePinyin}</span>
+                <span className="vi-text block text-sm font-semibold text-[#5A616E]">{cards[learnIndex].exampleVi}</span>
               </button>
               <button
                 type="button"
@@ -463,8 +575,8 @@ export default function LessonSession({
                   const isPicked = picked === option.id;
                   const isAnswer = option.id === current.card.id;
                   let cls = "bg-white text-[#181A1F] ring-1 ring-black/10";
-                  if (picked !== null && isAnswer) cls = "bg-[#E6F7F5] text-[#0B6650] ring-2 ring-[#0D9488]";
-                  else if (isPicked) cls = "bg-[#FDECEB] text-[#A12317] ring-2 ring-[#E11D48]";
+                  if (picked !== null && isAnswer) cls = "bg-[#E6F7F5] text-[#0B6650] ring-2 ring-[#0D9488] anim-pop";
+                  else if (isPicked) cls = "bg-[#FDECEB] text-[#A12317] ring-2 ring-[#E11D48] anim-shake";
                   return (
                     <button
                       key={option.id}
@@ -478,52 +590,58 @@ export default function LessonSession({
                           {option.hanzi}
                         </span>
                       ) : (
-                        <span className="text-base font-bold">{option.vietnamese}</span>
+                        <span className="vi-text text-base font-bold">{option.vietnamese}</span>
                       )}
                     </button>
                   );
                 })}
               </div>
 
-              {picked !== null && picked !== current.card.id && (
-                <div className="mt-auto rounded-3xl bg-white p-4 shadow-xl ring-1 ring-black/10">
-                  <p className="text-sm font-extrabold text-[#A12317]">
-                    Chưa đúng. Đáp án là {current.card.hanzi} ({current.card.pinyin}).
+              {playSheet && <div aria-hidden="true" className={`shrink-0 ${playSheet === "wrong" ? "h-72" : "h-44"}`} />}
+              {playSheet === "right" && (
+                <FeedbackSheet kind="right" title={praise} onContinue={() => nextQuestion(missedIds)}>
+                  <p className="text-base font-extrabold text-[#181A1F]">
+                    <span lang="zh-Hans" className="font-hanzi text-2xl">{current.card.hanzi}</span>{" "}
+                    <span className="font-mono-code text-[#4338CA]">{current.card.pinyin}</span> ·{" "}
+                    <span className="vi-text">{current.card.vietnamese}</span>
                   </p>
-                  <div className="mt-3 flex items-center gap-4 rounded-2xl bg-[#F4F7FC] p-3">
+                </FeedbackSheet>
+              )}
+              {playSheet === "wrong" && (
+                <FeedbackSheet
+                  kind="wrong"
+                  title="Chưa đúng"
+                  onContinue={() => nextQuestion(missedIds)}
+                  extra={
+                    <button
+                      type="button"
+                      onClick={() => void speakChinese(current.card.hanzi, 0.85)}
+                      className="flex min-h-[52px] items-center gap-1.5 rounded-2xl bg-white px-4 text-sm font-extrabold text-[#0E7490] ring-1 ring-black/10"
+                    >
+                      <Volume2 className="h-4 w-4" aria-hidden="true" />
+                      Nghe lại
+                    </button>
+                  }
+                >
+                  <p className="text-xs font-bold text-[#A12317]">Đáp án đúng</p>
+                  <div className="mt-1 flex items-center gap-4 rounded-2xl bg-white/80 p-3">
                     <span lang="zh-Hans" className="font-hanzi text-5xl font-bold leading-none text-[#181A1F]">
                       {current.card.hanzi}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-base font-extrabold text-[#181A1F]">
-                        {current.card.pinyin} · {current.card.vietnamese}
+                        <span className="font-mono-code">{current.card.pinyin}</span> ·{" "}
+                        <span className="vi-text">{current.card.vietnamese}</span>
                       </p>
-                      <p className="mt-1 text-xs font-semibold leading-relaxed text-[#5A616E]">
-                        {current.card.mnemonic}
-                      </p>
+                      {current.card.mnemonic && (
+                        <p className="mt-1 text-xs font-semibold leading-relaxed text-[#5A616E]">{current.card.mnemonic}</p>
+                      )}
                     </div>
                   </div>
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void speakChinese(current.card.hanzi, 0.85)}
-                      className="flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-[#CFFAFE] px-4 text-sm font-extrabold text-[#0E7490]"
-                    >
-                      <Volume2 className="h-4 w-4" aria-hidden="true" />
-                      Nghe lại
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => nextQuestion(missedIds)}
-                      className="min-h-[48px] flex-1 rounded-2xl bg-[#4F46E5] text-sm font-extrabold text-white"
-                    >
-                      Tiếp tục
-                    </button>
-                  </div>
-                  <p className="mt-2 text-center text-[11px] font-semibold text-[#5A616E]">
+                  <p className="mt-2 text-[11px] font-semibold text-[#8A2A20]">
                     Từ này đã vào Sổ lỗi và sẽ được hẹn ôn lại.
                   </p>
-                </div>
+                </FeedbackSheet>
               )}
             </section>
           )}
@@ -544,8 +662,8 @@ export default function LessonSession({
                   const isAnswer = option.id === clozeQuestions[clozeIndex].card.id;
                   const isPicked = clozePicked === option.id;
                   let cls = "bg-white text-[#181A1F] ring-1 ring-black/10";
-                  if (clozePicked !== null && isAnswer) cls = "bg-[#E6F7F5] text-[#0B6650] ring-2 ring-[#0D9488]";
-                  else if (isPicked) cls = "bg-[#FDECEB] text-[#A12317] ring-2 ring-[#E11D48]";
+                  if (clozePicked !== null && isAnswer) cls = "bg-[#E6F7F5] text-[#0B6650] ring-2 ring-[#0D9488] anim-pop";
+                  else if (isPicked) cls = "bg-[#FDECEB] text-[#A12317] ring-2 ring-[#E11D48] anim-shake";
                   return (
                     <button
                       key={option.id}
@@ -561,34 +679,29 @@ export default function LessonSession({
                   );
                 })}
               </div>
-              {clozePicked !== null && (
-                <div className="rounded-3xl bg-white p-4 ring-1 ring-black/10">
-                  <p lang="zh-Hans" className="font-hanzi text-2xl font-bold leading-relaxed text-[#181A1F]">
-                    {clozeQuestions[clozeIndex].card.exampleHanzi}
-                  </p>
-                  <p className="text-sm font-semibold text-[#4338CA]">{clozeQuestions[clozeIndex].card.examplePinyin}</p>
-                  <p className="text-sm font-semibold text-[#5A616E]">{clozeQuestions[clozeIndex].card.exampleVi}</p>
-                  <button
-                    type="button"
-                    onClick={nextCloze}
-                    className="mt-3 min-h-[48px] w-full rounded-2xl bg-[#4F46E5] text-sm font-extrabold text-white"
-                  >
-                    Tiếp tục
-                  </button>
-                </div>
+              {clozeSheet && <div aria-hidden="true" className="h-64 shrink-0" />}
+              {clozeSheet && (
+                <FeedbackSheet kind={clozeSheet} title={clozeSheet === "right" ? "Chính xác!" : "Chưa đúng"} onContinue={nextCloze}>
+                  <div className="rounded-2xl bg-white/80 p-3">
+                    <p lang="zh-Hans" className="font-hanzi text-2xl font-bold leading-relaxed text-[#181A1F]">
+                      {clozeQuestions[clozeIndex].card.exampleHanzi}
+                    </p>
+                    <p className="font-mono-code text-sm font-semibold text-[#4338CA]">{clozeQuestions[clozeIndex].card.examplePinyin}</p>
+                    <p className="vi-text text-sm font-semibold text-[#5A616E]">{clozeQuestions[clozeIndex].card.exampleVi}</p>
+                  </div>
+                </FeedbackSheet>
               )}
             </section>
           )}
 
           {step === "done" && (
-            <section className="flex flex-1 flex-col items-center justify-center gap-4 text-center" aria-live="polite">
-              <div
-                className={`flex h-24 w-24 items-center justify-center rounded-full ${
-                  passed ? "bg-[#0D9488]" : "bg-[#D97706]"
-                } text-white`}
-              >
-                {passed ? <Trophy className="h-12 w-12" aria-hidden="true" /> : <RotateCcw className="h-12 w-12" aria-hidden="true" />}
-              </div>
+            <section className="relative flex flex-1 flex-col items-center justify-center gap-4 text-center" aria-live="polite">
+              {passed && (
+                <div className="pointer-events-none fixed inset-x-0 top-20 z-10" aria-hidden="true">
+                  <Confetti count={36} />
+                </div>
+              )}
+              <Mascot state={passed ? "cheer" : "sad"} size={150} />
               <h2 className="text-2xl font-extrabold text-[#181A1F]">
                 {passed
                   ? mode === "boss"
@@ -596,8 +709,31 @@ export default function LessonSession({
                     : "Hoàn thành bài học!"
                   : "Chưa đạt, thử lại nhé"}
               </h2>
+              {passed && xpReward > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF4E0] px-4 py-1.5 text-lg font-extrabold text-[#9A5511] anim-pop">
+                  +{xpShown} XP
+                </span>
+              )}
+              <div className="grid w-full max-w-sm grid-cols-3 gap-2">
+                <div className="rounded-2xl bg-white px-2 py-3 ring-1 ring-black/8">
+                  <div className="text-xl font-extrabold text-[#181A1F]">
+                    {knownIds.length}/{cards.length}
+                  </div>
+                  <div className="mt-0.5 text-[11px] font-bold text-[#5A616E]">Từ đã nhớ</div>
+                </div>
+                <div className="rounded-2xl bg-white px-2 py-3 ring-1 ring-black/8">
+                  <div className="text-xl font-extrabold text-[#181A1F]">
+                    {cards.length ? Math.round((firstTryIds.length / cards.length) * 100) : 0}%
+                  </div>
+                  <div className="mt-0.5 text-[11px] font-bold text-[#5A616E]">Đúng lần đầu</div>
+                </div>
+                <div className="rounded-2xl bg-white px-2 py-3 ring-1 ring-black/8">
+                  <div className="text-xl font-extrabold text-[#C2410C]">×{bestCombo}</div>
+                  <div className="mt-0.5 text-[11px] font-bold text-[#5A616E]">Combo cao nhất</div>
+                </div>
+              </div>
               <p className="text-sm font-semibold text-[#5A616E]">
-                Nhớ {knownIds.length}/{cards.length} từ (cần {needed}) · đúng ngay lần đầu {firstTryIds.length}/{cards.length}
+                Cần nhớ {needed} từ để qua bài
                 {clozeQuestions.length > 0 ? ` · điền câu ${clozeCorrect}/${clozeQuestions.length}` : ""}
               </p>
               {!passed && (

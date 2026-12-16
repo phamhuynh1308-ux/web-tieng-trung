@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Minus, Plus, RotateCcw, X } from "lucide-react";
 
 export interface FontScaleConfig {
@@ -55,7 +56,25 @@ export function initFontScales(): void {
   root.style.setProperty("--scale-vi", String(cfg.vi));
 }
 
-export default function FontScaleButton({ className = "" }: { className?: string }) {
+/**
+ * Nút Aa. Thanh đầu trang (global) luôn có một nút cho mọi trang; các nút đặt trong trang chỉ hiện khi
+ * trang đó là lớp phủ toàn màn hình (game, buổi học) che mất thanh đầu trang — tránh hai nút Aa trên cùng một màn hình.
+ */
+export default function FontScaleButton({ className = "", global = false }: { className?: string; global?: boolean }) {
+  const probe = useRef<HTMLSpanElement>(null);
+  const [covered, setCovered] = useState(false);
+  useLayoutEffect(() => {
+    if (global) return;
+    let el: HTMLElement | null = probe.current?.parentElement ?? null;
+    while (el) {
+      if (getComputedStyle(el).position === "fixed") {
+        setCovered(true);
+        return;
+      }
+      el = el.parentElement;
+    }
+  }, [global]);
+  const visible = global || covered;
   const [open, setOpen] = useState(false);
   const [scales, setScales] = useState<FontScaleConfig>(() => loadFontScales());
 
@@ -67,6 +86,15 @@ export default function FontScaleButton({ className = "" }: { className?: string
     window.addEventListener("hanngu:font-scales-changed", onSync);
     return () => window.removeEventListener("hanngu:font-scales-changed", onSync);
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   const updateKey = (key: keyof FontScaleConfig, nextVal: number) => {
     const next: FontScaleConfig = { ...scales, [key]: clampScale(nextVal) };
@@ -89,6 +117,8 @@ export default function FontScaleButton({ className = "" }: { className?: string
 
   return (
     <>
+      {!global && <span ref={probe} hidden aria-hidden="true" />}
+      {visible && (
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -102,13 +132,15 @@ export default function FontScaleButton({ className = "" }: { className?: string
       >
         <span className="tracking-tight">Aa</span>
       </button>
+      )}
 
-      {open && (
+      {open &&
+        createPortal(
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Điều chỉnh cỡ chữ riêng cho Chữ Hán, Pinyin và Tiếng Việt"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+          className="fixed inset-0 z-[95] flex items-end justify-center bg-black/45 p-0 backdrop-blur-xs sm:items-center sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setOpen(false);
           }}
@@ -205,7 +237,8 @@ export default function FontScaleButton({ className = "" }: { className?: string
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

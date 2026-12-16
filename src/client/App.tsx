@@ -1,9 +1,9 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   AudioLines,
-  BookOpen,
   BookText,
+  ChevronDown,
   Compass,
   Flame,
   Gamepad2,
@@ -18,6 +18,7 @@ import {
   PenTool,
   Sparkles,
   Sun,
+  Zap,
 } from "lucide-react";
 import type {
   AppTab,
@@ -69,13 +70,17 @@ import {
   type ActivityPayload,
 } from "./lib/authApi";
 import FlashcardsSRS from "./components/FlashcardsSRS";
-import { initFontScales } from "./components/FontScaleButton";
+import FontScaleButton, { initFontScales } from "./components/FontScaleButton";
 import HskRoadmapBar from "./components/HskRoadmapBar";
 import PwaInstallAndStatus from "./components/PwaInstallAndStatus";
 import DailyReminderToggle from "./components/DailyReminderToggle";
 import { track } from "./lib/analytics";
 import { mergeProgress, progressEquals } from "../shared/mergeProgress";
-import { buyFreeze, effectiveStreak, markStudied, publishReminderSummary, rollDay } from "./lib/habit";
+import { buyFreeze, effectiveStreak, markStudied, publishReminderSummary, rollDay, streakAtRisk } from "./lib/habit";
+import { forecastMemory } from "../shared/fsrs";
+import { haptic, withViewTransition } from "./lib/ui";
+import LevelSheet from "./components/LevelSheet";
+import { LEVEL_META } from "./components/HskRoadmapBar";
 
 const PathHome = lazy(() => import("./components/PathHome"));
 const LessonSession = lazy(() => import("./components/LessonSession"));
@@ -209,6 +214,26 @@ export default function App() {
   const [session, setSession] = useState<SessionState>(null);
   const [writeChar, setWriteChar] = useState<string>("好");
   const [toastMessage, setToastMessage] = useState<string>("");
+  const [levelSheetOpen, setLevelSheetOpen] = useState(false);
+  const mobileNavRef = useRef<HTMLElement>(null);
+  // Đo chiều cao thật của thanh điều hướng dưới (đã gồm vùng an toàn của iPhone) để các nút nổi không bị che.
+  useEffect(() => {
+    const el = mobileNavRef.current;
+    if (!el) return;
+    const set = () => {
+      const h = el.offsetHeight;
+      document.documentElement.style.setProperty("--mobile-nav-h", h > 0 ? `${h}px` : "0px");
+    };
+    set();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(set);
+    ro.observe(el, { box: "border-box" });
+    window.addEventListener("orientationchange", set);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("orientationchange", set);
+    };
+  }, []);
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem("hanngu_speak_theme");
@@ -960,9 +985,22 @@ export default function App() {
   };
 
   const activeGroup = NAV_GROUPS.find((g) => g.tabs.includes(activeTab));
-  const handleSelectGroup = (group: NavGroup) => {
-    if (!group.tabs.includes(activeTab)) setActiveTab(group.tabs[0]);
+  const goTab = (tab: AppTab) => {
+    if (tab === activeTab) return;
+    const idx = (t: AppTab) => NAV_GROUPS.findIndex((g) => g.tabs.includes(t));
+    const from = idx(activeTab);
+    const to = idx(tab);
+    const dir = to === from ? (NAV_GROUPS[to].tabs.indexOf(tab) > NAV_GROUPS[to].tabs.indexOf(activeTab) ? "fwd" : "back") : to > from ? "fwd" : "back";
+    haptic("tap");
+    withViewTransition(() => setActiveTab(tab), dir);
   };
+
+  const handleSelectGroup = (group: NavGroup) => {
+    if (!group.tabs.includes(activeTab)) goTab(group.tabs[0]);
+  };
+
+  const dueCount = useMemo(() => forecastMemory(progress.srs).due, [progress.srs]);
+  const atRisk = streakAtRisk(progress);
 
   const pathLevel: PathHsk =
     progress.pathLevel ?? (activeHskLevel >= 1 ? (activeHskLevel as PathHsk) : 1);
@@ -1014,6 +1052,7 @@ export default function App() {
         pool: VOCAB_CARDS.filter((c) => c.hsk === lesson.hsk),
         onRate: handleRateCard,
         onClose: close,
+        xpReward: (progress.pathDoneIds ?? []).includes(lesson.id) ? 10 : 30,
         onFinish: () => {
           track("lesson_complete", { hsk: lesson.hsk, n: lesson.number });
           updateProgress(
@@ -1040,6 +1079,7 @@ export default function App() {
       pool: stageCards,
       onRate: handleRateCard,
       onClose: close,
+      xpReward: (progress.pathDoneIds ?? []).includes(stage.bossId) ? 20 : 60,
       onFinish: () => {
         track("boss_pass", { stage: stage.number });
         updateProgress(
@@ -1230,8 +1270,8 @@ export default function App() {
       </a>
 
       {/* Top Header & Desktop Navigation */}
-      <header className="sticky top-0 z-30 border-b border-black/8 bg-[#FAF8F4]/92 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 sm:px-6 sm:py-2.5">
+      <header className="app-header sticky top-0 z-30 border-b border-black/8 bg-[#FAF8F4]/92 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-1.5 px-2.5 py-2 sm:gap-2 sm:px-6 sm:py-2.5">
           <div className="flex shrink-0 items-center">
             <button
               type="button"
@@ -1239,16 +1279,16 @@ export default function App() {
               className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl text-left transition hover:opacity-90"
             >
               <span
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#4F46E5] to-[#06B6D4] font-hanzi text-lg font-bold text-white shadow-sm"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#4F46E5] to-[#06B6D4] font-hanzi text-lg font-bold text-white shadow-sm [zoom:1]"
                 lang="zh-Hans"
                 aria-hidden="true"
               >
                 语
               </span>
-              <span className="whitespace-nowrap">
+              <span className={`whitespace-nowrap ${activeTab === "path" ? "hidden min-[440px]:block" : "hidden sm:block"}`}>
                 <span className="block text-sm font-extrabold tracking-tight text-[#181A1F] leading-tight sm:text-[15px]">
                   HánNgữ Speak{" "}
-                  <span lang="zh-Hans" className="hidden font-hanzi font-semibold text-[#D93829] sm:inline">
+                  <span lang="zh-Hans" className="hidden font-hanzi font-semibold text-[#D93829] [zoom:1] sm:inline">
                     汉语说
                   </span>
                 </span>
@@ -1257,18 +1297,34 @@ export default function App() {
                 </span>
               </span>
             </button>
+            {activeTab !== "path" && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptic("tap");
+                  setLevelSheetOpen(true);
+                }}
+                aria-haspopup="dialog"
+                aria-label={`Cấp độ đang học: ${LEVEL_META[activeHskLevel].label}. Bấm để đổi`}
+                className="ml-1.5 flex min-h-[36px] items-center gap-1 rounded-full bg-[#EEF2FF] px-2.5 text-xs font-extrabold text-[#3C3489] ring-1 ring-[#4F46E5]/20 transition active:scale-95 lg:hidden"
+              >
+                {LEVEL_META[activeHskLevel].short}
+                <ChevronDown className="hidden h-3.5 w-3.5 min-[380px]:block" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
 
           {/* Compact Gamification Stats + User Account Pill + Theme Toggle */}
-          <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-bold">
+          <div className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-bold sm:gap-1.5">
             <div
-              className="hidden sm:flex items-center gap-1 whitespace-nowrap rounded-full border border-[#D9821E]/25 bg-[#FDF3E3] px-2.5 py-1.5 text-[#9A5511]"
+              className="flex items-center gap-1 whitespace-nowrap rounded-full border border-[#D9821E]/25 bg-[#FDF3E3] px-1.5 py-1.5 text-[#9A5511] sm:px-2.5"
               aria-label={`Chuỗi ${effectiveStreak(progress)} ngày học liên tiếp`}
             >
               <Flame className="h-3.5 w-3.5 shrink-0 text-[#D9821E]" aria-hidden="true" />
               <span>{effectiveStreak(progress)}</span>
             </div>
+            {progress.pronunciationHistory.length > 0 && (
             <div
               className="hidden 2xl:flex items-center gap-1 whitespace-nowrap rounded-full border border-[#0F8B6D]/25 bg-[#E6F5F0] px-2.5 py-1.5 text-[#0B6650]"
               aria-label={`Điểm phát âm trung bình ${progress.avgPronunciationScore} phần trăm`}
@@ -1276,21 +1332,25 @@ export default function App() {
               <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#0F8B6D]" aria-hidden="true" />
               <span>Phát âm {progress.avgPronunciationScore}%</span>
             </div>
+            )}
             <div
-              className="hidden sm:flex items-center gap-1 whitespace-nowrap rounded-full border border-black/10 bg-white px-2.5 py-1.5 text-[#181A1F]"
+              className="flex items-center gap-1 whitespace-nowrap rounded-full border border-black/10 bg-white px-1.5 py-1.5 text-[#181A1F] sm:px-2.5"
               aria-label={`Tổng ${progress.xp} điểm kinh nghiệm`}
             >
-              <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#D93829]" aria-hidden="true" />
-              <span>{progress.xp} XP</span>
+              <Zap className="h-3.5 w-3.5 shrink-0 text-[#4F46E5]" aria-hidden="true" />
+              <span>
+                {progress.xp}
+                <span className="hidden sm:inline"> XP</span>
+              </span>
             </div>
 
             <button
               type="button"
               onClick={handleAccountPillClick}
-              className={`flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-bold transition ${
+              className={`flex min-h-[36px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-xs font-bold transition active:scale-95 ${
                 authUser
-                  ? "border border-[#0F8B6D]/30 bg-[#E6F5F0] text-[#0B6650] hover:bg-[#d7efe7]"
-                  : "bg-[#D93829] text-white shadow-xs hover:bg-[#B42619]"
+                  ? "border border-[#0F8B6D]/30 bg-[#E6F5F0] px-1.5 py-1.5 text-[#0B6650] hover:bg-[#d7efe7] sm:px-2.5"
+                  : "h-9 w-9 bg-[#4F46E5] text-white shadow-xs hover:bg-[#4338CA] sm:w-auto sm:px-3"
               }`}
               aria-label={authUser ? `Hồ sơ của ${authUser.displayName}` : "Đăng nhập hoặc tạo tài khoản"}
             >
@@ -1303,15 +1363,17 @@ export default function App() {
                   >
                     {authUser.displayName.charAt(0).toUpperCase()}
                   </span>
-                  <span className="max-w-[72px] truncate">{authUser.displayName}</span>
+                  <span className="hidden max-w-[72px] truncate sm:inline">{authUser.displayName}</span>
                 </>
               ) : (
                 <>
-                  <LogIn className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Đăng nhập</span>
+                  <LogIn className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Đăng nhập</span>
                 </>
               )}
             </button>
+
+            <FontScaleButton global className="!h-9 !min-h-0 !w-9 !rounded-full !px-0 !py-0" />
 
             <button
               type="button"
@@ -1331,7 +1393,7 @@ export default function App() {
 
       {/* Global Focused HSK Roadmap Bar (1-tap lock HSK 1/2/3 across every tab + live progress %) */}
       {activeTab !== "path" && (
-        <div className="lg:pl-56">
+        <div className="hidden lg:block lg:pl-56">
           <HskRoadmapBar
             activeHskLevel={activeHskLevel}
             progress={progress}
@@ -1368,7 +1430,7 @@ export default function App() {
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setActiveTab(tabId)}
+                  onClick={() => goTab(tabId)}
                   className={`min-h-[40px] rounded-full px-4 text-sm font-extrabold transition ${
                     active
                       ? "bg-[#181A1F] text-white"
@@ -1589,7 +1651,7 @@ export default function App() {
       {/* Desktop sidebar */}
       <nav
         aria-label="Điều hướng chính"
-        className="fixed top-[57px] bottom-0 left-0 z-20 hidden w-56 flex-col gap-1 border-r border-black/8 bg-[#FAF8F4] p-3 lg:flex"
+        className="app-nav-side fixed top-[57px] bottom-0 left-0 z-20 hidden w-56 flex-col gap-1 border-r border-black/8 bg-[#FAF8F4] p-3 lg:flex"
       >
         {NAV_GROUPS.map((group) => {
           const Icon = group.icon;
@@ -1606,6 +1668,10 @@ export default function App() {
             >
               <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
               {group.label}
+              {group.id === "review" && dueCount > 0 && (
+                <span className="ml-auto rounded-full bg-[#E24B4A] px-2 py-0.5 text-xs font-extrabold text-white">{dueCount > 99 ? "99+" : dueCount}</span>
+              )}
+              {group.id === "learn" && atRisk && <span className="ml-auto h-2.5 w-2.5 rounded-full bg-[#EA580C]" aria-label="Chuỗi ngày sắp mất" />}
             </button>
           );
         })}
@@ -1623,31 +1689,48 @@ export default function App() {
 
       {/* Mobile bottom navigation: 5 nhóm */}
       <nav
+        ref={mobileNavRef}
         aria-label="Điều hướng di động"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-black/10 bg-[#FAF8F4]/95 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
+        className="app-nav-mobile fixed inset-x-0 bottom-0 z-30 border-t border-black/10 bg-[#FAF8F4]/95 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
       >
         <ul className="grid grid-cols-5 items-center px-1 py-1.5">
           {NAV_GROUPS.map((group) => {
             const Icon = group.icon;
             const isActive = activeGroup?.id === group.id;
+            const badge = group.id === "review" ? dueCount : 0;
+            const dot = group.id === "learn" && atRisk;
             return (
               <li key={group.id}>
                 <button
                   type="button"
                   aria-current={isActive ? "page" : undefined}
+                  aria-label={badge > 0 ? `${group.label}, ${badge} thẻ cần ôn` : dot ? `${group.label}, chuỗi ngày sắp mất` : group.label}
                   onClick={() => handleSelectGroup(group)}
-                  className={`flex min-h-[54px] w-full flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-bold transition ${
-                    isActive ? "bg-[#4F46E5]/12 text-[#4338CA]" : "text-[#5A616E]"
+                  className={`relative flex min-h-[56px] w-full flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-bold transition-colors active:scale-95 ${
+                    isActive ? "text-[#4338CA]" : "text-[#5A616E]"
                   }`}
                 >
-                  <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{group.label}</span>
+                  {isActive && <span className="nav-pill absolute inset-x-1.5 inset-y-0.5 rounded-xl bg-[#4F46E5]/12" aria-hidden="true" />}
+                  <span className="relative">
+                    <Icon className={`h-6 w-6 shrink-0 transition-transform duration-200 ${isActive ? "-translate-y-0.5 scale-110" : ""}`} aria-hidden="true" />
+                    {badge > 0 && (
+                      <span className="anim-pop absolute -top-1.5 -right-3 min-w-[18px] rounded-full bg-[#E24B4A] px-1 text-center text-[11px] leading-[18px] font-extrabold text-white">
+                        {badge > 99 ? "99+" : badge}
+                      </span>
+                    )}
+                    {dot && <span className="absolute -top-0.5 -right-1.5 h-2.5 w-2.5 rounded-full bg-[#EA580C] ring-2 ring-[#FAF8F4]" aria-hidden="true" />}
+                  </span>
+                  <span className="relative truncate">{group.label}</span>
                 </button>
               </li>
             );
           })}
         </ul>
       </nav>
+
+      {levelSheetOpen && (
+        <LevelSheet active={activeHskLevel} onPick={handleChangeGlobalHskLevel} onClose={() => setLevelSheetOpen(false)} />
+      )}
     </div>
   );
 }

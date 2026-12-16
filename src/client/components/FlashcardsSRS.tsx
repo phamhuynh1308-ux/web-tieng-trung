@@ -1,4 +1,4 @@
-import { hanVietLabel } from "../lib/hanViet";
+import { hanVietIsPos, hanVietLabel } from "../lib/hanViet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -24,6 +24,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import Mascot from "./Mascot";
 import { VOCAB_CARDS } from "../../shared/curriculum";
 import {
   CORE_RADICALS,
@@ -147,6 +148,9 @@ export default function FlashcardsSRS({
   }, [globalHskLevel]);
   const [topicFilter, setTopicFilter] = useState<string>("all");
   const [onlyWrongMode, setOnlyWrongMode] = useState(false);
+  // null = tự chọn: có thẻ đến hạn thì vào hàng đợi "Đến hạn", không thì vào "Từ mới".
+  const [queueChoice, setQueueChoice] = useState<"review" | "new" | null>(null);
+  const [freeMode, setFreeMode] = useState(false);
   const [showDeckModal, setShowDeckModal] = useState(false);
   const [activePackId, setActivePackId] = useState<string | null>(null);
   const [swipeDx, setSwipeDx] = useState(0);
@@ -248,14 +252,41 @@ export default function FlashcardsSRS({
     [savedCards, srsState, nowTs]
   );
 
-  const dueDeck = useMemo<VocabCard[]>(() => {
+  // Thẻ ĐẾN HẠN: đã học rồi và tới lúc ôn lại (khớp với huy hiệu trên thanh dưới).
+  const reviewDeck = useMemo<VocabCard[]>(() => {
     const due = scopedCards.filter((card) => {
       const state = srsState[card.id];
-      return (!state || state.nextReview <= nowTs) && !savedIdSet.has(card.id);
+      return Boolean(state) && state.nextReview <= nowTs && !savedIdSet.has(card.id);
     });
     // Từ đã lưu từ truyện được ôn trước (khi không lọc theo chủ đề).
     return topicFilter === "all" ? [...savedDue, ...due] : due;
   }, [scopedCards, srsState, nowTs, savedIdSet, savedDue, topicFilter]);
+
+  // Thẻ TỪ MỚI: chưa có lịch ôn nào.
+  const newDeck = useMemo<VocabCard[]>(
+    () => scopedCards.filter((card) => !srsState[card.id] && !savedIdSet.has(card.id)),
+    [scopedCards, srsState, savedIdSet]
+  );
+
+  const effectiveQueue: "review" | "new" = queueChoice ?? (reviewDeck.length > 0 ? "review" : "new");
+  // Chốt hàng đợi ngay khi vào tab, để ôn xong thẻ đến hạn thì hiện màn "đã ôn xong" thay vì tự nhảy sang từ mới.
+  useEffect(() => {
+    setQueueChoice((prev) => prev ?? (reviewDeck.length > 0 ? "review" : "new"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const dueDeck = effectiveQueue === "review" ? reviewDeck : newDeck;
+
+  const nextDueLabel = useMemo<string | null>(() => {
+    let min = Infinity;
+    for (const st of Object.values(srsState)) {
+      if (st.nextReview > nowTs && st.nextReview < min) min = st.nextReview;
+    }
+    if (!Number.isFinite(min)) return null;
+    const hours = Math.round((min - nowTs) / 3_600_000);
+    if (hours < 1) return "chưa tới 1 giờ nữa";
+    if (hours < 24) return `khoảng ${hours} giờ nữa`;
+    return `khoảng ${Math.round(hours / 24)} ngày nữa`;
+  }, [srsState, nowTs]);
 
   const masteredByHsk = useMemo(() => {
     return {
@@ -275,14 +306,14 @@ export default function FlashcardsSRS({
 
   // Smart interleaving: every 3rd review automatically mixes a saved wrong word back into the queue!
   const interleavedWrongCard = useMemo<VocabCard | null>(() => {
-    if (onlyWrongMode || scopedWrongCards.length === 0) return null;
+    if (onlyWrongMode || scopedWrongCards.length === 0 || dueDeck.length === 0) return null;
     if (sessionCount > 0 && sessionCount % 3 === 0) {
       const candidate =
         scopedWrongCards.find((c) => c.id !== lastReviewedId) ?? scopedWrongCards[0];
       return candidate ?? null;
     }
     return null;
-  }, [onlyWrongMode, scopedWrongCards, sessionCount, lastReviewedId]);
+  }, [onlyWrongMode, scopedWrongCards, dueDeck.length, sessionCount, lastReviewedId]);
 
   const activeCard: VocabCard | null = useMemo(() => {
     if (onlyWrongMode) {
@@ -294,11 +325,11 @@ export default function FlashcardsSRS({
       const nonRepeat = dueDeck.find((c) => c.id !== lastReviewedId);
       return nonRepeat ?? dueDeck[0];
     }
-    if (scopedCards.length > 0) {
+    if (freeMode && scopedCards.length > 0) {
       return scopedCards[freeIndex % scopedCards.length];
     }
     return null;
-  }, [onlyWrongMode, scopedWrongCards, interleavedWrongCard, dueDeck, scopedCards, freeIndex, lastReviewedId]);
+  }, [onlyWrongMode, scopedWrongCards, interleavedWrongCard, dueDeck, scopedCards, freeIndex, lastReviewedId, freeMode]);
 
   const isActiveCardWrongReview = Boolean(
     activeCard && (onlyWrongMode || interleavedWrongCard?.id === activeCard.id || wrongIdSet.has(activeCard.id))
@@ -401,7 +432,7 @@ export default function FlashcardsSRS({
 
         <div className="grid grid-cols-3 gap-1 rounded-2xl border border-black/10 bg-white p-1 sm:flex sm:items-center">
           {[
-            { id: "srs" as const, shortLabel: "Thẻ lật", label: `Thẻ lật (${dueDeck.length})`, icon: RotateCw },
+            { id: "srs" as const, shortLabel: "Thẻ lật", label: `Thẻ lật (${reviewDeck.length})`, icon: RotateCw },
             { id: "thematic" as const, shortLabel: `Chủ đề (${THEMATIC_VOCAB_PACKS.length})`, label: `Chủ đề (${THEMATIC_VOCAB_PACKS.length})`, icon: Compass },
             { id: "dict" as const, shortLabel: "Tra từ", label: `Tra từ (${VOCAB_CARDS.length})`, icon: BookOpen },
           ].map((tab) => {
@@ -494,6 +525,43 @@ export default function FlashcardsSRS({
             )}
             <FontScaleButton />
           </div>
+        </div>
+      )}
+
+      {/* Hàng đợi: thẻ đến hạn hôm nay hoặc từ mới (mặc định vào thẻ đến hạn) */}
+      {mode === "srs" && !onlyWrongMode && (
+        <div role="tablist" aria-label="Chọn hàng đợi thẻ" className="grid grid-cols-2 gap-1.5 rounded-2xl border border-black/10 bg-white p-1">
+          {[
+            { id: "review" as const, label: "Đến hạn hôm nay", count: reviewDeck.length, tone: "bg-[#E24B4A]" },
+            { id: "new" as const, label: "Từ mới", count: newDeck.length, tone: "bg-[#4F46E5]" },
+          ].map((q) => {
+            const active = effectiveQueue === q.id;
+            return (
+              <button
+                key={q.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setQueueChoice(q.id);
+                  setFreeMode(false);
+                  setFlipped(false);
+                }}
+                className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-extrabold transition active:scale-[0.98] ${
+                  active ? "bg-[#181A1F] text-white shadow-xs" : "text-[#5A616E] hover:text-[#181A1F]"
+                }`}
+              >
+                <span>{q.label}</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-extrabold ${
+                    active ? "bg-white/20 text-white" : q.count > 0 ? `${q.tone} text-white` : "bg-[#EDEFF3] text-[#5A616E]"
+                  }`}
+                >
+                  {q.count > 99999 ? "99k+" : q.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -707,7 +775,7 @@ export default function FlashcardsSRS({
                           </span>
                         )}
                         <span className="text-[11px] font-bold text-[#0F8B6D]">
-                          {isDueMode ? `Còn ${dueDeck.length}` : "Ôn tự do"}
+                          {isDueMode ? (effectiveQueue === "new" ? `Từ mới · còn ${dueDeck.length}` : `Đến hạn · còn ${dueDeck.length}`) : "Ôn tự do"}
                         </span>
                         <button
                           type="button"
@@ -805,7 +873,7 @@ export default function FlashcardsSRS({
                     </div>
 
                     <div className="my-3 grid gap-2.5 sm:grid-cols-2">
-                      {activeCard.radical && (
+                      {activeCard.radical && !hanVietIsPos(activeCard) && (
                       <div className="rounded-2xl bg-[#FAF8F4] p-3 text-[13px]">
                         <p className="font-bold text-[#D93829]">
                           Bộ thủ:{" "}
@@ -870,9 +938,65 @@ export default function FlashcardsSRS({
             </>
           )}
 
+          {!onlyWrongMode && !activeCard && (
+            <div className="studio-card space-y-3 rounded-3xl p-7 text-center">
+              <Mascot state="cheer" size={104} className="mx-auto" />
+              <p className="text-lg font-extrabold text-[#181A1F]">
+                {effectiveQueue === "review" ? "Hôm nay bạn đã ôn xong!" : "Hết từ mới trong mục này!"}
+              </p>
+              <p className="text-sm font-semibold text-[#5A616E]">
+                {sessionCount > 0 ? `Vừa ôn ${sessionCount} thẻ. ` : ""}
+                {effectiveQueue === "review"
+                  ? nextDueLabel
+                    ? `Thẻ tiếp theo đến hạn ${nextDueLabel}.`
+                    : "Chưa có thẻ nào cần ôn, hãy học thêm từ mới."
+                  : "Bạn đã học hết các từ mới của bộ này."}
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+                {effectiveQueue === "review" && newDeck.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQueueChoice("new");
+                      setFreeMode(false);
+                      setFlipped(false);
+                    }}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#4F46E5] px-5 py-2.5 text-sm font-extrabold text-white shadow-sm transition active:scale-[0.98]"
+                  >
+                    <Play className="h-4 w-4" aria-hidden="true" />
+                    Học từ mới ({newDeck.length})
+                  </button>
+                )}
+                {effectiveQueue === "new" && reviewDeck.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQueueChoice("review");
+                      setFlipped(false);
+                    }}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#E24B4A] px-5 py-2.5 text-sm font-extrabold text-white shadow-sm transition active:scale-[0.98]"
+                  >
+                    Ôn {reviewDeck.length} thẻ đến hạn
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFreeMode(true);
+                    setFlipped(false);
+                  }}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-black/10 bg-white px-5 py-2.5 text-sm font-extrabold text-[#181A1F] transition active:scale-[0.98]"
+                >
+                  <RotateCw className="h-4 w-4" aria-hidden="true" />
+                  Ôn tự do cả bộ
+                </button>
+              </div>
+            </div>
+          )}
+
           {onlyWrongMode && !activeCard && (
             <div className="studio-card space-y-3 rounded-3xl p-8 text-center">
-              <CheckCircle2 className="mx-auto h-10 w-10 text-[#0F8B6D]" aria-hidden="true" />
+              <Mascot state="cheer" size={96} className="mx-auto" />
               <p className="text-base font-extrabold text-[#181A1F]">
                 Tuyệt vời! Bạn đã ôn sạch các từ sai trong mục này!
               </p>
@@ -1204,7 +1328,7 @@ export default function FlashcardsSRS({
 
                   {packStudyDone || !studyCard ? (
                     <div className="studio-card space-y-4 rounded-3xl p-8 text-center">
-                      <CheckCircle2 className="mx-auto h-14 w-14 text-[#0F8B6D]" aria-hidden="true" />
+                      <Mascot state="cheer" size={112} className="mx-auto" />
                       <h2 className="text-2xl font-extrabold text-[#181A1F]">
                         Hoàn thành chủ đề {activePack.icon}!
                       </h2>

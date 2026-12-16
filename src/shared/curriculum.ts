@@ -5,6 +5,7 @@ import type {
   TonePairDrill,
   VocabCard,
 } from "./types";
+import { enrichGenericMnemonics } from "./mnemonic";
 import { HSK1_EXTRA_VOCAB } from "./hsk1Vocab";
 import { HSK2_EXTRA_VOCAB } from "./hsk2Vocab";
 import { HSK3_EXTRA_VOCAB } from "./hsk3Vocab";
@@ -921,7 +922,7 @@ const RAW_VOCAB_CARDS: VocabCard[] = [
   ...HSK30_BAND4_VOCAB,
 ];
 
-export const VOCAB_CARDS: VocabCard[] = dedupeVocabByLevel(RAW_VOCAB_CARDS);
+export const VOCAB_CARDS: VocabCard[] = enrichGenericMnemonics(dedupeVocabByLevel(RAW_VOCAB_CARDS));
 
 export const TONE_PAIR_DRILLS: TonePairDrill[] = [
   {

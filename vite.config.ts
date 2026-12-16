@@ -12,8 +12,10 @@ export default defineConfig({
           if (id.includes("node_modules/react") || id.includes("node_modules/scheduler")) {
             return "vendor-react";
           }
-          if (id.includes("src/shared/hsk30Band")) {
-            return "data-hsk30-vocab";
+          // Tách từ vựng HSK 3.0 theo từng bậc để mỗi gói dưới 500 kB và tải song song.
+          const band = id.match(/src\/shared\/hsk30Band(\d)/);
+          if (band) {
+            return `data-hsk30-band${band[1]}`;
           }
           if (id.includes("src/shared/thematicVocab")) {
             return "data-thematic-vocab";

@@ -171,3 +171,20 @@ export function forecastMemory(srs: Record<string, SRSCardState>, now = Date.now
     forgettingNextWeek: nextWeek,
   };
 }
+
+/**
+ * Đường cong trí nhớ: xác suất nhớ trung bình của các từ đã học sau 0..days ngày
+ * nếu từ giờ không ôn thêm lần nào. Trả về mảng phần trăm (0–100), rỗng nếu chưa học từ nào.
+ */
+export function memoryCurve(srs: Record<string, SRSCardState>, days = 30, now = Date.now()): number[] {
+  const cards = Object.values(srs).filter((s) => (s.repetitions ?? 0) >= 1);
+  if (cards.length === 0) return [];
+  const prepared = cards.map((s) => ({ last: lastReviewMs(s), stability: legacyToFsrs(s).stability }));
+  const out: number[] = [];
+  for (let d = 0; d <= days; d++) {
+    let sum = 0;
+    for (const c of prepared) sum += retrievabilityAt((now + d * DAY_MS - c.last) / DAY_MS, c.stability);
+    out.push(Math.round((sum / prepared.length) * 100));
+  }
+  return out;
+}

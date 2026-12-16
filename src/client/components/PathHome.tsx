@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
-  CheckCircle2,
   ChevronDown,
   Brain,
   Share2,
@@ -10,17 +9,18 @@ import {
   Snowflake,
   Gamepad2,
   Layers,
-  Lock,
   Play,
-  Star,
   Target,
   X,
 } from "lucide-react";
 import type { AppTab, UserProgress } from "../../shared/types";
 import { shareProgressCard } from "../lib/shareCard";
 import { track } from "../lib/analytics";
-import { effectiveStreak, lastSevenDays, streakAtRisk, FREEZE_PRICE_XP, MAX_FREEZES } from "../lib/habit";
+import { haptic } from "../lib/ui";
+import { effectiveStreak, lastSevenDays, streakAtRisk, todayISO, FREEZE_PRICE_XP, MAX_FREEZES } from "../lib/habit";
 import FriendRooms from "./FriendRooms";
+import PathMap from "./PathMap";
+import Mascot, { type MascotState } from "./Mascot";
 import { forecastMemory } from "../../shared/fsrs";
 import WeeklyBoard from "./WeeklyBoard";
 import DailyReminderToggle from "./DailyReminderToggle";
@@ -54,10 +54,46 @@ interface PathHomeProps {
 }
 
 const STEP_CHIPS = ["Khởi động", "Học mới", "Chơi để nhớ", "Chốt"];
-const ZIGZAG = [6, 34, 56, 34];
+const STAGE_THEMES = [
+  { name: "Bắc Kinh", han: "北京", color: "#4F46E5" },
+  { name: "Thượng Hải", han: "上海", color: "#0EA5E9" },
+  { name: "Tây An", han: "西安", color: "#D97706" },
+  { name: "Thành Đô", han: "成都", color: "#0D9488" },
+  { name: "Quảng Châu", han: "广州", color: "#E11D48" },
+  { name: "Hàng Châu", han: "杭州", color: "#7C3AED" },
+  { name: "Quế Lâm", han: "桂林", color: "#16A34A" },
+  { name: "Hạ Môn", han: "厦门", color: "#0891B2" },
+];
 
 function formatDate(date: Date): string {
   return date.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+}
+
+function GoalRing({ value, max }: { value: number; max: number }) {
+  const r = 17;
+  const c = 2 * Math.PI * r;
+  const pct = Math.max(0, Math.min(1, max > 0 ? value / max : 0));
+  return (
+    <svg width="44" height="44" viewBox="0 0 44 44" className="shrink-0" role="img" aria-label={`Mục tiêu ngày ${Math.round(pct * 100)} phần trăm`}>
+      <circle cx="22" cy="22" r={r} fill="none" stroke="#E5E7EB" strokeWidth="5" />
+      <circle
+        cx="22"
+        cy="22"
+        r={r}
+        fill="none"
+        stroke={pct >= 1 ? "#0D9488" : "#4F46E5"}
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - pct)}
+        transform="rotate(-90 22 22)"
+        style={{ transition: "stroke-dashoffset 600ms ease-out" }}
+      />
+      <text x="22" y="26" textAnchor="middle" fontSize="11" fontWeight="800" fill="currentColor">
+        {pct >= 1 ? "✓" : Math.round(pct * 100) + "%"}
+      </text>
+    </svg>
+  );
 }
 
 export default function PathHome({
@@ -83,6 +119,19 @@ export default function PathHome({
 
   const [openStages, setOpenStages] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState<PathLesson | null>(null);
+  const [celebrateId, setCelebrateId] = useState<string | null>(null);
+  const prevStates = useRef<Record<string, string> | null>(null);
+  useEffect(() => {
+    const prev = prevStates.current;
+    prevStates.current = snapshot.states;
+    if (!prev) return;
+    const finished = Object.keys(snapshot.states).some((id) => prev[id] && prev[id] !== "done" && snapshot.states[id] === "done");
+    const nextCurrent = snapshot.current?.id;
+    if (finished && nextCurrent && prev[nextCurrent] !== "current") {
+      setCelebrateId(nextCurrent);
+      haptic("win");
+    }
+  }, [snapshot.states, snapshot.current?.id]);
   const ctaRef = useRef<HTMLButtonElement>(null);
   const [ctaVisible, setCtaVisible] = useState(true);
   useEffect(() => {
@@ -110,13 +159,10 @@ export default function PathHome({
   const atRisk = streakAtRisk(progress);
   const week = lastSevenDays(progress);
   const freezes = progress.streakFreezes ?? 0;
-
-  const nodeClass = (state: string) =>
-    state === "done"
-      ? "bg-[#0D9488] text-white"
-      : state === "current"
-        ? "anim-glow bg-[#E11D48] text-white shadow-[0_0_0_6px_rgba(225,29,72,0.18)]"
-        : "bg-[#E2E8F3] text-[#64748B]";
+  const studiedToday = progress.lastStudyDate === todayISO();
+  const catState: MascotState = studiedToday ? "cheer" : atRisk ? "think" : "happy";
+  const minutesToday = Math.min(progress.dailyMinutes ?? 0, 999);
+  const goalMinutes = progress.dailyGoalMinutes || 15;
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -124,7 +170,7 @@ export default function PathHome({
         <button
           type="button"
           onClick={() => onStartLesson(current.id)}
-          className="fixed inset-x-4 bottom-[84px] z-30 flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#4F46E5] text-base font-extrabold text-white shadow-lg sm:hidden"
+          className="fixed inset-x-4 bottom-[calc(var(--mobile-nav-h,72px)+12px)] z-30 flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#4F46E5] text-base font-extrabold text-white shadow-lg sm:hidden"
         >
           <Play className="h-4 w-4 fill-current" aria-hidden="true" />
           {wordsKnown(current.cardIds, progress.srs) > 0 ? "Tiếp tục buổi học" : "Bắt đầu buổi học"}
@@ -153,27 +199,35 @@ export default function PathHome({
         </div>
 
         <div
-          className={`flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-sm font-extrabold lg:hidden ${
-            atRisk ? "bg-[#FFF1E6] text-[#9A3412]" : "bg-[#F4F5F8] text-[#464D59]"
+          className={`flex items-center gap-3 rounded-2xl py-2 pr-3.5 pl-2 lg:hidden ${
+            atRisk ? "bg-[#FFF1E6] text-[#9A3412]" : "bg-white text-[#464D59] ring-1 ring-black/8"
           }`}
         >
-          <Flame className={`h-5 w-5 shrink-0 ${streakNow > 0 ? "text-[#EA580C]" : "text-[#9CA3AF]"}`} aria-hidden="true" />
+          <Mascot state={catState} size={52} className="shrink-0" />
           <span className="min-w-0 flex-1">
-            {atRisk
-              ? `Học hôm nay để giữ chuỗi ${streakNow} ngày`
-              : streakNow > 0
-                ? `Chuỗi ${streakNow} ngày · hôm nay đã xong`
-                : "Học hôm nay để bắt đầu chuỗi"}
-          </span>
-          {freezes > 0 && (
-            <span className="inline-flex shrink-0 items-center gap-1 text-xs text-[#0369A1]">
-              <Snowflake className="h-3.5 w-3.5" aria-hidden="true" /> {freezes}
+            <span className="block text-sm font-extrabold leading-tight">
+              {atRisk
+                ? `Học hôm nay để giữ chuỗi ${streakNow} ngày`
+                : streakNow > 0
+                  ? `Chuỗi ${streakNow} ngày · hôm nay đã xong`
+                  : "Học hôm nay để bắt đầu chuỗi"}
             </span>
-          )}
+            <span className="mt-0.5 flex items-center gap-2 text-xs font-semibold opacity-80">
+              <Flame className={`h-3.5 w-3.5 shrink-0 ${streakNow > 0 ? "text-[#EA580C]" : "text-[#9CA3AF]"}`} aria-hidden="true" />
+              {minutesToday}/{goalMinutes} phút hôm nay
+              {freezes > 0 && (
+                <span className="inline-flex shrink-0 items-center gap-1 text-[#0369A1]">
+                  <Snowflake className="h-3.5 w-3.5" aria-hidden="true" /> {freezes}
+                </span>
+              )}
+            </span>
+          </span>
+          <GoalRing value={minutesToday} max={goalMinutes} />
         </div>
 
         {current ? (
-          <section className="rounded-3xl bg-[#4F46E5] p-5 text-white sm:p-6">
+          <section className="relative overflow-hidden rounded-3xl bg-[#4F46E5] p-5 text-white sm:p-6">
+            <Mascot state={catState} size={92} className="pointer-events-none absolute right-5 bottom-3 hidden sm:block" />
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
                 <p className="text-xs font-bold opacity-85">
@@ -241,137 +295,48 @@ export default function PathHome({
             const bossDone = doneIds.includes(stage.bossId);
             const bossOpen = isBossUnlocked(stage, progress.srs);
             const ratio = Math.round(stageKnownRatio(stage, progress.srs) * 100);
+            const theme = STAGE_THEMES[(stage.number - 1) % STAGE_THEMES.length];
+            const stageLocked = doneInStage === 0 && stage.number > currentStageNumber;
             return (
-              <div key={stage.id} className="studio-card rounded-3xl border border-black/8 bg-white p-3 sm:p-4">
+              <div key={stage.id} className="rounded-3xl border border-black/8 bg-white">
                 <button
                   type="button"
                   aria-expanded={open}
                   onClick={() => toggleStage(stage)}
-                  className="flex w-full items-center gap-3 text-left"
+                  className="flex w-full items-center gap-3 rounded-3xl px-4 py-3 text-left text-white transition active:scale-[0.99]"
+                  style={{ background: stageLocked ? "#94A3B8" : theme.color }}
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-extrabold text-[#181A1F]">
-                      Chặng {stage.number} · {stage.title}
+                    <span className="block text-xs font-bold opacity-85">
+                      Chặng {stage.number} · {theme.name}
                     </span>
-                    <span className="mt-0.5 block text-xs font-semibold text-[#5A616E]">
+                    <span className="block truncate text-base font-extrabold">{stage.title}</span>
+                    <span className="mt-0.5 block text-xs font-semibold opacity-90">
                       {doneInStage}/{stage.lessons.length} bài · {ratio}% từ đã nhớ
                       {bossDone ? " · đã hạ Boss" : ""}
                     </span>
                   </span>
+                  <span lang="zh-Hans" className="font-hanzi shrink-0 text-3xl font-bold opacity-95">
+                    {theme.han}
+                  </span>
                   <ChevronDown
-                    className={`h-5 w-5 shrink-0 text-[#5A616E] transition-transform ${open ? "rotate-180" : ""}`}
+                    className={`h-5 w-5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
                     aria-hidden="true"
                   />
                 </button>
 
                 {open && (
-                  <div className="mt-3">
-                    {/* Điện thoại: bản đồ đường cong */}
-                    <ol className="relative flex flex-col gap-3 lg:hidden">
-                      <span
-                        aria-hidden="true"
-                        className="absolute top-6 bottom-6 left-1/2 -translate-x-px border-l-2 border-dashed border-[#C9D2E3]"
-                      />
-                      {stage.lessons.map((lesson, i) => {
-                        const state = snapshot.states[lesson.id];
-                        return (
-                          <li
-                            key={lesson.id}
-                            className="relative flex items-center gap-3"
-                            style={{ paddingLeft: `${ZIGZAG[i % ZIGZAG.length]}%` }}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => setSelected(lesson)}
-                              aria-label={`Bài ${lesson.number}: ${lesson.title}`}
-                              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full ${nodeClass(state)}`}
-                            >
-                              {state === "done" ? (
-                                <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
-                              ) : state === "locked" ? (
-                                <Lock className="h-5 w-5" aria-hidden="true" />
-                              ) : (
-                                <span lang="zh-Hans" className="font-hanzi text-2xl font-bold">
-                                  {lesson.hanzi.slice(0, 1)}
-                                </span>
-                              )}
-                            </button>
-                            <span className="min-w-0 flex-1 rounded-xl bg-white/80 py-0.5 pr-1">
-                              <span className="block truncate text-[13px] font-extrabold text-[#181A1F]">
-                                Bài {lesson.number} · {lesson.title}
-                              </span>
-                              {state === "current" && (
-                                <span className="block text-[11px] font-bold text-[#B42619]">Đang học</span>
-                              )}
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ol>
-
-                    {/* Máy tính: lưới bài */}
-                    <ol className="hidden gap-3 lg:grid lg:grid-cols-4 xl:grid-cols-5">
-                      {stage.lessons.map((lesson) => {
-                        const state = snapshot.states[lesson.id];
-                        const tile =
-                          state === "done"
-                            ? "border-[#0D9488] bg-[#E6F7F5] text-[#0B6650]"
-                            : state === "current"
-                              ? "border-[#E11D48] bg-white text-[#A12317] shadow-[0_0_0_5px_rgba(225,29,72,0.15)]"
-                              : "border-[#E2E8F3] bg-[#EEF2F8] text-[#64748B]";
-                        return (
-                          <li key={lesson.id}>
-                            <button
-                              type="button"
-                              onClick={() => setSelected(lesson)}
-                              className={`flex h-full w-full flex-col gap-0.5 rounded-2xl border-2 px-3 py-2.5 text-left transition hover:brightness-95 ${tile}`}
-                            >
-                              <span className="flex items-center justify-between text-xs font-extrabold">
-                                Bài {lesson.number}
-                                {state === "done" ? (
-                                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                                ) : state === "locked" ? (
-                                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                                ) : (
-                                  <span className="text-[11px]">
-                                    {wordsKnown(lesson.cardIds, progress.srs)}/{lesson.cardIds.length}
-                                  </span>
-                                )}
-                              </span>
-                              <span lang="zh-Hans" className="font-hanzi text-3xl font-bold leading-tight">
-                                {lesson.hanzi}
-                              </span>
-                              <span className="truncate text-xs font-bold">{lesson.title}</span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ol>
-
-                    <button
-                      type="button"
-                      disabled={!bossOpen && !bossDone}
-                      onClick={() => onStartBoss(stage.id)}
-                      className={`mt-3 flex min-h-[52px] w-full items-center gap-3 rounded-2xl border-2 px-4 text-left text-sm font-extrabold ${
-                        bossDone
-                          ? "border-[#0D9488] bg-[#E6F7F5] text-[#0B6650]"
-                          : bossOpen
-                            ? "border-[#D97706] bg-[#FDF3E3] text-[#9A5511]"
-                            : "border-[#E2E8F3] bg-[#EEF2F8] text-[#64748B]"
-                      }`}
-                    >
-                      <Star className="h-5 w-5 shrink-0" aria-hidden="true" />
-                      <span className="min-w-0 flex-1">
-                        Boss chặng {stage.number}
-                        <span className="block text-xs font-semibold opacity-80">
-                          {bossDone
-                            ? "Đã hạ, bấm để đấu lại"
-                            : bossOpen
-                              ? "Đã mở: trả lời đúng 80% để qua chặng"
-                              : `Mở khi nhớ 80% từ của chặng (hiện ${ratio}%)`}
-                        </span>
-                      </span>
-                    </button>
+                  <div className="px-2 pt-2 pb-4">
+                    <PathMap
+                      lessons={stage.lessons}
+                      states={snapshot.states}
+                      stageNumber={stage.number}
+                      bossState={bossDone ? "done" : bossOpen ? "open" : "locked"}
+                      celebrateId={celebrateId}
+                      onCelebrateDone={() => setCelebrateId(null)}
+                      onSelect={(lesson) => setSelected(lesson)}
+                      onBoss={() => onStartBoss(stage.id)}
+                    />
                   </div>
                 )}
               </div>

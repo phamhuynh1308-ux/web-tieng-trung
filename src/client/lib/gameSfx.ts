@@ -1,4 +1,5 @@
 import { getSharedAudioContext } from "./speechEngine";
+import { haptic } from "./ui";
 
 const SFX_PREF_KEY = "hanngu_game_sfx_v1";
 
@@ -49,6 +50,7 @@ async function playToneSequence(
 }
 
 export function playSfxCorrect(combo = 1): void {
+  haptic("ok");
   const boost = Math.min(1.45, 1 + Math.max(0, combo - 1) * 0.055);
   void playToneSequence([
     { freq: 523.25 * boost, duration: 0.11, delay: 0, type: "triangle", gain: 0.13 },
@@ -60,6 +62,7 @@ export function playSfxCorrect(combo = 1): void {
 }
 
 export function playSfxWrong(): void {
+  haptic("bad");
   void playToneSequence([
     { freq: 230, duration: 0.12, delay: 0, type: "sawtooth", gain: 0.07 },
     { freq: 175, duration: 0.18, delay: 0.09, type: "triangle", gain: 0.09 },
@@ -109,6 +112,7 @@ export function playSfxTick(): void {
 }
 
 export function playSfxVictory(): void {
+  haptic("win");
   void playToneSequence([
     { freq: 523.25, duration: 0.12, delay: 0, type: "triangle", gain: 0.14 },
     { freq: 659.25, duration: 0.12, delay: 0.1, type: "triangle", gain: 0.14 },

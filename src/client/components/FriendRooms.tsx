@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Copy, LogOut, Plus, Share2, Users } from "lucide-react";
+import Mascot from "./Mascot";
 
 interface Member {
   rank: number;
@@ -107,7 +108,10 @@ export default function FriendRooms({ onOpenAuth }: { onOpenAuth?: () => void })
         <div className="skeleton mt-3 h-16 rounded-2xl" aria-hidden="true" />
       ) : needLogin ? (
         <>
-          <p className="mt-2 text-sm font-semibold text-[#5A616E]">Đăng nhập để lập phòng và đua điểm tuần với bạn.</p>
+          <div className="mt-2 flex items-center gap-3">
+            <Mascot state="happy" size={56} className="shrink-0" />
+            <p className="text-sm font-semibold text-[#5A616E]">Đăng nhập để lập phòng và đua điểm tuần với bạn.</p>
+          </div>
           <button type="button" onClick={onOpenAuth} className="mt-3 min-h-[44px] w-full rounded-xl bg-[#4F46E5] text-sm font-extrabold text-white">
             Đăng nhập
           </button>

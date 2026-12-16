@@ -43,6 +43,7 @@ import {
 } from "../lib/gameSfx";
 import GameRoundSummaryModal from "./GameRoundSummaryModal";
 import FontScaleButton from "./FontScaleButton";
+import ToneContour, { TONE_COLOR, asToneNum, tonesFromPinyin } from "./ToneContour";
 import VocabExtraGames, { type ExtraGameMode } from "./VocabExtraGames";
 import VocabMoreGames, { type MoreGameMode } from "./VocabMoreGames";
 import SpinReward from "./SpinReward";
@@ -229,6 +230,107 @@ const ROUND_CAP: Partial<Record<GameMode, number>> = {
 };
 /** Ba game rơi chữ gộp thành một thẻ "Rơi Chữ" trên màn chọn game. */
 const FALLING_GAMES: GameMode[] = ["rain", "shooter"];
+
+/** Chữ Hán nền mờ làm "hình minh họa" cho từng thẻ game trên màn chọn game. */
+const GAME_GLYPH: Record<string, string> = {
+  journey: "路",
+  campaign: "关",
+  battle: "斗",
+  boss: "龙",
+  shooter: "射",
+  sentence: "句",
+  dictation: "听",
+  confusing: "辨",
+  dialogue: "答",
+  radical: "部",
+  translate: "译",
+  listenvi: "懂",
+  errorhunt: "错",
+  speak: "说",
+  match: "配",
+  meaning: "义",
+  listen: "耳",
+  tone: "调",
+  cloze: "填",
+  rain: "雨",
+  scramble: "组",
+  blitz: "快",
+  falling: "雨",
+};
+
+function GameCardShell({
+  gradient,
+  glyph,
+  icon: Icon,
+  badge,
+  title,
+  subtitle,
+  skill,
+  minutes,
+  stars,
+  record,
+  recordActive,
+  onClick,
+}: {
+  gradient: string;
+  glyph: string;
+  icon: typeof Gamepad2;
+  badge: string;
+  title: string;
+  subtitle: string;
+  skill: string;
+  minutes?: string;
+  stars: number;
+  record: string;
+  recordActive: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="studio-card group flex flex-col overflow-hidden rounded-3xl text-left transition hover:-translate-y-0.5 active:scale-[0.98]"
+    >
+      <span className={`relative block h-[96px] w-full overflow-hidden bg-gradient-to-br ${gradient}`}>
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-6 -right-1 select-none font-hanzi text-[92px] font-black leading-none text-white/20 [zoom:1]"
+        >
+          {glyph}
+        </span>
+        <span className="absolute -left-4 -top-6 h-16 w-16 rounded-full bg-white/10" aria-hidden="true" />
+        <span className="absolute bottom-2.5 left-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-white/25 text-white shadow-sm ring-1 ring-white/45 transition group-hover:scale-105">
+          <Icon className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <span className="absolute left-2 top-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-white/92 px-2 py-0.5 text-[10px] font-extrabold text-[#3730A3]">
+          {badge}
+        </span>
+      </span>
+      <span className="flex flex-1 flex-col gap-1.5 p-3">
+        <span className="block text-sm font-extrabold leading-tight text-[#181A1F]">{title}</span>
+        <span className="line-clamp-2 text-xs leading-snug text-[#5A616E]">{subtitle}</span>
+        <span className="mt-auto flex flex-wrap items-center gap-1 pt-0.5">
+          <span className="rounded-full bg-[#E6F5F0] px-2 py-0.5 text-[10px] font-extrabold text-[#0B6650]">{skill}</span>
+          {minutes && (
+            <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-extrabold text-[#5A616E]">⏱ {minutes}</span>
+          )}
+        </span>
+      </span>
+      <span className="flex items-center justify-between gap-1 border-t border-black/6 px-3 py-2 text-[11px] font-extrabold">
+        <span className="inline-flex items-center gap-0.5" aria-label={`${stars} trên 3 sao`}>
+          {[1, 2, 3].map((st) => (
+            <Star
+              key={st}
+              className={`h-3 w-3 ${st <= stars ? "fill-[#F59E0B] text-[#F59E0B]" : "text-black/15"}`}
+              aria-hidden="true"
+            />
+          ))}
+        </span>
+        <span className={recordActive ? "text-[#0B6650]" : "text-[#5A616E]"}>{record}</span>
+      </span>
+    </button>
+  );
+}
 
 const GAME_CATALOG: {
   id: GameMode;
@@ -1138,46 +1240,50 @@ export function VocabGameStudio({
       {/* NATIVE APP ARCADE HUB HOME (14 Synchronized Games + Category Pills + High Scores & Stars) */}
       {activeGame === null ? (
         <div className="space-y-2.5">
-          <GameMetaHub gameMeta={gameMeta} onUnlockPerk={onUnlockGamePerk} />
-
-          {recommendation && (
+          {/* Một thẻ duy nhất: game nên chơi hôm nay + chuỗi học 4 game (trước đây là hai khối to xếp chồng) */}
+          <div className="overflow-hidden rounded-3xl bg-gradient-to-br from-[#4F46E5] to-[#6D5BF0] text-white shadow-sm">
+            {recommendation && (
+              <button
+                type="button"
+                onClick={() => openGame(recommendation.game.id)}
+                className="flex w-full items-center gap-3 p-4 text-left transition active:bg-black/10"
+              >
+                <span
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ring-2 ring-white/40 ${recommendation.game.gradient}`}
+                >
+                  <recommendation.game.icon className="h-6 w-6" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[11px] font-bold opacity-85">Nên chơi hôm nay</span>
+                  <span className="block text-base font-extrabold leading-tight">
+                    {recommendation.game.title}
+                  </span>
+                  <span className="line-clamp-2 text-xs font-semibold opacity-90">{recommendation.reason}</span>
+                </span>
+                <span className="shrink-0 rounded-full bg-white px-4 py-2 text-sm font-extrabold text-[#4338CA]">
+                  Chơi
+                </span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => openGame(recommendation.game.id)}
-              className="flex w-full items-center gap-3 rounded-3xl bg-[#4F46E5] p-4 text-left text-white shadow-sm transition active:scale-[0.99]"
+              onClick={startPlaylist}
+              className={`flex w-full items-center gap-2.5 bg-black/12 px-4 py-3 text-left transition active:bg-black/25 ${
+                recommendation ? "border-t border-white/20" : ""
+              }`}
             >
-              <span
-                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${recommendation.game.gradient}`}
-              >
-                <recommendation.game.icon className="h-6 w-6" aria-hidden="true" />
-              </span>
+              <span className="text-xl" aria-hidden="true">🎯</span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[11px] font-bold opacity-85">Nên chơi hôm nay</span>
-                <span className="block text-base font-extrabold leading-tight">
-                  {recommendation.game.title}
+                <span className="block text-sm font-extrabold">Chuỗi học 4 game · ~10 phút</span>
+                <span className="block text-[11px] font-semibold leading-snug opacity-85">
+                  Nghe → Thanh điệu → Ngữ cảnh → Mặt chữ
                 </span>
-                <span className="block text-xs font-semibold opacity-90">{recommendation.reason}</span>
               </span>
-              <span className="shrink-0 rounded-full bg-white px-4 py-2 text-sm font-extrabold text-[#4338CA]">
-                Chơi
-              </span>
+              <span className="shrink-0 rounded-full bg-white/20 px-3.5 py-1.5 text-xs font-extrabold">Bắt đầu</span>
             </button>
-          )}
+          </div>
 
-          <button
-            type="button"
-            onClick={startPlaylist}
-            className="flex w-full items-center gap-3 rounded-3xl border-2 border-dashed border-[#4F46E5]/35 bg-[#EEF2FF] p-3 text-left transition active:scale-[0.99]"
-          >
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white text-2xl shadow-xs">🎯</span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-base font-extrabold text-[#3730A3]">Chuỗi học 4 game · ~10 phút</span>
-              <span className="block text-xs font-semibold text-[#5A616E]">
-                Nghe → Thanh điệu → Ngữ cảnh → Mặt chữ, chạy liền, một tổng kết cuối
-              </span>
-            </span>
-            <span className="shrink-0 rounded-full bg-[#4F46E5] px-4 py-2 text-sm font-extrabold text-white">Bắt đầu</span>
-          </button>
+          <GameMetaHub gameMeta={gameMeta} onUnlockPerk={onUnlockGamePerk} />
 
           {/* Lọc theo kỹ năng rèn luyện */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [mask-image:linear-gradient(to_right,black_88%,transparent)] pr-6 sm:[mask-image:none]">
@@ -1201,101 +1307,41 @@ export function VocabGameStudio({
 
           <div className="stagger grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
             {(gameCategory === "all" || gameCategory === "Phản xạ") && (
-              <button
-                type="button"
+              <GameCardShell
+                gradient="from-[#0EA5E9] to-[#6366F1]"
+                glyph={GAME_GLYPH.falling}
+                icon={CloudRain}
+                badge="2 CHẾ ĐỘ"
+                title="Rơi Chữ"
+                subtitle="Mưa chữ · Phi thuyền bắn từ"
+                skill="Phản xạ"
+                stars={Math.max(...FALLING_GAMES.map((id) => gameStats?.[id]?.stars ?? 0))}
+                record="Chọn chế độ"
+                recordActive={false}
                 onClick={() => setShowFallingPicker(true)}
-                className="studio-card group flex flex-col justify-between gap-2 rounded-3xl p-3.5 text-left transition hover:-translate-y-0.5 active:scale-[0.98]"
-              >
-                <div className="flex items-start justify-between gap-1.5">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0EA5E9] to-[#6366F1] text-white shadow-sm">
-                    <CloudRain className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <span className="rounded-full bg-[#FAF8F4] px-2 py-0.5 text-[10px] font-extrabold text-[#4338CA]">
-                    2 CHẾ ĐỘ
-                  </span>
-                </div>
-                <div>
-                  <p className="text-sm font-extrabold text-[#181A1F]">Rơi Chữ</p>
-                  <p className="mt-0.5 text-xs leading-snug text-[#5A616E]">
-                    Mưa chữ · Phi thuyền bắn từ
-                  </p>
-                  <span className="mt-1.5 inline-block rounded-full bg-[#E6F5F0] px-2 py-0.5 text-[10px] font-extrabold text-[#0B6650]">
-                    Rèn: Phản xạ
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-1 border-t border-black/6 pt-2 text-[11px] font-extrabold">
-                  <span className="inline-flex items-center gap-0.5">
-                    {[1, 2, 3].map((st) => (
-                      <Star
-                        key={st}
-                        className={`h-3 w-3 ${
-                          st <= Math.max(...FALLING_GAMES.map((id) => gameStats?.[id]?.stars ?? 0))
-                            ? "fill-[#F59E0B] text-[#F59E0B]"
-                            : "text-black/15"
-                        }`}
-                        aria-hidden="true"
-                      />
-                    ))}
-                  </span>
-                  <span className="text-[#5A616E]">Chọn chế độ</span>
-                </div>
-              </button>
+              />
             )}
             {filteredCatalog.map((g) => {
-            const Icon = g.icon;
-            const rec = gameStats?.[g.id];
-            const best = rec?.highScore ?? 0;
-            const stars = rec?.stars ?? 0;
-            return (
-              <button
-                key={g.id}
-                type="button"
-                onClick={() => openGame(g.id)}
-                className="studio-card group flex flex-col justify-between gap-2 rounded-3xl p-3.5 text-left transition hover:-translate-y-0.5 active:scale-[0.98]"
-              >
-                <div className="flex items-start justify-between gap-1.5">
-                  <span
-                    className={`flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br text-white shadow-sm ${g.gradient}`}
-                  >
-                    <Icon className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <span className="rounded-full bg-[#FAF8F4] px-2 py-0.5 text-[10px] font-extrabold text-[#4338CA]">
-                    {g.badge}
-                  </span>
-                </div>
-                <div>
-                  <p className="text-sm font-extrabold text-[#181A1F]">{g.title}</p>
-                  <p className="mt-0.5 text-xs leading-snug text-[#5A616E]">{g.subtitle}</p>
-                  <span className="mt-1.5 inline-block rounded-full bg-[#E6F5F0] px-2 py-0.5 text-[10px] font-extrabold text-[#0B6650]">
-                    Rèn: {GAME_SKILL[g.id]}
-                  </span>
-                  {GAME_MINUTES[g.id] && (
-                    <span className="ml-1 mt-1.5 inline-block rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-extrabold text-[#5A616E]">
-                      ⏱ {GAME_MINUTES[g.id]}
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center justify-between gap-1 border-t border-black/6 pt-2 text-[11px] font-extrabold">
-                  <span className="inline-flex items-center gap-0.5" aria-label={`${stars} trên 3 sao`}>
-                    {[1, 2, 3].map((s) => (
-                      <Star
-                        key={s}
-                        className={`h-3 w-3 ${
-                          s <= stars
-                            ? "fill-[#F59E0B] text-[#F59E0B]"
-                            : "text-black/15"
-                        }`}
-                        aria-hidden="true"
-                      />
-                    ))}
-                  </span>
-                  <span className={best > 0 ? "text-[#0B6650]" : "text-[#5A616E]"}>
-                    {best > 0 ? `Kỷ lục: ${best}` : "Chưa chơi"}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
+              const rec = gameStats?.[g.id];
+              const best = rec?.highScore ?? 0;
+              return (
+                <GameCardShell
+                  key={g.id}
+                  gradient={g.gradient}
+                  glyph={GAME_GLYPH[g.id] ?? "字"}
+                  icon={g.icon}
+                  badge={g.badge}
+                  title={g.title}
+                  subtitle={g.subtitle}
+                  skill={GAME_SKILL[g.id]}
+                  minutes={GAME_MINUTES[g.id] ? String(GAME_MINUTES[g.id]) : undefined}
+                  stars={rec?.stars ?? 0}
+                  record={best > 0 ? `Kỷ lục: ${best}` : "Chưa chơi"}
+                  recordActive={best > 0}
+                  onClick={() => openGame(g.id)}
+                />
+              );
+            })}
           </div>
         </div>
       ) : (
@@ -1393,6 +1439,7 @@ export function VocabGameStudio({
                   <VolumeX className="h-4 w-4" aria-hidden="true" />
                 )}
               </button>
+              <FontScaleButton className="!min-h-[36px] !rounded-xl" />
             </div>
           </div>
 
@@ -1824,9 +1871,21 @@ export function VocabGameStudio({
                         e.currentTarget.blur();
                         handlePickQuizOption(opt);
                       }}
-                      className={`flex min-h-[82px] items-center justify-center rounded-2xl px-3 py-3 font-mono-code text-xl font-extrabold ${cls}`}
+                      className={`flex min-h-[104px] flex-col items-center justify-center gap-1.5 rounded-2xl px-3 py-3 font-mono-code text-xl font-extrabold ${cls}`}
                     >
                       {opt.pinyin}
+                      <span className="flex items-end gap-1.5" aria-hidden="true">
+                        {tonesFromPinyin(opt.pinyin)
+                          .slice(0, 4)
+                          .map((t, i) => (
+                            <ToneContour
+                              key={i}
+                              tone={asToneNum(t)}
+                              size={36}
+                              color={pickedQuizId === null ? TONE_COLOR[asToneNum(t)] : undefined}
+                            />
+                          ))}
+                      </span>
                     </button>
                   );
                 })}

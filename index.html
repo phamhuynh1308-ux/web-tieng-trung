@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#D93829" />
+    <meta name="theme-color" content="#4F46E5" />
+    <meta name="theme-color" content="#0B1020" media="(prefers-color-scheme: dark)" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -16,10 +17,29 @@
     <title>HánNgữ Speak (汉语说) — Học Tiếng Trung & Luyện Phát Âm Chuẩn Thanh Điệu</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <style>
+      #boot-splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #F4F7FC; color: #181A1F; font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, sans-serif; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+      #boot-splash .boot-logo { width: 84px; height: 84px; border-radius: 24px; display: flex; align-items: center; justify-content: center; font-size: 46px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #06B6D4, #4F46E5); box-shadow: 0 6px 0 #3730A3; animation: boot-bob 1.1s ease-in-out infinite; }
+      #boot-splash .boot-name { font-size: 20px; font-weight: 800; letter-spacing: 0.2px; }
+      #boot-splash .boot-dots { display: flex; gap: 7px; margin-top: 4px; }
+      #boot-splash .boot-dots i { width: 9px; height: 9px; border-radius: 50%; background: #4F46E5; opacity: 0.25; animation: boot-dot 1s ease-in-out infinite; }
+      #boot-splash .boot-dots i:nth-child(2) { animation-delay: 0.15s; }
+      #boot-splash .boot-dots i:nth-child(3) { animation-delay: 0.3s; }
+      @keyframes boot-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+      @keyframes boot-dot { 0%, 100% { opacity: 0.25; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.15); } }
+      @media (prefers-color-scheme: dark) { #boot-splash { background: #0B1020; color: #F1F5F9; } }
+      @media (prefers-reduced-motion: reduce) { #boot-splash .boot-logo, #boot-splash .boot-dots i { animation: none; } #boot-splash .boot-dots i { opacity: 0.7; } }
+    </style>
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet" />
   </head>
   <body class="bg-[#FAF8F4] text-[#181A1F] antialiased selection:bg-[#D93829]/15 selection:text-[#B5261A]">
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot-splash" role="status" aria-label="Đang tải HánNgữ Speak">
+        <div class="boot-logo" lang="zh-Hans">语</div>
+        <div class="boot-name">HánNgữ Speak</div>
+        <div class="boot-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+      </div>
+    </div>
     <script type="module" src="/src/client/main.tsx"></script>
   </body>
 </html>

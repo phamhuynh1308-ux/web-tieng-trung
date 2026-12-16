@@ -50,15 +50,44 @@ export function clearCloudAccount(): void {
   }
 }
 
+/** Bản cũ của app gán sẵn số liệu thanh điệu mẫu cho tài khoản mới. */
+const LEGACY_SEED_TONES: Record<number, [number, number]> = {
+  1: [18, 20],
+  2: [15, 20],
+  3: [13, 20],
+  4: [17, 20],
+  5: [16, 18],
+};
+
+export function emptyToneAccuracy(): UserProgress["toneAccuracy"] {
+  return {
+    1: { correct: 0, total: 0 },
+    2: { correct: 0, total: 0 },
+    3: { correct: 0, total: 0 },
+    4: { correct: 0, total: 0 },
+    5: { correct: 0, total: 0 },
+  };
+}
+
+/** Nếu số liệu thanh điệu vẫn đúng bằng bản mẫu cũ (chưa luyện lần nào) thì xóa về 0. */
+export function clearSeedTones(tones: UserProgress["toneAccuracy"]): UserProgress["toneAccuracy"] {
+  const untouched = ([1, 2, 3, 4, 5] as const).every((k) => {
+    const t = tones?.[k];
+    const seed = LEGACY_SEED_TONES[k];
+    return t && t.correct === seed[0] && t.total === seed[1];
+  });
+  return untouched ? emptyToneAccuracy() : tones;
+}
+
 export function mergeWithDefaults(raw: Partial<UserProgress>): UserProgress {
   const defaults = getDefaultProgress();
   return {
     ...defaults,
     ...raw,
-    toneAccuracy: {
+    toneAccuracy: clearSeedTones({
       ...defaults.toneAccuracy,
       ...(raw.toneAccuracy ?? {}),
-    },
+    }),
     srs: raw.srs ?? {},
     gameMeta: normalizeGameMeta(raw.gameMeta),
     completedLessonIds: Array.isArray(raw.completedLessonIds)
@@ -182,21 +211,15 @@ export function getTodayISO(): string {
 
 export function getDefaultProgress(): UserProgress {
   return {
-    xp: 120,
+    xp: 0,
     streak: 0,
     lastStudyDate: "",
     dailyMinutes: 0,
     dailyGoalMinutes: 15,
     completedLessonIds: [],
-    avgPronunciationScore: 82,
+    avgPronunciationScore: 0,
     pronunciationHistory: [],
-    toneAccuracy: {
-      1: { correct: 18, total: 20 },
-      2: { correct: 15, total: 20 },
-      3: { correct: 13, total: 20 },
-      4: { correct: 17, total: 20 },
-      5: { correct: 16, total: 18 },
-    },
+    toneAccuracy: emptyToneAccuracy(),
     srs: {},
     gameMeta: createDefaultGameMeta(),
   };
@@ -217,10 +240,10 @@ export function loadProgress(userId?: string | null): UserProgress {
         return {
           ...defaults,
           ...obj,
-          toneAccuracy: {
+          toneAccuracy: clearSeedTones({
             ...defaults.toneAccuracy,
             ...(obj.toneAccuracy ?? {}),
-          },
+          }),
           srs: obj.srs ?? {},
           gameMeta: normalizeGameMeta(obj.gameMeta),
         };

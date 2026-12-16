@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Flame, RotateCcw, SlidersHorizontal, Star, Trophy, Volume2 } from "lucide-react";
+import Mascot from "./Mascot";
 
 interface MissedWord {
   id: string;
@@ -93,6 +94,7 @@ export default function GameRoundSummaryModal({
                 aria-hidden="true"
               />
             ))}
+          <Mascot state={stars === 3 ? "cheer" : stars === 2 ? "happy" : "think"} size={88} className="mx-auto -mb-1" />
           <div className="flex items-center justify-center gap-2">
             {[1, 2, 3].map((s) => (
               <Star

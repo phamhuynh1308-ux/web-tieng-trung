@@ -58,6 +58,16 @@ const CATEGORY_OPTIONS: ("Tất cả" | GrammarCategory)[] = [
 
 const HSK_OPTIONS: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
 
+/** Tiêu đề chủ điểm và công thức hay giống hệt nhau (chỉ khác phần pinyin trong ngoặc): khi đó chỉ hiện một lần. */
+function patternDuplicatesTitle(title: string, pattern: string): boolean {
+  const norm = (t: string) =>
+    t
+      .replace(/[（(][^）)]*[）)]/g, "")
+      .replace(/\s+/g, "")
+      .toLowerCase();
+  return norm(title) === norm(pattern);
+}
+
 export default function GrammarStudio({
   globalHskLevel,
   grammarProgress,
@@ -667,13 +677,14 @@ export default function GrammarStudio({
                   </span>
                 </div>
 
-                <h2 className="text-lg font-extrabold leading-snug text-[#181A1F]">
-                  {activePoint.title}
-                </h2>
+                {/* Tiêu đề đã hiện ngay ở thanh chọn chủ điểm phía trên: ở đây chỉ giữ cho trình đọc màn hình. */}
+                <h2 className="sr-only">{activePoint.title}</h2>
 
-                <div className="rounded-2xl bg-[#FDF3E3] px-3.5 py-2.5 font-mono-code text-sm font-bold text-[#9A5511]">
-                  {activePoint.pattern}
-                </div>
+                {!patternDuplicatesTitle(activePoint.title, activePoint.pattern) && (
+                  <div className="rounded-2xl bg-[#FDF3E3] px-3.5 py-2.5 font-mono-code text-sm font-bold text-[#9A5511]">
+                    {activePoint.pattern}
+                  </div>
+                )}
 
                 <p className="text-[13px] leading-relaxed text-[#464D59]">
                   {activePoint.summary}
@@ -729,10 +740,10 @@ export default function GrammarStudio({
               {/* Quick Preview Deck of other Grammar Cards in this filter */}
               <div className="min-w-0 space-y-2">
                 <p className="px-1 text-xs font-extrabold uppercase tracking-wider text-[#5A616E]">
-                  Chọn nhanh chủ điểm khác ({filteredPoints.length})
+                  Các chủ điểm khác ({Math.max(0, filteredPoints.length - 1)})
                 </p>
                 <div className="space-y-2">
-                  {filteredPoints.slice(0, 8).map((pt) => {
+                  {filteredPoints.filter((pt) => pt.id !== activePoint.id).slice(0, 8).map((pt) => {
                     const isCurrent = pt.id === activePoint.id;
                     const pct = getMasteryPct(pt.id);
                     return (
@@ -894,9 +905,11 @@ export default function GrammarStudio({
                   <h2 className="mt-2 text-lg font-extrabold text-[#181A1F] sm:text-xl">
                     {activePoint.title}
                   </h2>
-                  <div className="mt-2.5 rounded-2xl bg-[#FDF3E3] px-3.5 py-2.5 font-mono-code text-sm font-bold text-[#9A5511] sm:px-4 sm:py-3">
-                    {activePoint.pattern}
-                  </div>
+                  {!patternDuplicatesTitle(activePoint.title, activePoint.pattern) && (
+                    <div className="mt-2.5 rounded-2xl bg-[#FDF3E3] px-3.5 py-2.5 font-mono-code text-sm font-bold text-[#9A5511] sm:px-4 sm:py-3">
+                      {activePoint.pattern}
+                    </div>
+                  )}
                   <p className="mt-2.5 text-[13px] leading-relaxed text-[#464D59] sm:text-sm">
                     {activePoint.summary}
                   </p>
