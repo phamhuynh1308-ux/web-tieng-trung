@@ -433,3 +433,23 @@ export function recordLessonCompleted(
     completedLessonIds,
   };
 }
+
+/** Hoàn thành một bài (hoặc boss chặng) của lộ trình theo Chặng/Bài. */
+export function recordPathItemDone(
+  progress: UserProgress,
+  itemId: string,
+  xpReward: number
+): UserProgress {
+  const done = progress.pathDoneIds ?? [];
+  const alreadyDone = done.includes(itemId);
+  const today = getTodayISO();
+  const isNewDay = progress.lastStudyDate !== today;
+  return {
+    ...progress,
+    xp: progress.xp + (alreadyDone ? Math.round(xpReward / 3) : xpReward),
+    streak: isNewDay ? progress.streak + 1 : progress.streak,
+    lastStudyDate: today,
+    dailyMinutes: isNewDay ? 10 : progress.dailyMinutes + 10,
+    pathDoneIds: alreadyDone ? done : [...done, itemId],
+  };
+}

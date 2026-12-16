@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Blocks,
@@ -50,6 +50,7 @@ import SpeedLadderGame from "./SpeedLadderGame";
 import GameMetaHub from "./GameMetaHub";
 import BattleGameFrame from "./BattleGameFrame";
 import VocabArcadeProGames, { type ProGameMode } from "./VocabArcadeProGames";
+import { pickDistractors, toneVariants } from "../lib/distractors";
 
 export interface VocabGameStudioProps {
   globalHskLevel?: 0 | 1 | 2 | 3 | 4;
@@ -74,6 +75,9 @@ export interface VocabGameStudioProps {
   onMarkWrongWord?: (card: VocabCard) => void;
   onResolveWrongWord?: (cardId: string) => void;
   initialGame?: GameMode | null;
+  /** Từ của bài đang học trong Lộ trình (dùng làm bộ từ mặc định). */
+  lessonCards?: VocabCard[];
+  lessonTitle?: string;
 }
 
 export type GameMode =
@@ -86,7 +90,7 @@ export type GameMode =
   | MoreGameMode
   | ProGameMode;
 
-type GameCategory = "all" | "action" | "audio" | "brain";
+type GameCategory = "all" | GameSkill;
 type MatchTargetType = "pinyin" | "vi";
 type PoolFilter =
   | 0
@@ -97,15 +101,75 @@ type PoolFilter =
   | "new"
   | "review"
   | "mastered"
+  | "lesson"
   | "thematic:all"
   | `thematic:${string}`;
+
+/**
+ * Độ chắc của bằng chứng "đã nhớ" mà mỗi game cung cấp.
+ * - strong: phải tự dựng/ghép (ít đoán may) → ghi nhớ đầy đủ.
+ * - medium: chọn 1 trong 4 → lần đầu chỉ hẹn ôn lại sớm, chỉ kéo dài lịch khi từ đã có trong SRS.
+ * - light: đoán được (đúng/sai, quay thưởng, bắn nhanh) → chỉ cộng điểm, không đổi lịch ôn.
+ */
+type GameEvidence = "strong" | "medium" | "light";
+const GAME_EVIDENCE: Record<GameMode, GameEvidence> = {
+  match: "strong",
+  scramble: "strong",
+  meaning: "medium",
+  listen: "medium",
+  tone: "medium",
+  cloze: "medium",
+  battle: "medium",
+  boss: "medium",
+  blitz: "medium",
+  truefalse: "light",
+  wheel: "light",
+  rain: "light",
+  bubbles: "light",
+  shooter: "light",
+};
+
+type GameSkill = "Nghe" | "Thanh điệu" | "Mặt chữ" | "Ngữ cảnh" | "Phản xạ";
+const GAME_SKILL: Record<GameMode, GameSkill> = {
+  match: "Mặt chữ",
+  meaning: "Mặt chữ",
+  battle: "Mặt chữ",
+  listen: "Nghe",
+  tone: "Thanh điệu",
+  boss: "Thanh điệu",
+  cloze: "Ngữ cảnh",
+  scramble: "Ngữ cảnh",
+  truefalse: "Phản xạ",
+  wheel: "Phản xạ",
+  rain: "Phản xạ",
+  bubbles: "Phản xạ",
+  shooter: "Phản xạ",
+  blitz: "Phản xạ",
+};
+const SKILL_ORDER: GameSkill[] = ["Nghe", "Thanh điệu", "Mặt chữ", "Ngữ cảnh", "Phản xạ"];
+
+/** Số câu mỗi ván cho các game chọn đáp án (Nhìn nghĩa, Nghe chọn, Săn Pinyin). */
+const QUIZ_ROUND_LENGTH = 12;
+const QUIZ_GAMES: GameMode[] = ["meaning", "listen", "tone"];
+/** Số câu mỗi ván cho các game chạy riêng (Boss, Đấu Trường, Chạy đua có hồi kết riêng). */
+const ROUND_CAP: Partial<Record<GameMode, number>> = {
+  truefalse: 15,
+  cloze: 10,
+  rain: 15,
+  bubbles: 15,
+  scramble: 8,
+  shooter: 12,
+  wheel: 8,
+};
+/** Ba game rơi chữ gộp thành một thẻ "Rơi Chữ" trên màn chọn game. */
+const FALLING_GAMES: GameMode[] = ["rain", "bubbles", "shooter"];
 
 const GAME_CATALOG: {
   id: GameMode;
   title: string;
   subtitle: string;
   badge: string;
-  category: Exclude<GameCategory, "all">;
+  category: "action" | "audio" | "brain";
   gradient: string;
   icon: typeof Gamepad2;
 }[] = [
@@ -280,11 +344,27 @@ function buildMatchRound(
 function buildQuizRound(
   pool: VocabCard[],
   allCards: VocabCard[],
-  getStatus: (id: string) => "wrong" | "mastered" | "new"
+  getStatus: (id: string) => "wrong" | "mastered" | "new",
+  mode?: GameMode | null
 ) {
   const picked = buildSmartSample(pool, 1, getStatus);
   const target = picked[0] ?? pool[0] ?? allCards[0];
-  const distractors = shuffleArray(allCards.filter((c) => c.id !== target.id)).slice(0, 3);
+
+  if (mode === "tone") {
+    // Săn Pinyin: 3 đáp án nhiễu chỉ khác dấu thanh so với đáp án đúng.
+    const variants = toneVariants(target.pinyin, 3);
+    const fakes: VocabCard[] = variants.map((pinyin, i) => ({
+      ...target,
+      id: `${target.id}~tone${i}`,
+      pinyin,
+    }));
+    if (fakes.length < 3) {
+      fakes.push(...pickDistractors(target, allCards, 3 - fakes.length, { uniquePinyin: true }));
+    }
+    return { target, options: shuffleArray([target, ...fakes]) };
+  }
+
+  const distractors = pickDistractors(target, allCards, 3, { uniquePinyin: true });
   return { target, options: shuffleArray([target, ...distractors]) };
 }
 
@@ -303,14 +383,34 @@ export function VocabGameStudio({
   onMarkWrongWord,
   onResolveWrongWord,
   initialGame = null,
+  lessonCards,
+  lessonTitle,
 }: VocabGameStudioProps) {
+  const hasLesson = (lessonCards?.length ?? 0) >= 4;
+  const hasBonusLife = !!gameMeta?.unlocked.includes("extra-heart");
+  const [showFallingPicker, setShowFallingPicker] = useState(false);
   const [activeGame, setActiveGame] = useState<GameMode | null>(initialGame);
   const [gameSession, setGameSession] = useState(0);
   const [gameCategory, setGameCategory] = useState<GameCategory>("all");
-  const [poolFilter, setPoolFilter] = useState<PoolFilter>(globalHskLevel ?? 0);
+  const [poolFilter, setPoolFilter] = useState<PoolFilter>(
+    (lessonCards?.length ?? 0) >= 4 ? "lesson" : (globalHskLevel ?? 0)
+  );
+  const [customPool, setCustomPool] = useState<{ label: string; cards: VocabCard[]; seq: number } | null>(
+    null
+  );
+  const [missedCards, setMissedCards] = useState<VocabCard[]>([]);
+  const [quizAnswered, setQuizAnswered] = useState(0);
+  const quizAnsweredRef = useRef(0);
+  const globalLevelSeenRef = useRef(false);
 
   useEffect(() => {
+    // Bỏ qua lần chạy đầu để không ghi đè bộ từ "Bài đang học".
+    if (!globalLevelSeenRef.current) {
+      globalLevelSeenRef.current = true;
+      return;
+    }
     if (globalHskLevel !== undefined) {
+      setCustomPool(null);
       setPoolFilter(globalHskLevel);
     }
   }, [globalHskLevel]);
@@ -346,7 +446,7 @@ export function VocabGameStudio({
       const st = srsState[c.id];
       if (wrongIdSet.has(c.id) || (st && st.lastRating === "again")) {
         review += 1;
-      } else if (st && st.repetitions >= 1) {
+      } else if (st && st.repetitions >= 1 && st.interval >= 1) {
         mastered += 1;
       } else {
         fresh += 1;
@@ -373,7 +473,8 @@ export function VocabGameStudio({
   const getCardStatus = (cardId: string): "wrong" | "mastered" | "new" => {
     const st = srsState[cardId];
     if (wrongIdSet.has(cardId) || (st && st.lastRating === "again")) return "wrong";
-    if (st && st.repetitions >= 1) return "mastered";
+    // "Đã nhớ" cần ít nhất một lần nhớ được xác nhận (khoảng ôn ≥ 1 ngày).
+    if (st && st.repetitions >= 1 && st.interval >= 1) return "mastered";
     return "new";
   };
 
@@ -383,6 +484,7 @@ export function VocabGameStudio({
     if (filter === "new") return "Chưa học";
     if (filter === "review") return "Cần ôn";
     if (filter === "mastered") return "Đã nhớ";
+    if (filter === "lesson") return lessonTitle ? `📍 ${lessonTitle}` : "📍 Bài đang học";
     if (filter === "thematic:all") return `🌐 ${THEMATIC_VOCAB_PACKS.length} chủ đề`;
     if (typeof filter === "string" && filter.startsWith("thematic:")) {
       const packId = filter.slice("thematic:".length);
@@ -400,6 +502,9 @@ export function VocabGameStudio({
       const packId = filter.slice("thematic:".length);
       const pack = THEMATIC_VOCAB_PACKS.find((p) => p.id === packId);
       return pack && pack.cards.length >= 4 ? pack.cards : allThematicCards;
+    }
+    if (filter === "lesson") {
+      return lessonCards && lessonCards.length >= 1 ? lessonCards : cards;
     }
     if (filter === "review") {
       const list = allAvailableCards.filter((c) => getCardStatus(c.id) === "wrong");
@@ -419,10 +524,12 @@ export function VocabGameStudio({
   };
 
   const activePool = useMemo<VocabCard[]>(
-    () => computePool(poolFilter),
+    () => (customPool ? customPool.cards : computePool(poolFilter)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cards, allThematicCards, poolFilter, srsState, wrongWordIds]
+    [cards, allThematicCards, poolFilter, customPool, lessonCards, srsState, wrongWordIds]
   );
+  const poolKey = customPool ? `custom${customPool.seq}` : String(poolFilter);
+  const poolLabel = customPool ? customPool.label : getPoolShortLabel(poolFilter);
 
   const toggleSfx = () => {
     setSfxOn((prev) => {
@@ -435,7 +542,11 @@ export function VocabGameStudio({
   const feverMultiplier = combo >= 10 ? 3 : combo >= 5 ? 2 : 1;
 
   const recordGameCorrect = (card: VocabCard, xp: number, label: string) => {
-    const isNewWord = getCardStatus(card.id) === "new";
+    const status = getCardStatus(card.id);
+    const evidence: GameEvidence = activeGame ? GAME_EVIDENCE[activeGame] : "medium";
+    // Nhiệm vụ chỉ tính ở game đủ chắc, không tính ở game đoán được.
+    const isNewWord = status === "new" && evidence !== "light";
+    const isReview = status === "wrong" && evidence !== "light";
     const nextCombo = combo + 1;
     const mult = nextCombo >= 10 ? 3 : nextCombo >= 5 ? 2 : 1;
     const pointsDelta = (10 + Math.min(combo, 10) * 2) * mult;
@@ -456,12 +567,22 @@ export function VocabGameStudio({
         type: "correct",
         gameId: activeGame,
         isNewWord,
+        isReview,
         points: pointsDelta,
         combo: nextCombo,
       });
     }
-    onResolveWrongWord?.(card.id);
-    onRateCard(card.id, "good");
+    const prev = srsState[card.id];
+    const alreadyKnown = !!prev && prev.repetitions >= 1;
+    if (evidence === "strong") {
+      onResolveWrongWord?.(card.id);
+      onRateCard(card.id, "good");
+    } else if (evidence === "medium") {
+      // Chọn 1/4: lần đầu chỉ hẹn ôn lại sau ít phút; từ đã có trong SRS mới được kéo dài lịch.
+      onResolveWrongWord?.(card.id);
+      onRateCard(card.id, alreadyKnown ? "good" : "hard");
+    }
+    // evidence "light": chỉ cộng điểm và XP, không đổi lịch ôn.
     if (xp > 0) onEarnXp(xp, label);
   };
 
@@ -482,8 +603,11 @@ export function VocabGameStudio({
         gameId: activeGame,
       });
     }
+    setMissedCards((prev) => (prev.some((c) => c.id === card.id) ? prev : [...prev, card]));
     onMarkWrongWord?.(card);
-    onRateCard(card.id, "again");
+    if (!activeGame || GAME_EVIDENCE[activeGame] !== "light") {
+      onRateCard(card.id, "again");
+    }
   };
 
   const openGame = (gameId: GameMode) => {
@@ -496,6 +620,18 @@ export function VocabGameStudio({
     setSessionWrong(0);
     setLastPointsDelta(null);
     setPickedQuizId(null);
+    setMissedCards([]);
+    quizAnsweredRef.current = 0;
+    setQuizAnswered(0);
+    // Mở game từ màn chọn luôn dùng bộ từ đang chọn, không giữ "Từ vừa sai" của ván trước.
+    setCustomPool(null);
+    const freshPool = computePool(poolFilter);
+    setQuizRound(buildQuizRound(freshPool, allAvailableCards, getCardStatus, gameId));
+    setMatchRound(buildMatchRound(freshPool, getCardStatus));
+    setMatchedIds([]);
+    setPickedLeftId(null);
+    setPickedRightId(null);
+    setShowSummary(false);
     setShowDeckPicker(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -527,7 +663,7 @@ export function VocabGameStudio({
   useEffect(() => {
     if (!autoAudio) return;
     if (
-      (activeGame === "listen" || activeGame === "tone" || activeGame === "meaning") &&
+      activeGame === "listen" &&
       pickedQuizId === null
     ) {
       void speakChinese(quizRound.target.hanzi, 0.9);
@@ -541,11 +677,12 @@ export function VocabGameStudio({
     setMatchedIds([]);
     setWrongPair(null);
 
-    setQuizRound(buildQuizRound(nextPool, allAvailableCards, getCardStatus));
+    setQuizRound(buildQuizRound(nextPool, allAvailableCards, getCardStatus, activeGame));
     setPickedQuizId(null);
   };
 
   const handleChangeFilter = (next: PoolFilter) => {
+    setCustomPool(null);
     setPoolFilter(next);
     setShowDeckPicker(false);
     resetRoundsForPool(computePool(next));
@@ -567,7 +704,7 @@ export function VocabGameStudio({
       const isRoundDone = nextMatched.length >= matchRound.left.length;
       recordGameCorrect(leftCard, isRoundDone ? 15 : 0, "Hoàn thành ván Ghép đôi · +15 XP!");
       if (isRoundDone) {
-        window.setTimeout(() => setShowSummary(true), 350);
+        window.setTimeout(endRound, 350);
       }
     } else {
       setWrongPair({ left: leftId, right: rightId });
@@ -597,15 +734,89 @@ export function VocabGameStudio({
     setPickedQuizId(opt.id);
     const isCorrect = opt.id === quizRound.target.id;
     void speakChinese(quizRound.target.hanzi, 0.9);
+    quizAnsweredRef.current += 1;
+    setQuizAnswered(quizAnsweredRef.current);
     if (isCorrect) {
       recordGameCorrect(quizRound.target, 8, `Chuẩn xác “${quizRound.target.hanzi}” · +8 XP!`);
-      window.setTimeout(() => {
-        setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus));
-        setPickedQuizId(null);
-      }, 750);
+      window.setTimeout(advanceQuiz, 750);
     } else {
       recordGameWrong(quizRound.target);
     }
+  };
+
+  /** Sang câu kế tiếp, hoặc kết thúc ván sau QUIZ_ROUND_LENGTH câu. */
+  const endRound = () => {
+    if (activeGame) {
+      onGameMetaEvent?.({
+        type: "game-end",
+        gameId: activeGame,
+        completed: true,
+        perfect: sessionWrong === 0 && sessionCorrect >= 5,
+      });
+    }
+    setShowSummary(true);
+  };
+
+  const advanceQuiz = () => {
+    if (quizAnsweredRef.current >= QUIZ_ROUND_LENGTH) {
+      endRound();
+      return;
+    }
+    setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus, activeGame));
+    setPickedQuizId(null);
+  };
+
+  // Các game đang chạy riêng (rơi chữ, đúng/sai, điền câu...) cũng có ván cố định.
+  const roundCap = activeGame ? ROUND_CAP[activeGame] : undefined;
+  useEffect(() => {
+    if (!roundCap || showSummary) return;
+    if (sessionCorrect + sessionWrong < roundCap) return;
+    const timer = window.setTimeout(endRound, 900);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roundCap, showSummary, sessionCorrect, sessionWrong]);
+
+  const resetSessionCounters = () => {
+    setScore(0);
+    setCombo(0);
+    setSessionCorrect(0);
+    setSessionWrong(0);
+    setLastPointsDelta(null);
+    setMissedCards([]);
+    quizAnsweredRef.current = 0;
+    setQuizAnswered(0);
+  };
+
+  const handlePlayAgain = () => {
+    setShowSummary(false);
+    resetSessionCounters();
+    if (activeGame === "match") {
+      setMatchRound(buildMatchRound(activePool, getCardStatus));
+      setMatchedIds([]);
+      setPickedLeftId(null);
+      setPickedRightId(null);
+    } else if (activeGame && QUIZ_GAMES.includes(activeGame)) {
+      setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus, activeGame));
+      setPickedQuizId(null);
+    } else {
+      setGameSession((v) => v + 1);
+    }
+  };
+
+  /** Luyện lại đúng các từ vừa sai (bù thêm từ cần ôn nếu ít hơn 5). */
+  const handlePracticeMissed = () => {
+    const missed = [...missedCards];
+    const padding = shuffleArray(activePool.filter((c) => !missed.some((m) => m.id === c.id)));
+    while (missed.length < 5 && padding.length > 0) missed.push(padding.shift()!);
+    setShowSummary(false);
+    resetSessionCounters();
+    setCustomPool({ label: "🔁 Từ vừa sai", cards: missed, seq: Date.now() });
+    setQuizRound(buildQuizRound(missed, allAvailableCards, getCardStatus, activeGame));
+    setMatchRound(buildMatchRound(missed, getCardStatus));
+    setMatchedIds([]);
+    setPickedLeftId(null);
+    setPickedRightId(null);
+    setPickedQuizId(null);
   };
 
   const isExtraGame =
@@ -614,11 +825,49 @@ export function VocabGameStudio({
   const isProGame =
     activeGame === "boss" || activeGame === "shooter" || activeGame === "wheel";
 
+  // Gợi ý "Nên chơi hôm nay": kỹ năng có độ chuẩn thấp nhất (hoặc ít được luyện nhất).
+  const recommendation = useMemo(() => {
+    const totals = new Map<GameSkill, { correct: number; wrong: number }>();
+    for (const skill of SKILL_ORDER) totals.set(skill, { correct: 0, wrong: 0 });
+    for (const g of GAME_CATALOG) {
+      const rec = gameStats?.[g.id];
+      if (!rec) continue;
+      const t = totals.get(GAME_SKILL[g.id])!;
+      t.correct += rec.correctCount;
+      t.wrong += rec.wrongCount;
+    }
+    const rows = SKILL_ORDER.map((skill) => {
+      const t = totals.get(skill)!;
+      const n = t.correct + t.wrong;
+      return { skill, n, acc: n > 0 ? Math.round((t.correct / n) * 100) : null };
+    });
+    const measured = rows.filter((r) => r.n >= 10 && r.acc !== null);
+    const untouched = rows.filter((r) => r.n < 10);
+    let chosen: (typeof rows)[number];
+    let reason: string;
+    if (untouched.length > 0) {
+      chosen = untouched.sort((a, b) => a.n - b.n)[0];
+      reason = `Kỹ năng ${chosen.skill} bạn chưa luyện nhiều`;
+    } else {
+      chosen = measured.sort((a, b) => (a.acc ?? 100) - (b.acc ?? 100))[0];
+      reason = `Kỹ năng ${chosen.skill} đang thấp nhất: đúng ${chosen.acc}%`;
+    }
+    const candidates = GAME_CATALOG.filter(
+      (g) => GAME_SKILL[g.id] === chosen.skill && GAME_EVIDENCE[g.id] !== "light"
+    );
+    const pool = candidates.length > 0 ? candidates : GAME_CATALOG.filter((g) => GAME_SKILL[g.id] === chosen.skill);
+    const game = [...pool].sort((a, b) =>
+      (gameStats?.[a.id]?.lastPlayedAt ?? "").localeCompare(gameStats?.[b.id]?.lastPlayedAt ?? "")
+    )[0];
+    return game ? { game, reason } : null;
+  }, [gameStats]);
+
   const filteredCatalog = useMemo(
     () =>
-      gameCategory === "all"
+      (gameCategory === "all"
         ? GAME_CATALOG
-        : GAME_CATALOG.filter((g) => g.category === gameCategory),
+        : GAME_CATALOG.filter((g) => GAME_SKILL[g.id] === gameCategory)
+      ).filter((g) => !FALLING_GAMES.includes(g.id)),
     [gameCategory]
   );
 
@@ -686,32 +935,92 @@ export function VocabGameStudio({
         <div className="space-y-2.5">
           <GameMetaHub gameMeta={gameMeta} onUnlockPerk={onUnlockGamePerk} />
 
-          {/* Compact 4-pill Category Filter Row */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {(
-              [
-                { id: "all" as const, label: `Tất cả (${GAME_CATALOG.length})` },
-                { id: "action" as const, label: "⚡ Phản xạ 60fps" },
-                { id: "audio" as const, label: "🔊 Nghe & Thanh" },
-                { id: "brain" as const, label: "🧠 Ghép & Quay" },
-              ]
-            ).map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setGameCategory(cat.id)}
-                className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-extrabold transition ${
-                  gameCategory === cat.id
-                    ? "bg-[#181A1F] text-white shadow-2xs"
-                    : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
-                }`}
+          {recommendation && (
+            <button
+              type="button"
+              onClick={() => openGame(recommendation.game.id)}
+              className="flex w-full items-center gap-3 rounded-3xl bg-[#4F46E5] p-4 text-left text-white shadow-sm transition active:scale-[0.99]"
+            >
+              <span
+                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${recommendation.game.gradient}`}
               >
-                {cat.label}
-              </button>
-            ))}
+                <recommendation.game.icon className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[11px] font-bold opacity-85">Nên chơi hôm nay</span>
+                <span className="block text-base font-extrabold leading-tight">
+                  {recommendation.game.title}
+                </span>
+                <span className="block text-xs font-semibold opacity-90">{recommendation.reason}</span>
+              </span>
+              <span className="shrink-0 rounded-full bg-white px-4 py-2 text-sm font-extrabold text-[#4338CA]">
+                Chơi
+              </span>
+            </button>
+          )}
+
+          {/* Lọc theo kỹ năng rèn luyện */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {([{ id: "all" as const, label: "Tất cả" }, ...SKILL_ORDER.map((sk) => ({ id: sk, label: sk }))]).map(
+              (cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setGameCategory(cat.id)}
+                  className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-extrabold transition ${
+                    gameCategory === cat.id
+                      ? "bg-[#181A1F] text-white shadow-2xs"
+                      : "border border-black/10 bg-white text-[#5A616E] hover:text-[#181A1F]"
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              )
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+            {(gameCategory === "all" || gameCategory === "Phản xạ") && (
+              <button
+                type="button"
+                onClick={() => setShowFallingPicker(true)}
+                className="studio-card group flex flex-col justify-between gap-2 rounded-3xl p-3.5 text-left transition hover:-translate-y-0.5 active:scale-[0.98]"
+              >
+                <div className="flex items-start justify-between gap-1.5">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0EA5E9] to-[#6366F1] text-white shadow-sm">
+                    <CloudRain className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className="rounded-full bg-[#FAF8F4] px-2 py-0.5 text-[10px] font-extrabold text-[#4338CA]">
+                    3 CHẾ ĐỘ
+                  </span>
+                </div>
+                <div>
+                  <p className="text-sm font-extrabold text-[#181A1F]">Rơi Chữ</p>
+                  <p className="mt-0.5 text-xs leading-snug text-[#5A616E]">
+                    Mưa chữ · Bong bóng · Phi thuyền
+                  </p>
+                  <span className="mt-1.5 inline-block rounded-full bg-[#E6F5F0] px-2 py-0.5 text-[10px] font-extrabold text-[#0B6650]">
+                    Rèn: Phản xạ
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-1 border-t border-black/6 pt-2 text-[11px] font-extrabold">
+                  <span className="inline-flex items-center gap-0.5">
+                    {[1, 2, 3].map((st) => (
+                      <Star
+                        key={st}
+                        className={`h-3 w-3 ${
+                          st <= Math.max(...FALLING_GAMES.map((id) => gameStats?.[id]?.stars ?? 0))
+                            ? "fill-[#F59E0B] text-[#F59E0B]"
+                            : "text-black/15"
+                        }`}
+                        aria-hidden="true"
+                      />
+                    ))}
+                  </span>
+                  <span className="text-[#5A616E]">Chọn chế độ</span>
+                </div>
+              </button>
+            )}
             {filteredCatalog.map((g) => {
             const Icon = g.icon;
             const rec = gameStats?.[g.id];
@@ -737,6 +1046,9 @@ export function VocabGameStudio({
                 <div>
                   <p className="text-sm font-extrabold text-[#181A1F]">{g.title}</p>
                   <p className="mt-0.5 text-xs leading-snug text-[#5A616E]">{g.subtitle}</p>
+                  <span className="mt-1.5 inline-block rounded-full bg-[#E6F5F0] px-2 py-0.5 text-[10px] font-extrabold text-[#0B6650]">
+                    Rèn: {GAME_SKILL[g.id]}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between gap-1 border-t border-black/6 pt-2 text-[11px] font-extrabold">
                   <span className="inline-flex items-center gap-0.5" aria-label={`${stars} trên 3 sao`}>
@@ -788,11 +1100,16 @@ export function VocabGameStudio({
               className="btn-3d inline-flex min-h-[38px] min-w-0 flex-1 items-center justify-center gap-1 rounded-xl border-2 border-[#4F46E5]/30 border-b-[#4F46E5] bg-[#EEF2FF] px-2.5 py-1 text-xs font-extrabold text-[#3730A3]"
             >
               <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{getPoolShortLabel(poolFilter)}</span>
+              <span className="truncate">{poolLabel}</span>
               <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </button>
 
             <div className="flex shrink-0 items-center gap-1 text-[11px] font-extrabold">
+              {activeGame && QUIZ_GAMES.includes(activeGame) && (
+                <span className="inline-flex min-h-[34px] items-center rounded-xl bg-[#EEF2FF] px-2 py-1 font-mono-code text-xs text-[#3730A3]">
+                  {Math.min(quizAnswered + (pickedQuizId === null ? 1 : 0), QUIZ_ROUND_LENGTH)}/{QUIZ_ROUND_LENGTH}
+                </span>
+              )}
               <span className="inline-flex min-h-[34px] items-center gap-1 rounded-xl bg-[#E6F5F0] px-2 py-1 text-[#0B6650]">
                 <Trophy className="h-3.5 w-3.5 text-[#0F8B6D]" aria-hidden="true" />
                 <span className="font-mono-code text-xs">{score}</span>
@@ -854,9 +1171,9 @@ export function VocabGameStudio({
           </div>
 
           {/* 3 NEW INTERACTIVE PRO GAMES (Tone Boss Battle, 60 FPS Space Shooter, Lucky Challenge Wheel) */}
-          {isProGame && (
+          {isProGame && !showSummary && (
             <VocabArcadeProGames
-              key={`${activeGame}-${String(poolFilter)}`}
+              key={`${activeGame}-${gameSession}-${poolKey}`}
               mode={activeGame}
               pool={activePool}
               allCards={allAvailableCards}
@@ -864,13 +1181,14 @@ export function VocabGameStudio({
               getCardStatus={getCardStatus}
               onCorrect={recordGameCorrect}
               onWrong={recordGameWrong}
+              bonusLife={hasBonusLife}
             />
           )}
 
           {/* SPEED LADDER UPGRADE (id: blitz): 3 lives, 8s -> 2s, shared new/review deck */}
           {activeGame === "blitz" && (
             <SpeedLadderGame
-              key={`blitz-${gameSession}-${String(poolFilter)}`}
+              key={`blitz-${gameSession}-${poolKey}`}
               pool={activePool}
               allCards={allAvailableCards}
               autoAudio={autoAudio}
@@ -886,7 +1204,7 @@ export function VocabGameStudio({
           {/* 1v1 HANZI ARENA: standalone engine bridged to shared vocabulary/SRS */}
           {activeGame === "battle" && (
             <BattleGameFrame
-              key={`battle-${gameSession}-${String(poolFilter)}`}
+              key={`battle-${gameSession}-${poolKey}`}
               pool={activePool}
               getCardStatus={getCardStatus}
               onCorrect={recordGameCorrect}
@@ -901,9 +1219,9 @@ export function VocabGameStudio({
           )}
 
           {/* 2 NEW 60 FPS GAMES (Bubbles, Scramble) */}
-          {isMoreGame && (
+          {isMoreGame && !showSummary && (
             <VocabMoreGames
-              key={`${activeGame}-${String(poolFilter)}`}
+              key={`${activeGame}-${gameSession}-${poolKey}`}
               mode={activeGame}
               pool={activePool}
               allCards={allAvailableCards}
@@ -911,13 +1229,14 @@ export function VocabGameStudio({
               getCardStatus={getCardStatus}
               onCorrect={recordGameCorrect}
               onWrong={recordGameWrong}
+              bonusLife={hasBonusLife}
             />
           )}
 
           {/* 3 VIVID 60 FPS GAMES (True/False, Cloze, Rain) */}
-          {isExtraGame && (
+          {isExtraGame && !showSummary && (
             <VocabExtraGames
-              key={`${activeGame}-${String(poolFilter)}`}
+              key={`${activeGame}-${gameSession}-${poolKey}`}
               mode={activeGame}
               pool={activePool}
               allCards={allAvailableCards}
@@ -925,6 +1244,7 @@ export function VocabGameStudio({
               getCardStatus={getCardStatus}
               onCorrect={recordGameCorrect}
               onWrong={recordGameWrong}
+              bonusLife={hasBonusLife}
             />
           )}
 
@@ -1049,8 +1369,8 @@ export function VocabGameStudio({
                 <p className="vi-text mt-1.5 text-3xl font-extrabold leading-snug text-[#181A1F] sm:text-4xl">
                   {quizRound.target.vietnamese}
                 </p>
-                <p className="mt-2 font-mono-code text-base font-bold text-[#1E3A5F]">
-                  {quizRound.target.pinyin}
+                <p className="mt-2 min-h-[1.5rem] font-mono-code text-base font-bold text-[#1E3A5F]">
+                  {pickedQuizId !== null ? quizRound.target.pinyin : ""}
                 </p>
               </div>
 
@@ -1085,10 +1405,7 @@ export function VocabGameStudio({
               {pickedQuizId !== null && pickedQuizId !== quizRound.target.id && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus));
-                    setPickedQuizId(null);
-                  }}
+                  onClick={advanceQuiz}
                   className="btn-3d btn-3d-indigo inline-flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl px-5 py-2.5 text-sm font-extrabold"
                 >
                   <XCircle className="h-4 w-4" aria-hidden="true" />
@@ -1156,11 +1473,11 @@ export function VocabGameStudio({
                       <span lang="zh-Hans" className="font-hanzi text-4xl font-extrabold">
                         {opt.hanzi}
                       </span>
-                      <span className="mt-1 font-mono-code text-xs font-bold opacity-85">
-                        {opt.pinyin}
+                      <span className="mt-1 min-h-[1rem] font-mono-code text-xs font-bold opacity-85">
+                        {pickedQuizId !== null ? opt.pinyin : ""}
                       </span>
-                      <span className="vi-text mt-0.5 line-clamp-1 text-xs opacity-80">
-                        {opt.vietnamese}
+                      <span className="vi-text mt-0.5 line-clamp-1 min-h-[1rem] text-xs opacity-80">
+                        {pickedQuizId !== null ? opt.vietnamese : ""}
                       </span>
                     </button>
                   );
@@ -1170,10 +1487,7 @@ export function VocabGameStudio({
               {pickedQuizId !== null && pickedQuizId !== quizRound.target.id && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus));
-                    setPickedQuizId(null);
-                  }}
+                  onClick={advanceQuiz}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-[#181A1F] px-5 py-2.5 text-sm font-bold text-white"
                 >
                   <XCircle className="h-4 w-4 text-[#D93829]" aria-hidden="true" />
@@ -1245,10 +1559,7 @@ export function VocabGameStudio({
               {pickedQuizId !== null && pickedQuizId !== quizRound.target.id && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus));
-                    setPickedQuizId(null);
-                  }}
+                  onClick={advanceQuiz}
                   className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-[#181A1F] px-5 py-2.5 text-sm font-bold text-white"
                 >
                   <XCircle className="h-4 w-4 text-[#D93829]" aria-hidden="true" />
@@ -1258,6 +1569,64 @@ export function VocabGameStudio({
             </div>
           )}
         </div>
+        </div>
+      )}
+
+      {showFallingPicker && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Chọn chế độ Rơi Chữ"
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowFallingPicker(false);
+          }}
+        >
+          <div className="w-full max-w-lg rounded-t-3xl bg-[#FAF8F4] p-4 shadow-2xl sm:rounded-3xl sm:p-6">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-extrabold text-[#181A1F]">Rơi Chữ: chọn chế độ</h2>
+              <button
+                type="button"
+                onClick={() => setShowFallingPicker(false)}
+                aria-label="Đóng"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#5A616E] ring-1 ring-black/10"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="mt-3 space-y-2">
+              {FALLING_GAMES.map((id) => {
+                const g = GAME_CATALOG.find((x) => x.id === id)!;
+                const Icon = g.icon;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      setShowFallingPicker(false);
+                      openGame(id);
+                    }}
+                    className="flex w-full items-center gap-3 rounded-2xl border border-black/10 bg-white p-3 text-left active:scale-[0.99]"
+                  >
+                    <span
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white ${g.gradient}`}
+                    >
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-extrabold text-[#181A1F]">{g.title}</span>
+                      <span className="block text-xs text-[#5A616E]">{g.subtitle}</span>
+                    </span>
+                    <span className="shrink-0 text-[11px] font-extrabold text-[#0B6650]">
+                      {(gameStats?.[id]?.highScore ?? 0) > 0
+                        ? `Kỷ lục: ${gameStats?.[id]?.highScore}`
+                        : "Chưa chơi"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 
@@ -1301,6 +1670,15 @@ export function VocabGameStudio({
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {(
                     [
+                      ...(hasLesson
+                        ? [
+                            {
+                              id: "lesson" as const,
+                              title: "📍 Bài đang học",
+                              sub: `${lessonTitle ?? "Lộ trình"} · ${lessonCards?.length ?? 0} từ`,
+                            },
+                          ]
+                        : []),
                       { id: 0 as const, title: "Tất cả HSK", sub: `${cards.length} từ` },
                       {
                         id: 1 as const,
@@ -1334,7 +1712,7 @@ export function VocabGameStudio({
                         : []),
                     ]
                   ).map((item) => {
-                    const active = poolFilter === item.id;
+                    const active = !customPool && poolFilter === item.id;
                     return (
                       <button
                         key={String(item.id)}
@@ -1455,24 +1833,31 @@ export function VocabGameStudio({
       {/* Celebratory Duolingo-style Round Summary Modal */}
       <GameRoundSummaryModal
         open={showSummary}
-        title="Hoàn thành xuất sắc!"
-        subtitle={`Bộ từ: ${getPoolShortLabel(poolFilter)} · Toàn bộ từ đã đồng bộ SRS`}
+        title="Hết ván!"
+        subtitle={`Bộ từ: ${poolLabel}`}
+        missed={missedCards}
+        onSpeak={(hanzi) => void speakChinese(hanzi, 0.85)}
+        onPracticeMissed={missedCards.length > 0 ? handlePracticeMissed : undefined}
         score={score}
         bestScore={Math.max(activeGameBest, score)}
         combo={combo}
         accuracyPct={sessionAccuracy}
-        onPlayAgain={() => {
-          setShowSummary(false);
-          setMatchRound(buildMatchRound(activePool, getCardStatus));
-          setMatchedIds([]);
-          setPickedLeftId(null);
-          setPickedRightId(null);
-        }}
+        onPlayAgain={handlePlayAgain}
         onChangeDeck={() => {
           setShowSummary(false);
+          resetSessionCounters();
+          setGameSession((v) => v + 1);
           setShowDeckPicker(true);
         }}
-        onClose={() => setShowSummary(false)}
+        onClose={() => {
+          setShowSummary(false);
+          resetSessionCounters();
+          setGameSession((v) => v + 1);
+          if (activeGame && QUIZ_GAMES.includes(activeGame)) {
+            setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus, activeGame));
+            setPickedQuizId(null);
+          }
+        }}
       />
     </div>
   );

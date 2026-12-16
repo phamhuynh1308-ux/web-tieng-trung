@@ -1,4 +1,11 @@
-import { Flame, RotateCcw, SlidersHorizontal, Star, Trophy } from "lucide-react";
+import { Flame, RotateCcw, SlidersHorizontal, Star, Trophy, Volume2 } from "lucide-react";
+
+interface MissedWord {
+  id: string;
+  hanzi: string;
+  pinyin: string;
+  vietnamese: string;
+}
 
 export interface GameRoundSummaryModalProps {
   open: boolean;
@@ -11,6 +18,11 @@ export interface GameRoundSummaryModalProps {
   onPlayAgain: () => void;
   onChangeDeck: () => void;
   onClose?: () => void;
+  /** Các từ trả lời sai trong ván, hiện kèm nút nghe lại. */
+  missed?: MissedWord[];
+  onSpeak?: (hanzi: string) => void;
+  /** Có thì hiện nút "Luyện lại các từ sai". */
+  onPracticeMissed?: () => void;
 }
 
 export default function GameRoundSummaryModal({
@@ -24,10 +36,25 @@ export default function GameRoundSummaryModal({
   onPlayAgain,
   onChangeDeck,
   onClose,
+  missed = [],
+  onSpeak,
+  onPracticeMissed,
 }: GameRoundSummaryModalProps) {
   if (!open) return null;
 
-  const stars: 1 | 2 | 3 = score >= 120 ? 3 : score >= 50 ? 2 : 1;
+  // Có độ chuẩn thì tính sao theo độ chuẩn, không thì theo điểm.
+  const stars: 1 | 2 | 3 =
+    accuracyPct !== undefined
+      ? accuracyPct >= 90
+        ? 3
+        : accuracyPct >= 70
+          ? 2
+          : 1
+      : score >= 120
+        ? 3
+        : score >= 50
+          ? 2
+          : 1;
   const isNewRecord = score > 0 && score >= bestScore;
 
   return (
@@ -40,7 +67,7 @@ export default function GameRoundSummaryModal({
         if (e.target === e.currentTarget && onClose) onClose();
       }}
     >
-      <div className="w-full max-w-sm overflow-hidden rounded-3xl border-2 border-[#4F46E5]/20 bg-white shadow-2xl">
+      <div className="max-h-[92dvh] w-full max-w-sm overflow-y-auto rounded-3xl border-2 border-[#4F46E5]/20 bg-white shadow-2xl">
         {/* Vibrant Celebratory Top Banner */}
         <div className="bg-gradient-to-br from-[#4F46E5] via-[#6366F1] to-[#06B6D4] px-6 py-6 text-center text-white">
           <div className="flex items-center justify-center gap-2">
@@ -91,7 +118,54 @@ export default function GameRoundSummaryModal({
             </div>
           </div>
 
+          {missed.length > 0 && (
+            <div>
+              <p className="mb-1.5 text-xs font-extrabold text-[#A12317]">
+                Từ cần ôn lại ({missed.length})
+              </p>
+              <ul className="max-h-44 space-y-1.5 overflow-y-auto">
+                {missed.map((w) => (
+                  <li
+                    key={w.id}
+                    className="flex items-center gap-3 rounded-2xl bg-[#FDECEB] px-3 py-2"
+                  >
+                    <span lang="zh-Hans" className="font-hanzi text-3xl font-bold text-[#181A1F]">
+                      {w.hanzi}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-extrabold text-[#4338CA]">
+                        {w.pinyin}
+                      </span>
+                      <span className="block truncate text-xs font-semibold text-[#5A616E]">
+                        {w.vietnamese}
+                      </span>
+                    </span>
+                    {onSpeak && (
+                      <button
+                        type="button"
+                        onClick={() => onSpeak(w.hanzi)}
+                        aria-label={`Nghe ${w.hanzi}`}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#0E7490] ring-1 ring-black/10"
+                      >
+                        <Volume2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="space-y-2">
+            {onPracticeMissed && (
+              <button
+                type="button"
+                onClick={onPracticeMissed}
+                className="btn-3d btn-3d-indigo flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-base font-extrabold"
+              >
+                Luyện lại các từ sai
+              </button>
+            )}
             <button
               type="button"
               onClick={onPlayAgain}

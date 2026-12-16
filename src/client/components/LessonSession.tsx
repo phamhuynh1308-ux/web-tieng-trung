@@ -1,0 +1,649 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, Check, RotateCcw, Trophy, Volume2, X } from "lucide-react";
+import type { SRSRating, VocabCard } from "../../shared/types";
+import { LESSON_PASS_RATIO } from "../../shared/pathPlan";
+import { speakChinese } from "../lib/speechEngine";
+import { playSfxCorrect, playSfxVictory, playSfxWrong } from "../lib/gameSfx";
+
+export type SessionMode = "lesson" | "boss";
+
+export interface SessionResult {
+  passed: boolean;
+  known: number;
+  total: number;
+  firstTryCorrect: number;
+}
+
+interface LessonSessionProps {
+  mode: SessionMode;
+  title: string;
+  subtitle: string;
+  /** Từ của bài (hoặc 15 từ ngẫu nhiên của chặng khi đánh Boss). */
+  cards: VocabCard[];
+  /** Thẻ đến hạn ôn, dùng cho bước khởi động. */
+  dueCards: VocabCard[];
+  /** Kho từ cùng cấp để lấy đáp án gây nhiễu. */
+  pool: VocabCard[];
+  onRate: (cardId: string, rating: SRSRating) => void;
+  onFinish: (result: SessionResult) => void;
+  onClose: () => void;
+}
+
+type StepId = "warmup" | "learn" | "play" | "wrap" | "done";
+
+interface Question {
+  card: VocabCard;
+  kind: "listen" | "meaning";
+  options: VocabCard[];
+}
+
+interface ClozeQuestion {
+  card: VocabCard;
+  sentence: string;
+  options: VocabCard[];
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function pickDistractors(card: VocabCard, pool: VocabCard[], count: number): VocabCard[] {
+  const others = pool.filter(
+    (c) => c.id !== card.id && c.hanzi !== card.hanzi && c.vietnamese !== card.vietnamese
+  );
+  const sameTopic = shuffle(others.filter((c) => c.topic === card.topic));
+  const rest = shuffle(others.filter((c) => c.topic !== card.topic));
+  return [...sameTopic, ...rest].slice(0, count);
+}
+
+function buildQuestion(card: VocabCard, kind: Question["kind"], pool: VocabCard[]): Question {
+  return {
+    card,
+    kind,
+    options: shuffle([card, ...pickDistractors(card, pool, 3)]),
+  };
+}
+
+function buildClozeQuestions(cards: VocabCard[]): ClozeQuestion[] {
+  const usable = cards.filter(
+    (c) => c.exampleHanzi.includes(c.hanzi) && c.exampleHanzi.length <= 24
+  );
+  return shuffle(usable)
+    .slice(0, 3)
+    .map((card) => ({
+      card,
+      sentence: card.exampleHanzi.replace(card.hanzi, "＿＿"),
+      options: shuffle([
+        card,
+        ...shuffle(cards.filter((c) => c.id !== card.id && c.hanzi !== card.hanzi)).slice(0, 3),
+      ]),
+    }));
+}
+
+const STEP_LABEL: Record<StepId, string> = {
+  warmup: "Khởi động",
+  learn: "Học mới",
+  play: "Chơi để nhớ",
+  wrap: "Chốt",
+  done: "Kết quả",
+};
+
+function WordFace({ card, size = "xl" }: { card: VocabCard; size?: "xl" | "lg" }) {
+  return (
+    <span
+      lang="zh-Hans"
+      className={`font-hanzi block text-center font-bold leading-tight text-[#181A1F] ${
+        size === "xl" ? "text-6xl sm:text-7xl" : "text-5xl"
+      }`}
+    >
+      {card.hanzi}
+    </span>
+  );
+}
+
+export default function LessonSession({
+  mode,
+  title,
+  subtitle,
+  cards,
+  dueCards,
+  pool,
+  onRate,
+  onFinish,
+  onClose,
+}: LessonSessionProps) {
+  const warmupCards = useMemo(() => (mode === "lesson" ? dueCards.slice(0, 8) : []), [mode, dueCards]);
+  const clozeQuestions = useMemo(
+    () => (mode === "lesson" ? buildClozeQuestions(cards) : []),
+    [mode, cards]
+  );
+
+  const stepOrder = useMemo<StepId[]>(() => {
+    const steps: StepId[] = [];
+    if (warmupCards.length > 0) steps.push("warmup");
+    if (mode === "lesson") steps.push("learn");
+    steps.push("play");
+    if (clozeQuestions.length > 0) steps.push("wrap");
+    steps.push("done");
+    return steps;
+  }, [mode, warmupCards.length, clozeQuestions.length]);
+
+  const [stepIndex, setStepIndex] = useState(0);
+  const step = stepOrder[stepIndex];
+  const goNext = useCallback(() => setStepIndex((i) => Math.min(i + 1, stepOrder.length - 1)), [stepOrder.length]);
+
+  // ---- warmup ----
+  const [warmupIndex, setWarmupIndex] = useState(0);
+  const [warmupRevealed, setWarmupRevealed] = useState(false);
+
+  // ---- learn ----
+  const [learnIndex, setLearnIndex] = useState(0);
+
+  // ---- play ----
+  const [queue, setQueue] = useState<Question[]>(() =>
+    shuffle(cards).map((card, i) => buildQuestion(card, i % 2 === 0 ? "listen" : "meaning", pool))
+  );
+  const [qIndex, setQIndex] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [knownIds, setKnownIds] = useState<string[]>([]);
+  const [firstTryIds, setFirstTryIds] = useState<string[]>([]);
+  const [missedIds, setMissedIds] = useState<string[]>([]);
+  const [retryDone, setRetryDone] = useState(false);
+  const [combo, setCombo] = useState(0);
+  const advanceTimer = useRef<number | undefined>(undefined);
+  const current = queue[qIndex];
+
+  // ---- wrap ----
+  const [clozeIndex, setClozeIndex] = useState(0);
+  const [clozePicked, setClozePicked] = useState<string | null>(null);
+  const [clozeCorrect, setClozeCorrect] = useState(0);
+
+  const needed = Math.ceil(cards.length * LESSON_PASS_RATIO);
+  const passed = knownIds.length >= needed;
+  const reportedRef = useRef(false);
+
+  useEffect(
+    () => () => {
+      if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
+    },
+    []
+  );
+
+  // Phát âm tự động ở câu "nghe chọn chữ".
+  useEffect(() => {
+    if (step === "play" && current?.kind === "listen" && picked === null) {
+      void speakChinese(current.card.hanzi, 0.9);
+    }
+  }, [step, current, picked]);
+
+  useEffect(() => {
+    if (step === "done" && !reportedRef.current) {
+      reportedRef.current = true;
+      if (passed) playSfxVictory();
+    }
+  }, [step, passed]);
+
+  const finishPlay = useCallback(
+    (missed: string[], didRetry: boolean) => {
+      if (mode === "lesson" && missed.length > 0 && !didRetry) {
+        const retryCards = cards.filter((c) => missed.includes(c.id));
+        const retryQueue = shuffle(retryCards).map((card, i) =>
+          buildQuestion(card, i % 2 === 0 ? "meaning" : "listen", pool)
+        );
+        setQueue(retryQueue);
+        setQIndex(0);
+        setMissedIds([]);
+        setRetryDone(true);
+        return;
+      }
+      goNext();
+    },
+    [mode, cards, pool, goNext]
+  );
+
+  const answer = (option: VocabCard) => {
+    if (!current || picked !== null) return;
+    const correct = option.id === current.card.id;
+    setPicked(option.id);
+    const id = current.card.id;
+    if (correct) {
+      playSfxCorrect(combo + 1);
+      setCombo((c) => c + 1);
+      onRate(id, "good");
+      setKnownIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      if (!retryDone && !missedIds.includes(id)) {
+        setFirstTryIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      }
+      advanceTimer.current = window.setTimeout(() => nextQuestion(missedIds), 900);
+    } else {
+      playSfxWrong();
+      setCombo(0);
+      onRate(id, "again");
+      setMissedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    }
+  };
+
+  const nextQuestion = (missed: string[]) => {
+    setPicked(null);
+    if (qIndex + 1 < queue.length) {
+      setQIndex((i) => i + 1);
+    } else {
+      finishPlay(missed, retryDone);
+    }
+  };
+
+  const answerCloze = (option: VocabCard) => {
+    const q = clozeQuestions[clozeIndex];
+    if (!q || clozePicked !== null) return;
+    setClozePicked(option.id);
+    if (option.id === q.card.id) {
+      playSfxCorrect(1);
+      setClozeCorrect((n) => n + 1);
+    } else {
+      playSfxWrong();
+    }
+  };
+
+  const nextCloze = () => {
+    setClozePicked(null);
+    if (clozeIndex + 1 < clozeQuestions.length) setClozeIndex((i) => i + 1);
+    else goNext();
+  };
+
+  const replayMissed = () => {
+    const unknown = cards.filter((c) => !knownIds.includes(c.id));
+    if (unknown.length === 0) return;
+    setQueue(
+      shuffle(unknown).map((card, i) => buildQuestion(card, i % 2 === 0 ? "meaning" : "listen", pool))
+    );
+    setQIndex(0);
+    setPicked(null);
+    setMissedIds([]);
+    setRetryDone(true);
+    reportedRef.current = false;
+    const playAt = stepOrder.indexOf("play");
+    setStepIndex(playAt);
+  };
+
+  const visibleSteps = stepOrder.filter((s) => s !== "done");
+  const progressPct = Math.round((stepIndex / (stepOrder.length - 1)) * 100);
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex flex-col overflow-y-auto bg-[#F4F7FC]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col px-4 pt-4 pb-8">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Thoát buổi học"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#181A1F] ring-1 ring-black/10"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <div className="h-2.5 overflow-hidden rounded-full bg-[#DFE5F1]">
+              <div
+                className="h-full rounded-full bg-[#4F46E5] transition-[width] duration-300"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          </div>
+          {step === "play" && combo >= 2 && (
+            <span className="shrink-0 rounded-full bg-[#FDF3E3] px-3 py-1 text-xs font-extrabold text-[#9A5511]">
+              Combo ×{combo}
+            </span>
+          )}
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5" aria-label="Các bước">
+          {visibleSteps.map((s) => (
+            <span
+              key={s}
+              className={`rounded-full px-3 py-1 text-[11px] font-extrabold ${
+                s === step
+                  ? "bg-[#4F46E5] text-white"
+                  : stepOrder.indexOf(s) < stepIndex
+                    ? "bg-[#E6F5F0] text-[#0B6650]"
+                    : "bg-white text-[#5A616E]"
+              }`}
+            >
+              {STEP_LABEL[s]}
+            </span>
+          ))}
+        </div>
+
+        <p className="mt-3 text-center text-xs font-bold text-[#5A616E]">
+          {title} · {subtitle}
+        </p>
+
+        <div className="mt-4 flex flex-1 flex-col">
+          {step === "warmup" && warmupCards[warmupIndex] && (
+            <section className="flex flex-1 flex-col justify-center gap-5" aria-live="polite">
+              <p className="text-center text-sm font-bold text-[#5A616E]">
+                Ôn lại {warmupIndex + 1}/{warmupCards.length}: bạn còn nhớ từ này không?
+              </p>
+              <WordFace card={warmupCards[warmupIndex]} />
+              {warmupRevealed ? (
+                <div className="rounded-3xl bg-white p-4 text-center ring-1 ring-black/8">
+                  <p className="text-lg font-extrabold text-[#4338CA]">{warmupCards[warmupIndex].pinyin}</p>
+                  <p className="mt-1 text-base font-bold text-[#181A1F]">{warmupCards[warmupIndex].vietnamese}</p>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setWarmupRevealed(true)}
+                  className="mx-auto min-h-[48px] rounded-2xl bg-white px-8 text-sm font-extrabold text-[#4338CA] ring-1 ring-black/10"
+                >
+                  Hiện đáp án
+                </button>
+              )}
+              {warmupRevealed && (
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      ["again", "Quên", "bg-[#FDECEB] text-[#A12317]"],
+                      ["hard", "Khó", "bg-[#FDF3E3] text-[#9A5511]"],
+                      ["good", "Nhớ", "bg-[#E6F5F0] text-[#0B6650]"],
+                    ] as [SRSRating, string, string][]
+                  ).map(([rating, label, cls]) => (
+                    <button
+                      key={rating}
+                      type="button"
+                      onClick={() => {
+                        onRate(warmupCards[warmupIndex].id, rating);
+                        setWarmupRevealed(false);
+                        if (warmupIndex + 1 < warmupCards.length) setWarmupIndex((i) => i + 1);
+                        else goNext();
+                      }}
+                      className={`min-h-[52px] rounded-2xl text-sm font-extrabold ${cls}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {step === "learn" && cards[learnIndex] && (
+            <section className="flex flex-1 flex-col justify-center gap-4">
+              <p className="text-center text-sm font-bold text-[#5A616E]">
+                Từ mới {learnIndex + 1}/{cards.length}
+              </p>
+              <WordFace card={cards[learnIndex]} />
+              <div className="rounded-3xl bg-white p-4 text-center ring-1 ring-black/8">
+                <div className="flex items-center justify-center gap-3">
+                  <p className="text-xl font-extrabold text-[#4338CA]">{cards[learnIndex].pinyin}</p>
+                  <button
+                    type="button"
+                    onClick={() => void speakChinese(cards[learnIndex].hanzi, 0.88)}
+                    aria-label="Nghe phát âm"
+                    className="flex h-11 w-11 items-center justify-center rounded-full bg-[#CFFAFE] text-[#0E7490]"
+                  >
+                    <Volume2 className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                </div>
+                <p className="mt-1 text-lg font-bold text-[#181A1F]">{cards[learnIndex].vietnamese}</p>
+                <p className="mt-1 text-xs font-bold text-[#5A616E]">Hán-Việt: {cards[learnIndex].hanViet}</p>
+                {cards[learnIndex].mnemonic && (
+                  <p className="mt-3 rounded-2xl bg-[#EEF2FF] px-3 py-2 text-left text-xs font-semibold leading-relaxed text-[#3730A3]">
+                    {cards[learnIndex].mnemonic}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => void speakChinese(cards[learnIndex].exampleHanzi, 0.9)}
+                className="rounded-3xl bg-white p-4 text-left ring-1 ring-black/8"
+              >
+                <span lang="zh-Hans" className="font-hanzi block text-2xl font-bold leading-relaxed text-[#181A1F]">
+                  {cards[learnIndex].exampleHanzi}
+                </span>
+                <span className="mt-1 block text-sm font-semibold text-[#4338CA]">{cards[learnIndex].examplePinyin}</span>
+                <span className="block text-sm font-semibold text-[#5A616E]">{cards[learnIndex].exampleVi}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (learnIndex + 1 < cards.length) setLearnIndex((i) => i + 1);
+                  else goNext();
+                }}
+                className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#4F46E5] text-base font-extrabold text-white"
+              >
+                {learnIndex + 1 < cards.length ? "Từ tiếp theo" : "Sang phần chơi để nhớ"}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </section>
+          )}
+
+          {step === "play" && current && (
+            <section className="flex flex-1 flex-col gap-4" aria-live="polite">
+              <div className="flex items-center justify-between text-xs font-bold text-[#5A616E]">
+                <span>
+                  Câu {qIndex + 1}/{queue.length}
+                  {retryDone && mode === "lesson" ? " · luyện lại từ sai" : ""}
+                </span>
+                <span className="rounded-full bg-[#CFFAFE] px-3 py-1 text-[#0E7490]">
+                  {current.kind === "listen" ? "Luyện: Nghe" : "Luyện: Nghĩa"}
+                </span>
+              </div>
+
+              {current.kind === "listen" ? (
+                <div className="flex flex-col items-center gap-2 py-3">
+                  <p className="text-sm font-bold text-[#5A616E]">Nghe và chọn chữ đúng</p>
+                  <button
+                    type="button"
+                    onClick={() => void speakChinese(current.card.hanzi, 0.9)}
+                    aria-label="Nghe lại"
+                    className="flex h-24 w-24 items-center justify-center rounded-full bg-[#0891B2] text-white shadow-lg"
+                  >
+                    <Volume2 className="h-10 w-10" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-1 py-1">
+                  <p className="text-sm font-bold text-[#5A616E]">Chữ này nghĩa là gì?</p>
+                  <WordFace card={current.card} />
+                </div>
+              )}
+
+              <div className={`grid gap-3 ${current.kind === "listen" ? "grid-cols-2" : "grid-cols-1"}`}>
+                {current.options.map((option) => {
+                  const isPicked = picked === option.id;
+                  const isAnswer = option.id === current.card.id;
+                  let cls = "bg-white text-[#181A1F] ring-1 ring-black/10";
+                  if (picked !== null && isAnswer) cls = "bg-[#E6F7F5] text-[#0B6650] ring-2 ring-[#0D9488]";
+                  else if (isPicked) cls = "bg-[#FDECEB] text-[#A12317] ring-2 ring-[#E11D48]";
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      disabled={picked !== null}
+                      onClick={() => answer(option)}
+                      className={`min-h-[64px] rounded-2xl px-3 py-3 transition ${cls}`}
+                    >
+                      {current.kind === "listen" ? (
+                        <span lang="zh-Hans" className="font-hanzi text-3xl font-bold">
+                          {option.hanzi}
+                        </span>
+                      ) : (
+                        <span className="text-base font-bold">{option.vietnamese}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {picked !== null && picked !== current.card.id && (
+                <div className="mt-auto rounded-3xl bg-white p-4 shadow-xl ring-1 ring-black/10">
+                  <p className="text-sm font-extrabold text-[#A12317]">
+                    Chưa đúng. Đáp án là {current.card.hanzi} ({current.card.pinyin}).
+                  </p>
+                  <div className="mt-3 flex items-center gap-4 rounded-2xl bg-[#F4F7FC] p-3">
+                    <span lang="zh-Hans" className="font-hanzi text-5xl font-bold leading-none text-[#181A1F]">
+                      {current.card.hanzi}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-base font-extrabold text-[#181A1F]">
+                        {current.card.pinyin} · {current.card.vietnamese}
+                      </p>
+                      <p className="mt-1 text-xs font-semibold leading-relaxed text-[#5A616E]">
+                        {current.card.mnemonic}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void speakChinese(current.card.hanzi, 0.85)}
+                      className="flex min-h-[48px] items-center gap-1.5 rounded-2xl bg-[#CFFAFE] px-4 text-sm font-extrabold text-[#0E7490]"
+                    >
+                      <Volume2 className="h-4 w-4" aria-hidden="true" />
+                      Nghe lại
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => nextQuestion(missedIds)}
+                      className="min-h-[48px] flex-1 rounded-2xl bg-[#4F46E5] text-sm font-extrabold text-white"
+                    >
+                      Tiếp tục
+                    </button>
+                  </div>
+                  <p className="mt-2 text-center text-[11px] font-semibold text-[#5A616E]">
+                    Từ này đã vào Sổ lỗi và sẽ được hẹn ôn lại.
+                  </p>
+                </div>
+              )}
+            </section>
+          )}
+
+          {step === "wrap" && clozeQuestions[clozeIndex] && (
+            <section className="flex flex-1 flex-col gap-4" aria-live="polite">
+              <p className="text-center text-sm font-bold text-[#5A616E]">
+                Điền từ còn thiếu {clozeIndex + 1}/{clozeQuestions.length}
+              </p>
+              <p
+                lang="zh-Hans"
+                className="font-hanzi rounded-3xl bg-white p-5 text-center text-3xl font-bold leading-relaxed text-[#181A1F] ring-1 ring-black/8"
+              >
+                {clozeQuestions[clozeIndex].sentence}
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                {clozeQuestions[clozeIndex].options.map((option) => {
+                  const isAnswer = option.id === clozeQuestions[clozeIndex].card.id;
+                  const isPicked = clozePicked === option.id;
+                  let cls = "bg-white text-[#181A1F] ring-1 ring-black/10";
+                  if (clozePicked !== null && isAnswer) cls = "bg-[#E6F7F5] text-[#0B6650] ring-2 ring-[#0D9488]";
+                  else if (isPicked) cls = "bg-[#FDECEB] text-[#A12317] ring-2 ring-[#E11D48]";
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      disabled={clozePicked !== null}
+                      onClick={() => answerCloze(option)}
+                      className={`min-h-[64px] rounded-2xl px-3 py-3 transition ${cls}`}
+                    >
+                      <span lang="zh-Hans" className="font-hanzi text-3xl font-bold">
+                        {option.hanzi}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {clozePicked !== null && (
+                <div className="rounded-3xl bg-white p-4 ring-1 ring-black/10">
+                  <p lang="zh-Hans" className="font-hanzi text-2xl font-bold leading-relaxed text-[#181A1F]">
+                    {clozeQuestions[clozeIndex].card.exampleHanzi}
+                  </p>
+                  <p className="text-sm font-semibold text-[#4338CA]">{clozeQuestions[clozeIndex].card.examplePinyin}</p>
+                  <p className="text-sm font-semibold text-[#5A616E]">{clozeQuestions[clozeIndex].card.exampleVi}</p>
+                  <button
+                    type="button"
+                    onClick={nextCloze}
+                    className="mt-3 min-h-[48px] w-full rounded-2xl bg-[#4F46E5] text-sm font-extrabold text-white"
+                  >
+                    Tiếp tục
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+
+          {step === "done" && (
+            <section className="flex flex-1 flex-col items-center justify-center gap-4 text-center" aria-live="polite">
+              <div
+                className={`flex h-24 w-24 items-center justify-center rounded-full ${
+                  passed ? "bg-[#0D9488]" : "bg-[#D97706]"
+                } text-white`}
+              >
+                {passed ? <Trophy className="h-12 w-12" aria-hidden="true" /> : <RotateCcw className="h-12 w-12" aria-hidden="true" />}
+              </div>
+              <h2 className="text-2xl font-extrabold text-[#181A1F]">
+                {passed
+                  ? mode === "boss"
+                    ? "Hạ Boss chặng!"
+                    : "Hoàn thành bài học!"
+                  : "Chưa đạt, thử lại nhé"}
+              </h2>
+              <p className="text-sm font-semibold text-[#5A616E]">
+                Nhớ {knownIds.length}/{cards.length} từ (cần {needed}) · đúng ngay lần đầu {firstTryIds.length}/{cards.length}
+                {clozeQuestions.length > 0 ? ` · điền câu ${clozeCorrect}/${clozeQuestions.length}` : ""}
+              </p>
+              {!passed && (
+                <p className="text-sm font-semibold text-[#5A616E]">
+                  Các từ chưa nhớ đã được thêm vào Sổ lỗi để ôn lại.
+                </p>
+              )}
+              <div className="mt-2 flex w-full max-w-sm flex-col gap-2">
+                {passed ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onFinish({
+                        passed: true,
+                        known: knownIds.length,
+                        total: cards.length,
+                        firstTryCorrect: firstTryIds.length,
+                      })
+                    }
+                    className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#4F46E5] text-base font-extrabold text-white"
+                  >
+                    <Check className="h-5 w-5" aria-hidden="true" />
+                    Xong, lưu tiến độ
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={replayMissed}
+                      className="min-h-[52px] rounded-2xl bg-[#4F46E5] text-base font-extrabold text-white"
+                    >
+                      Luyện lại các từ chưa nhớ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="min-h-[48px] rounded-2xl bg-white text-sm font-extrabold text-[#5A616E] ring-1 ring-black/10"
+                    >
+                      Để sau
+                    </button>
+                  </>
+                )}
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

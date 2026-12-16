@@ -1,4 +1,4 @@
-export type GameDailyMissionId = "play2" | "correct15" | "new5";
+export type GameDailyMissionId = "play2" | "review8" | "new5";
 
 export interface GameDailyMission {
   id: GameDailyMissionId;
@@ -25,11 +25,21 @@ export type GameMetaEvent =
       type: "correct";
       gameId: string;
       isNewWord: boolean;
+      /** Từ đang nằm trong danh sách cần ôn (chỉ tính khi game đủ chắc, không phải game đoán). */
+      isReview?: boolean;
       points: number;
       combo: number;
     }
   | { type: "wrong"; gameId: string }
-  | { type: "game-end"; gameId: string; victory?: boolean };
+  | {
+      type: "game-end";
+      gameId: string;
+      victory?: boolean;
+      /** Chơi hết một ván có tổng kết. */
+      completed?: boolean;
+      /** Ván không sai câu nào. */
+      perfect?: boolean;
+    };
 
 export interface GameDailyMissionDef {
   id: GameDailyMissionId;
@@ -54,16 +64,16 @@ export const GAME_DAILY_MISSION_DEFS: GameDailyMissionDef[] = [
     rewardCoins: 20,
   },
   {
-    id: "correct15",
-    title: "Phản xạ chuẩn",
-    description: "Trả lời đúng 15 câu",
-    goal: 15,
-    rewardCoins: 35,
+    id: "review8",
+    title: "Gỡ từ sai",
+    description: "Trả lời đúng 8 từ trong Sổ lỗi",
+    goal: 8,
+    rewardCoins: 40,
   },
   {
     id: "new5",
-    title: "Học từ mới",
-    description: "Học đúng 5 từ mới",
+    title: "Gặp từ mới",
+    description: "Trả lời đúng 5 từ mới (game chọn đáp án)",
     goal: 5,
     rewardCoins: 40,
   },
@@ -82,6 +92,13 @@ export const GAME_UNLOCK_DEFS: GameUnlockDef[] = [
     title: "Khiên bền bỉ",
     description: "Mở khóa vĩnh viễn: Chạy Đua Tốc Độ bắt đầu với 4 mạng thay vì 3.",
     cost: 80,
+  },
+  {
+    id: "extra-heart",
+    title: "Trái tim dự phòng",
+    description:
+      "Mở khóa vĩnh viễn: Boss Thanh Điệu, Mưa Chữ, Bong Bóng và Phi Thuyền bắt đầu với 4 tim.",
+    cost: 120,
   },
 ];
 
@@ -105,6 +122,16 @@ export const GAME_ACHIEVEMENT_DEFS: GameAchievementDef[] = [
     id: "daily-clear",
     title: "Hoàn thành nhiệm vụ",
     description: "Hoàn thành cả 3 nhiệm vụ trong ngày",
+  },
+  {
+    id: "perfect-round",
+    title: "Ván hoàn hảo",
+    description: "Hoàn thành một ván không sai câu nào",
+  },
+  {
+    id: "review-clear",
+    title: "Dọn Sổ lỗi",
+    description: "Hoàn thành nhiệm vụ gỡ từ sai trong ngày",
   },
   {
     id: "battle-victory",
@@ -199,11 +226,16 @@ export function applyGameMetaEvent(
     bumpMission("play2", 1);
     unlockAchievement("first-game");
   } else if (event.type === "correct") {
-    bumpMission("correct15", 1);
+    if (event.isReview) bumpMission("review8", 1);
     if (event.isNewWord) bumpMission("new5", 1);
     if (event.points > 0) next.coins += 1;
     if (event.combo >= 10) unlockAchievement("combo-10");
   } else if (event.type === "game-end") {
+    if (event.completed) next.coins += 3;
+    if (event.perfect) {
+      next.coins += 10;
+      unlockAchievement("perfect-round");
+    }
     if (event.victory) {
       next.coins += 5;
       if (event.gameId === "battle") unlockAchievement("battle-victory");
@@ -224,6 +256,9 @@ export function applyGameMetaEvent(
   }
   if (next.dailyMissions.some((mission) => mission.id === "new5" && mission.completed)) {
     unlockAchievement("new-5");
+  }
+  if (next.dailyMissions.some((mission) => mission.id === "review8" && mission.completed)) {
+    unlockAchievement("review-clear");
   }
 
   next.achievements = [...achievements];

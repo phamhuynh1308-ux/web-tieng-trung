@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { VocabCard } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import { pickDistractors } from "../lib/distractors";
 
 export type ExtraGameMode = "truefalse" | "cloze" | "rain";
 
@@ -22,6 +23,8 @@ export interface VocabExtraGamesProps {
   getCardStatus: (cardId: string) => "wrong" | "mastered" | "new";
   onCorrect: (card: VocabCard, xp: number, label: string) => void;
   onWrong: (card: VocabCard) => void;
+  /** Có "Trái tim dự phòng" từ cửa hàng. */
+  bonusLife?: boolean;
 }
 
 function shuffle<T>(arr: T[]): T[] {
@@ -111,17 +114,16 @@ export function VocabExtraGames({
   getCardStatus,
   onCorrect,
   onWrong,
+  bonusLife,
 }: VocabExtraGamesProps) {
+  const maxHearts = bonusLife ? 4 : 3;
   const buildTrueFalse = (excludeId?: string): TrueFalseState => {
     const card = pickSmartCard(pool, allCards, getCardStatus, excludeId);
     const isTrueMatch = Math.random() < 0.5;
     if (isTrueMatch) {
       return { card, shownMeaning: card.vietnamese, isTrueMatch: true };
     }
-    const others = allCards.filter(
-      (c) => c.id !== card.id && c.vietnamese !== card.vietnamese
-    );
-    const fake = others[Math.floor(Math.random() * others.length)] ?? card;
+    const fake = pickDistractors(card, allCards, 1)[0] ?? card;
     return {
       card,
       shownMeaning: fake.vietnamese,
@@ -140,7 +142,7 @@ export function VocabExtraGames({
       withEx.length > 0
         ? pickSmartCard(withEx, fallbackEx, getCardStatus, excludeId)
         : fallbackEx[Math.floor(Math.random() * fallbackEx.length)] ?? allCards[0];
-    const distractors = shuffle(allCards.filter((c) => c.id !== card.id)).slice(0, 3);
+    const distractors = pickDistractors(card, allCards, 3);
     return {
       card,
       maskedSentence: card.exampleHanzi.replace(card.hanzi, "【 ___ 】"),
@@ -150,7 +152,7 @@ export function VocabExtraGames({
 
   const buildRainWave = (excludeId?: string): RainState => {
     const target = pickSmartCard(pool, allCards, getCardStatus, excludeId);
-    const distractors = shuffle(allCards.filter((c) => c.id !== target.id)).slice(0, 3);
+    const distractors = pickDistractors(target, allCards, 3);
     const four = shuffle([target, ...distractors]);
     const lanes = [6, 29, 52, 75];
     const offsets = shuffle([0, 7, 13, 4]);
@@ -178,7 +180,7 @@ export function VocabExtraGames({
   // --- Game 7: Falling Hanzi Rain ---
   const [rain, setRain] = useState<RainState>(() => buildRainWave());
   const [rainProgress, setRainProgress] = useState(0); // 0..76
-  const [rainHearts, setRainHearts] = useState(3);
+  const [rainHearts, setRainHearts] = useState(maxHearts);
   const [rainCaught, setRainCaught] = useState(0);
   const [rainFlash, setRainFlash] = useState<"hit" | "miss" | null>(null);
   const [rainGameOver, setRainGameOver] = useState(false);
@@ -195,7 +197,7 @@ export function VocabExtraGames({
     } else if (mode === "rain") {
       setRain(buildRainWave());
       setRainProgress(0);
-      setRainHearts(3);
+      setRainHearts(maxHearts);
       setRainCaught(0);
       setRainFlash(null);
       setRainGameOver(false);
@@ -564,7 +566,7 @@ export function VocabExtraGames({
       {/* Top Target Banner + Hearts */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          {[0, 1, 2].map((i) => (
+          {Array.from({ length: maxHearts }, (_, i) => i).map((i) => (
             <Heart
               key={i}
               className={`h-5 w-5 transition ${
@@ -621,7 +623,7 @@ export function VocabExtraGames({
               onClick={() => {
                 setRain(buildRainWave());
                 setRainProgress(0);
-                setRainHearts(3);
+                setRainHearts(maxHearts);
                 setRainCaught(0);
                 setRainFlash(null);
                 setRainGameOver(false);

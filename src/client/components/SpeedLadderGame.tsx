@@ -14,6 +14,7 @@ import type { VocabCard } from "../../shared/types";
 import type { GameCardStatus, GameDeckCard } from "../lib/gameDeck";
 import { buildGameSessionDeck, sessionStatusLabel } from "../lib/gameDeck";
 import { speakChinese } from "../lib/speechEngine";
+import { pickDistractors } from "../lib/distractors";
 
 const INITIAL_LIMIT_MS = 8000;
 const MIN_LIMIT_MS = 2000;
@@ -48,7 +49,7 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 function makeOptions(target: GameDeckCard, allCards: VocabCard[]): VocabCard[] {
-  const distractors = shuffle(allCards.filter((card) => card.id !== target.id)).slice(0, 3);
+  const distractors = pickDistractors(target, allCards, 3);
   return shuffle([target, ...distractors]);
 }
 

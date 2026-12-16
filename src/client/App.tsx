@@ -8,8 +8,9 @@ import {
   Flame,
   Gamepad2,
   GraduationCap,
-  LayoutGrid,
   Layers,
+  Map as MapIcon,
+  User,
   LogIn,
   MessageSquare,
   Mic,
@@ -17,7 +18,6 @@ import {
   PenTool,
   Sparkles,
   Sun,
-  X,
 } from "lucide-react";
 import type {
   AppTab,
@@ -42,12 +42,21 @@ import type { VoiceAssessmentSummary } from "./components/VoiceAssessmentRunner"
 import type { GrammarProgressPatch } from "./components/GrammarStudio";
 import { VOCAB_CARDS } from "../shared/curriculum";
 import {
+  computePath,
+  getCardById,
+  getDueCardIds,
+  getLessonById,
+  getStageById,
+  type PathHsk,
+} from "../shared/pathPlan";
+import {
   calculateNextSRS,
   loadProgress,
   recordLessonCompleted,
   recordPronunciationSession,
   recordToneDrill,
   saveProgress,
+  recordPathItemDone,
 } from "./lib/progressStore";
 import {
   fetchCurrentSession,
@@ -62,6 +71,8 @@ import HskRoadmapBar from "./components/HskRoadmapBar";
 import PwaInstallAndStatus from "./components/PwaInstallAndStatus";
 import DailyReminderToggle from "./components/DailyReminderToggle";
 
+const PathHome = lazy(() => import("./components/PathHome"));
+const LessonSession = lazy(() => import("./components/LessonSession"));
 const DashboardAndLessons = lazy(() => import("./components/DashboardAndLessons"));
 const VocabGameStudio = lazy(() => import("./components/VocabGameStudio"));
 const PronunciationCoach = lazy(() => import("./components/PronunciationCoach"));
@@ -86,6 +97,13 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
+  {
+    id: "path",
+    label: "Lộ trình",
+    shortLabel: "Lộ trình",
+    pageTitle: "Lộ trình học theo Chặng & Bài",
+    icon: MapIcon,
+  },
   {
     id: "flashcards",
     label: "Từ vựng",
@@ -144,15 +162,32 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: "dashboard",
-    label: "Lộ trình",
-    shortLabel: "Lộ trình",
-    pageTitle: "Lộ trình tự học HSK & Hồ sơ",
+    label: "Hồ sơ",
+    shortLabel: "Hồ sơ",
+    pageTitle: "Hồ sơ, mục tiêu & thống kê",
     icon: Compass,
   },
 ];
 
+interface NavGroup {
+  id: string;
+  label: string;
+  icon: typeof Compass;
+  tabs: AppTab[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  { id: "learn", label: "Học", icon: MapIcon, tabs: ["path", "grammar", "read", "write"] },
+  { id: "play", label: "Chơi", icon: Gamepad2, tabs: ["games"] },
+  { id: "speak", label: "Nói", icon: Mic, tabs: ["speak", "tones", "roleplay"] },
+  { id: "review", label: "Ôn", icon: Layers, tabs: ["flashcards"] },
+  { id: "me", label: "Tôi", icon: User, tabs: ["dashboard"] },
+];
+
+type SessionState = { kind: "lesson" | "boss"; id: string } | null;
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<AppTab>("flashcards");
+  const [activeTab, setActiveTab] = useState<AppTab>("path");
   const [speakMode, setSpeakMode] = useState<SpeakStudioMode>("sentences");
   const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
   const progressRef = useRef<UserProgress>(progress);
@@ -165,7 +200,7 @@ export default function App() {
   const [showPlacementModal, setShowPlacementModal] = useState(false);
   const [showWeakSpotModal, setShowWeakSpotModal] = useState(false);
   const [showAccountSettingsModal, setShowAccountSettingsModal] = useState(false);
-  const [showMobileMore, setShowMobileMore] = useState(false);
+  const [session, setSession] = useState<SessionState>(null);
   const [writeChar, setWriteChar] = useState<string>("好");
   const [toastMessage, setToastMessage] = useState<string>("");
   const [darkMode, setDarkMode] = useState<boolean>(() => {
@@ -281,6 +316,32 @@ export default function App() {
     };
   }, [authUser]);
 
+  const flushTimerRef = useRef<number | undefined>(undefined);
+  const pendingFlushRef = useRef(false);
+  const persistRef = useRef<(p: UserProgress) => void>(() => {});
+
+  // Ghi nốt phần tiến độ còn chờ khi người dùng rời hoặc ẩn trang.
+  useEffect(() => {
+    const flushNow = () => {
+      if (!pendingFlushRef.current) return;
+      pendingFlushRef.current = false;
+      if (flushTimerRef.current !== undefined) {
+        window.clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = undefined;
+      }
+      persistRef.current(progressRef.current);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flushNow();
+    };
+    window.addEventListener("pagehide", flushNow);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flushNow);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
   const updateProgress = (
     updater: (prev: UserProgress) => UserProgress,
     toast?: string,
@@ -289,11 +350,34 @@ export default function App() {
     const next = updater(progressRef.current);
     progressRef.current = next;
     setProgress(next);
-    saveProgress(next, authUser?.id);
 
     if (toast) {
       setToastMessage(toast);
     }
+
+    // Không ghi và đồng bộ cả khối tiến độ cho từng thay đổi nhỏ: gộp các cập nhật
+    // liên tiếp (ví dụ 1 câu đúng trong game gọi nhiều hàm) thành một lần ghi.
+    if (!activity) {
+      pendingFlushRef.current = true;
+      if (flushTimerRef.current !== undefined) window.clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = window.setTimeout(() => {
+        flushTimerRef.current = undefined;
+        if (!pendingFlushRef.current) return;
+        pendingFlushRef.current = false;
+        persistRef.current(progressRef.current);
+      }, 700);
+      return;
+    }
+    if (flushTimerRef.current !== undefined) {
+      window.clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = undefined;
+    }
+    pendingFlushRef.current = false;
+    persistProgress(next, activity);
+  };
+
+  const persistProgress = (next: UserProgress, activity?: ActivityPayload) => {
+    saveProgress(next, authUser?.id);
 
     if (authUser) {
       if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -327,6 +411,8 @@ export default function App() {
     }
   };
 
+  persistRef.current = persistProgress;
+
   const handleAuthenticated = (
     user: AuthUser,
     userProgress: UserProgress,
@@ -343,6 +429,11 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    if (pendingFlushRef.current) {
+      pendingFlushRef.current = false;
+      if (flushTimerRef.current !== undefined) window.clearTimeout(flushTimerRef.current);
+      persistRef.current(progressRef.current);
+    }
     await logoutUserAccount();
     const guestProg = loadProgress(null);
     setAuthUser(null);
@@ -799,6 +890,84 @@ export default function App() {
     setActiveTab(recommendedTab);
   };
 
+  const activeGroup = NAV_GROUPS.find((g) => g.tabs.includes(activeTab));
+  const handleSelectGroup = (group: NavGroup) => {
+    if (!group.tabs.includes(activeTab)) setActiveTab(group.tabs[0]);
+  };
+
+  const pathLevel: PathHsk =
+    progress.pathLevel ?? (activeHskLevel >= 1 ? (activeHskLevel as PathHsk) : 1);
+  const handleChangePathLevel = (lvl: PathHsk) => {
+    updateProgress((prev) => ({ ...prev, pathLevel: lvl }));
+  };
+
+  const pathSnapshot = computePath(pathLevel, progress.srs, progress.pathDoneIds ?? []);
+  const currentLesson = pathSnapshot.current;
+  const currentLessonCards = currentLesson
+    ? currentLesson.cardIds
+        .map((id) => getCardById(id))
+        .filter((c): c is NonNullable<typeof c> => !!c)
+    : undefined;
+  const currentLessonTitle = currentLesson
+    ? `Bài ${currentLesson.number} · ${currentLesson.title}`
+    : undefined;
+
+  const sessionProps = (() => {
+    if (!session) return null;
+    const close = () => setSession(null);
+    if (session.kind === "lesson") {
+      const lesson = getLessonById(session.id);
+      if (!lesson) return null;
+      const cards = lesson.cardIds.map((id) => getCardById(id)).filter((c): c is NonNullable<typeof c> => !!c);
+      const lessonSet = new Set(lesson.cardIds);
+      const dueCards = getDueCardIds(progress.srs)
+        .filter((id) => !lessonSet.has(id))
+        .map((id) => getCardById(id))
+        .filter((c): c is NonNullable<typeof c> => !!c);
+      return {
+        mode: "lesson" as const,
+        title: `Bài ${lesson.number} · ${lesson.title}`,
+        subtitle: `HSK ${lesson.hsk} · Chặng ${lesson.stageNumber}`,
+        cards,
+        dueCards,
+        pool: VOCAB_CARDS.filter((c) => c.hsk === lesson.hsk),
+        onRate: handleRateCard,
+        onClose: close,
+        onFinish: () => {
+          updateProgress(
+            (prev) => recordPathItemDone(prev, lesson.id, 30),
+            `Xong Bài ${lesson.number}! +30 XP`
+          );
+          close();
+        },
+      };
+    }
+    const stage = getStageById(session.id);
+    if (!stage) return null;
+    const stageCards = stage.lessons
+      .flatMap((l) => l.cardIds)
+      .map((id) => getCardById(id))
+      .filter((c): c is NonNullable<typeof c> => !!c);
+    const bossCards = [...stageCards].sort(() => Math.random() - 0.5).slice(0, 15);
+    return {
+      mode: "boss" as const,
+      title: `Boss chặng ${stage.number}`,
+      subtitle: `HSK ${stage.hsk} · ${stage.title}`,
+      cards: bossCards,
+      dueCards: [],
+      pool: stageCards,
+      onRate: handleRateCard,
+      onClose: close,
+      onFinish: () => {
+        updateProgress(
+          (prev) => recordPathItemDone(prev, stage.bossId, 60),
+          `Hạ Boss chặng ${stage.number}! +60 XP`
+        );
+        close();
+      },
+    };
+  })();
+
   const handleNavigate = (tab: AppTab, nextSpeakMode?: SpeakStudioMode) => {
     if (nextSpeakMode) setSpeakMode(nextSpeakMode);
     setActiveTab(tab);
@@ -983,7 +1152,7 @@ export default function App() {
           <div className="flex shrink-0 items-center">
             <button
               type="button"
-              onClick={() => setActiveTab("flashcards")}
+              onClick={() => setActiveTab("path")}
               className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl text-left transition hover:opacity-90"
             >
               <span
@@ -1007,38 +1176,6 @@ export default function App() {
             </button>
           </div>
 
-          <nav aria-label="Điều hướng chính" className="hidden lg:block">
-            <ul className="flex items-center gap-0.5 xl:gap-1">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      aria-current={isActive ? "page" : undefined}
-                      onClick={() => setActiveTab(item.id)}
-                      className={`relative flex items-center gap-1 whitespace-nowrap rounded-xl px-1.5 py-2 text-xs font-semibold transition xl:gap-1.5 xl:px-2 ${
-                        isActive
-                          ? "bg-[#4F46E5] text-white shadow-sm"
-                          : "text-[#464D59] hover:bg-black/5 hover:text-[#181A1F]"
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="2xl:hidden">{item.shortLabel}</span>
-                      <span className="hidden 2xl:inline">{item.label}</span>
-                      {isActive && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-x-2 -bottom-2.5 h-0.5 rounded-full bg-[#06B6D4]"
-                        />
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
 
           {/* Compact Gamification Stats + User Account Pill + Theme Toggle */}
           <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-bold">
@@ -1110,12 +1247,16 @@ export default function App() {
       </header>
 
       {/* Global Focused HSK Roadmap Bar (1-tap lock HSK 1/2/3 across every tab + live progress %) */}
-      <HskRoadmapBar
-        activeHskLevel={activeHskLevel}
-        progress={progress}
-        onChangeHskLevel={handleChangeGlobalHskLevel}
-        onNavigateTab={setActiveTab}
-      />
+      {activeTab !== "path" && (
+        <div className="lg:pl-56">
+          <HskRoadmapBar
+            activeHskLevel={activeHskLevel}
+            progress={progress}
+            onChangeHskLevel={handleChangeGlobalHskLevel}
+            onNavigateTab={setActiveTab}
+          />
+        </div>
+      )}
 
       {/* Centralized Polite Live Region Toast */}
       <div
@@ -1131,8 +1272,32 @@ export default function App() {
       </div>
 
       {/* Main Content Landmark */}
-      <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-3 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 lg:pb-12">
+      <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-3 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 lg:pb-12 lg:pl-[17rem]">
         <PwaInstallAndStatus isOnline={isOnline} syncStatus={syncStatus} />
+        {activeGroup && activeGroup.tabs.length > 1 && (
+          <div className="mb-4 flex flex-wrap gap-1.5" role="tablist" aria-label={`Mục ${activeGroup.label}`}>
+            {activeGroup.tabs.map((tabId) => {
+              const item = NAV_ITEMS.find((n) => n.id === tabId)!;
+              const active = activeTab === tabId;
+              return (
+                <button
+                  key={tabId}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tabId)}
+                  className={`min-h-[40px] rounded-full px-4 text-sm font-extrabold transition ${
+                    active
+                      ? "bg-[#181A1F] text-white"
+                      : "bg-white text-[#464D59] ring-1 ring-black/10 hover:bg-black/5"
+                  }`}
+                >
+                  {item.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+        )}
         {activeTab === "dashboard" && <DailyReminderToggle />}
         <Suspense
           fallback={
@@ -1141,6 +1306,18 @@ export default function App() {
             </div>
           }
         >
+          {activeTab === "path" && (
+            <PathHome
+              progress={progress}
+              level={pathLevel}
+              onChangeLevel={handleChangePathLevel}
+              onStartLesson={(id) => setSession({ kind: "lesson", id })}
+              onStartBoss={(id) => setSession({ kind: "boss", id })}
+              onNavigate={handleNavigate}
+              onOpenPlacementTest={() => setShowPlacementModal(true)}
+              onOpenWeakSpots={() => setShowWeakSpotModal(true)}
+            />
+          )}
           {activeTab === "dashboard" && (
             <DashboardAndLessons
               progress={progress}
@@ -1194,6 +1371,8 @@ export default function App() {
           )}
           {activeTab === "games" && (
             <VocabGameStudio
+              lessonCards={currentLessonCards}
+              lessonTitle={currentLessonTitle}
               globalHskLevel={activeHskLevel}
               cards={VOCAB_CARDS}
               srsState={progress.srs}
@@ -1292,7 +1471,7 @@ export default function App() {
 
       {/* Footer */}
       <footer className="hidden border-t border-black/8 bg-[#F3EEE5]/60 py-5 lg:block">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-6 text-xs text-[#5A616E]">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-6 text-xs text-[#5A616E] lg:pl-[17rem]">
           <p>
             <strong className="font-semibold text-[#181A1F]">HánNgữ Speak (汉语说)</strong> ·
             Tự học tiếng Trung HSK 1–3 &amp; Chấm phát âm chuẩn thanh điệu
@@ -1301,133 +1480,73 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Mobile "More" Drawer Sheet for secondary tabs + quick tools */}
-      {showMobileMore && (
-        <div
-          className="fixed inset-0 z-40 flex items-end bg-black/45 backdrop-blur-xs lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Mở rộng các phòng học"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowMobileMore(false);
-          }}
-        >
-          <div className="w-full rounded-t-3xl border-t border-black/10 bg-[#FAF8F4] px-4 pt-4 pb-6 shadow-2xl">
-            <div className="mb-3 flex items-center justify-between">
-              <p className="text-sm font-extrabold text-[#181A1F]">Phòng học &amp; Công cụ khác</p>
-              <button
-                type="button"
-                onClick={() => setShowMobileMore(false)}
-                aria-label="Đóng menu mở rộng"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#5A616E] ring-1 ring-black/10"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              {(["read", "dashboard", "tones", "write", "roleplay"] as AppTab[]).map((tabId) => {
-                const item = NAV_ITEMS.find((n) => n.id === tabId)!;
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setShowMobileMore(false);
-                    }}
-                    className={`flex min-h-[54px] items-center gap-2.5 rounded-2xl border p-3 text-left text-[13px] font-bold transition ${
-                      isActive
-                        ? "border-[#4F46E5] bg-[#EEF2FF] text-[#4338CA]"
-                        : "border-black/8 bg-white text-[#181A1F]"
-                    }`}
-                  >
-                    <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-2.5 border-t border-black/8 pt-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileMore(false);
-                  setShowPlacementModal(true);
-                }}
-                className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl bg-[#1E3A5F] px-3 py-2 text-[13px] font-bold text-white"
-              >
-                <Compass className="h-4 w-4" aria-hidden="true" />
-                Test đầu vào
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileMore(false);
-                  setShowWeakSpotModal(true);
-                }}
-                className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl border border-[#D93829]/30 bg-[#FDECEB] px-3 py-2 text-[13px] font-bold text-[#A12317]"
-              >
-                <AlertCircle className="h-4 w-4" aria-hidden="true" />
-                Sổ lỗi sai ({progress.weakSpots?.length ?? 0})
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* Session overlay: buổi học / Boss chặng */}
+      {sessionProps && (
+        <Suspense fallback={null}>
+          <LessonSession {...sessionProps} />
+        </Suspense>
       )}
 
-      {/* Mobile Bottom Navigation (5 native-app slots: Từ vựng · Phát âm · Trò chơi · Ngữ pháp · Thêm) */}
+      {/* Desktop sidebar */}
+      <nav
+        aria-label="Điều hướng chính"
+        className="fixed top-[57px] bottom-0 left-0 z-20 hidden w-56 flex-col gap-1 border-r border-black/8 bg-[#FAF8F4] p-3 lg:flex"
+      >
+        {NAV_GROUPS.map((group) => {
+          const Icon = group.icon;
+          const isActive = activeGroup?.id === group.id;
+          return (
+            <button
+              key={group.id}
+              type="button"
+              aria-current={isActive ? "page" : undefined}
+              onClick={() => handleSelectGroup(group)}
+              className={`flex min-h-[48px] items-center gap-3 rounded-2xl px-4 text-left text-base font-extrabold transition ${
+                isActive ? "bg-[#4F46E5] text-white shadow-sm" : "text-[#464D59] hover:bg-black/5"
+              }`}
+            >
+              <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+              {group.label}
+            </button>
+          );
+        })}
+        <div className="mt-auto flex flex-col gap-2 border-t border-black/8 pt-3">
+          <button
+            type="button"
+            onClick={() => setShowWeakSpotModal(true)}
+            className="flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#FDECEB] px-4 text-left text-sm font-extrabold text-[#A12317]"
+          >
+            <AlertCircle className="h-4 w-4" aria-hidden="true" />
+            Sổ lỗi sai ({progress.weakSpots?.length ?? 0})
+          </button>
+        </div>
+      </nav>
+
+      {/* Mobile bottom navigation: 5 nhóm */}
       <nav
         aria-label="Điều hướng di động"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-black/10 bg-[#FAF8F4]/95 pb-[max(0.25rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden"
       >
         <ul className="grid grid-cols-5 items-center px-1 py-1.5">
-          {(["flashcards", "speak", "games", "grammar"] as AppTab[]).map((tabId) => {
-            const item = NAV_ITEMS.find((n) => n.id === tabId)!;
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
+          {NAV_GROUPS.map((group) => {
+            const Icon = group.icon;
+            const isActive = activeGroup?.id === group.id;
             return (
-              <li key={item.id}>
+              <li key={group.id}>
                 <button
                   type="button"
                   aria-current={isActive ? "page" : undefined}
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    setShowMobileMore(false);
-                  }}
+                  onClick={() => handleSelectGroup(group)}
                   className={`flex min-h-[54px] w-full flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-bold transition ${
-                    isActive
-                      ? "bg-[#4F46E5]/12 text-[#4338CA]"
-                      : "text-[#5A616E]"
+                    isActive ? "bg-[#4F46E5]/12 text-[#4338CA]" : "text-[#5A616E]"
                   }`}
                 >
                   <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{item.shortLabel}</span>
+                  <span className="truncate">{group.label}</span>
                 </button>
               </li>
             );
           })}
-          <li>
-            <button
-              type="button"
-              aria-expanded={showMobileMore}
-              onClick={() => setShowMobileMore((v) => !v)}
-              className={`flex min-h-[54px] w-full flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-bold transition ${
-                showMobileMore ||
-                activeTab === "read" ||
-                activeTab === "dashboard" ||
-                activeTab === "tones" ||
-                activeTab === "write" ||
-                activeTab === "roleplay"
-                  ? "bg-[#181A1F] text-white"
-                  : "text-[#5A616E]"
-              }`}
-            >
-              <LayoutGrid className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span>Thêm</span>
-            </button>
-          </li>
         </ul>
       </nav>
     </div>

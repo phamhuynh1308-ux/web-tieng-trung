@@ -1,11 +1,11 @@
-/* HánNgữ Speak PWA Service Worker (v23.0)
+/* HánNgữ Speak PWA Service Worker (v24.0)
  * - App Shell & static assets: Cache-first / Stale-while-revalidate for full offline learning
  * - Audio (/audio/*.mp3 and /api/tts?...): Cache-first with LRU-style cap so heard Mandarin audio works offline
  * - API calls (except /api/tts): Network-first (never serve stale auth/progress)
  * - Web Push notifications: Display daily Streak reminder & focus/open app on click
  */
 
-const SHELL_CACHE = "hanngu-shell-v23";
+const SHELL_CACHE = "hanngu-shell-v24";
 const AUDIO_CACHE = "hanngu-audio-v23";
 const MAX_CACHED_AUDIO = 450;
 

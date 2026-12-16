@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { VocabCard } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import { pickDistractors } from "../lib/distractors";
 
 export type MoreGameMode = "bubbles" | "scramble" | "blitz";
 
@@ -23,6 +24,8 @@ export interface VocabMoreGamesProps {
   getCardStatus: (cardId: string) => "wrong" | "mastered" | "new";
   onCorrect: (card: VocabCard, xp: number, label: string) => void;
   onWrong: (card: VocabCard) => void;
+  /** Có "Trái tim dự phòng" từ cửa hàng. */
+  bonusLife?: boolean;
 }
 
 function shuffle<T>(arr: T[]): T[] {
@@ -106,10 +109,12 @@ export function VocabMoreGames({
   getCardStatus,
   onCorrect,
   onWrong,
+  bonusLife,
 }: VocabMoreGamesProps) {
+  const maxHearts = bonusLife ? 4 : 3;
   const buildBubbleWave = (excludeId?: string): BubbleWave => {
     const target = pickSmartCard(pool, allCards, getCardStatus, excludeId);
-    const distractors = shuffle(allCards.filter((c) => c.id !== target.id)).slice(0, 3);
+    const distractors = pickDistractors(target, allCards, 3);
     const four = shuffle([target, ...distractors]);
     const lanes = [5, 28, 51, 74];
     const colors = shuffle(FLOATING_COLORS);
@@ -157,14 +162,14 @@ export function VocabMoreGames({
 
   const buildBlitzRound = (excludeId?: string): BlitzRound => {
     const target = pickSmartCard(pool, allCards, getCardStatus, excludeId);
-    const distractors = shuffle(allCards.filter((c) => c.id !== target.id)).slice(0, 3);
+    const distractors = pickDistractors(target, allCards, 3);
     return { target, options: shuffle([target, ...distractors]) };
   };
 
   // --- Game 8: 60 FPS Floating Bubble Pop ---
   const [wave, setWave] = useState<BubbleWave>(() => buildBubbleWave());
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [bubbleHearts, setBubbleHearts] = useState(3);
+  const [bubbleHearts, setBubbleHearts] = useState(maxHearts);
   const [bubblePopped, setBubblePopped] = useState(0);
   const [bubbleFlash, setBubbleFlash] = useState<"hit" | "miss" | null>(null);
   const [bubbleOver, setBubbleOver] = useState(false);
@@ -196,7 +201,7 @@ export function VocabMoreGames({
     if (mode === "bubbles") {
       setWave(buildBubbleWave());
       setElapsedSec(0);
-      setBubbleHearts(3);
+      setBubbleHearts(maxHearts);
       setBubblePopped(0);
       setBubbleFlash(null);
       setBubbleOver(false);
@@ -387,7 +392,7 @@ export function VocabMoreGames({
       <div className="studio-card flex min-h-[70dvh] flex-col justify-between gap-3 rounded-3xl p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            {[0, 1, 2].map((i) => (
+            {Array.from({ length: maxHearts }, (_, i) => i).map((i) => (
               <Heart
                 key={i}
                 className={`h-5 w-5 ${
@@ -440,7 +445,7 @@ export function VocabMoreGames({
                 onClick={() => {
                   setWave(buildBubbleWave());
                   setElapsedSec(0);
-                  setBubbleHearts(3);
+                  setBubbleHearts(maxHearts);
                   setBubblePopped(0);
                   setBubbleFlash(null);
                   setBubbleOver(false);

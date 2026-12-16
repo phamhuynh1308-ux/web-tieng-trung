@@ -297,6 +297,10 @@ export interface UserProgress {
   weakSpots?: WeakSpotItem[];
   placedLevel?: 0 | 1 | 2 | 3;
   activeHskLevel?: 0 | 1 | 2 | 3 | 4;
+  /** Lộ trình theo Chặng/Bài: id bài (p1-3) và boss chặng (boss-p1-s1) đã hoàn thành. */
+  pathDoneIds?: string[];
+  /** Cấp HSK đang xem trên bản đồ lộ trình. */
+  pathLevel?: 1 | 2 | 3 | 4;
   completedSentenceIds?: string[];
   completedDialogueIds?: string[];
   completedStoryIds?: string[];
@@ -487,6 +491,7 @@ export interface UserRoadmapAnalytics {
 }
 
 export type AppTab =
+  | "path"
   | "dashboard"
   | "games"
   | "speak"

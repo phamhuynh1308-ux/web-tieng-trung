@@ -19,6 +19,7 @@ import {
   playSfxTick,
   playSfxVictory,
 } from "../lib/gameSfx";
+import { pickDistractors } from "../lib/distractors";
 
 export type ProGameMode = "boss" | "shooter" | "wheel";
 
@@ -30,6 +31,8 @@ interface VocabArcadeProGamesProps {
   getCardStatus: (id: string) => "wrong" | "mastered" | "new";
   onCorrect: (card: VocabCard, xp: number, msg: string) => void;
   onWrong: (card: VocabCard) => void;
+  /** Có "Trái tim dự phòng" từ cửa hàng: thêm 1 mạng khi bắt đầu. */
+  bonusLife?: boolean;
 }
 
 function shuffle<T>(arr: T[]): T[] {
@@ -86,17 +89,92 @@ function getPrimaryToneIndex(card: VocabCard): { idx: number; tone: 1 | 2 | 3 | 
   return { idx: 0, tone: 1 };
 }
 
+interface BossQuestion {
+  kind: "tone" | "listen" | "pair";
+  /** Âm tiết được hỏi (-1 khi hỏi cả dãy thanh). */
+  idx: number;
+  answerTone: 1 | 2 | 3 | 4;
+  options?: { key: string; label: string }[];
+  answerKey?: string;
+}
+
+function toneLabel(tones: number[]): string {
+  return tones.map((t) => (t >= 1 && t <= 4 ? String(t) : "·")).join(" + ");
+}
+
+function buildBossQuestion(card: VocabCard): BossQuestion {
+  const chars = Array.from(card.hanzi);
+  const tones = card.tones ?? [];
+  const aligned = tones.length === chars.length && chars.length > 0;
+  const live = aligned
+    ? tones.map((t, i) => (t >= 1 && t <= 4 ? i : -1)).filter((i) => i >= 0)
+    : [];
+  const fallback = getPrimaryToneIndex(card);
+  const roll = Math.random();
+
+  if (aligned && chars.length >= 2 && chars.length <= 3 && live.length >= 2 && roll < 0.3) {
+    const answerKey = tones.join("-");
+    const seen = new Set<string>([answerKey]);
+    const variants: number[][] = [];
+    let guard = 0;
+    while (variants.length < 3 && guard < 60) {
+      guard += 1;
+      const v: number[] = [...tones];
+      const changes = guard % 3 === 0 && live.length > 1 ? 2 : 1;
+      for (let c = 0; c < changes; c += 1) {
+        const pos = live[Math.floor(Math.random() * live.length)];
+        const choices = [1, 2, 3, 4].filter((t) => t !== tones[pos]);
+        v[pos] = choices[Math.floor(Math.random() * choices.length)];
+      }
+      const key = v.join("-");
+      if (!seen.has(key)) {
+        seen.add(key);
+        variants.push(v);
+      }
+    }
+    const options = shuffle<number[]>([[...tones], ...variants]).map((v) => ({
+      key: v.join("-"),
+      label: toneLabel(v),
+    }));
+    return { kind: "pair", idx: -1, answerTone: fallback.tone, options, answerKey };
+  }
+
+  if (live.length > 0) {
+    const kind: BossQuestion["kind"] = roll < 0.55 ? "listen" : "tone";
+    const idx = kind === "listen" ? live[0] : live[Math.floor(Math.random() * live.length)];
+    return { kind, idx, answerTone: tones[idx] as 1 | 2 | 3 | 4 };
+  }
+  return {
+    kind: roll < 0.55 ? "listen" : "tone",
+    idx: fallback.idx,
+    answerTone: fallback.tone,
+  };
+}
+
+/** Ghi chú biến điệu thanh 3 + thanh 3. */
+function sandhiNote(card: VocabCard): string {
+  const t = card.tones ?? [];
+  for (let i = 0; i < t.length - 1; i += 1) {
+    if (t[i] === 3 && t[i + 1] === 3) {
+      return " · Hai thanh 3 liền nhau: chữ trước đọc như thanh 2 (viết vẫn là thanh 3).";
+    }
+  }
+  return "";
+}
+
 function ToneBossBattleGame({
   pool,
   autoAudio,
   getCardStatus,
   onCorrect,
   onWrong,
+  bonusLife,
 }: Omit<VocabArcadeProGamesProps, "mode" | "allCards">) {
+  const maxHero = bonusLife ? 4 : 3;
   const [bossStage, setBossStage] = useState(0);
   const boss = BOSS_ROSTER[bossStage % BOSS_ROSTER.length];
   const [bossHp, setBossHp] = useState(boss.maxHp);
-  const [heroHp, setHeroHp] = useState(3);
+  const [heroHp, setHeroHp] = useState(maxHero);
   const [combo, setCombo] = useState(0);
   const [currentCard, setCurrentCard] = useState<VocabCard>(() =>
     pickWeightedCard(pool, getCardStatus)
@@ -107,11 +185,12 @@ function ToneBossBattleGame({
   } | null>(null);
   const [locked, setLocked] = useState(false);
 
-  const primary = useMemo(() => getPrimaryToneIndex(currentCard), [currentCard]);
+  const question = useMemo(() => buildBossQuestion(currentCard), [currentCard]);
   const chars = useMemo(() => Array.from(currentCard.hanzi), [currentCard.hanzi]);
 
   useEffect(() => {
-    if (autoAudio && bossHp > 0 && heroHp > 0 && currentCard) {
+    // Chỉ tự phát âm trước khi trả lời ở dạng "Nghe rồi chọn thanh".
+    if (autoAudio && question.kind === "listen" && bossHp > 0 && heroHp > 0 && currentCard) {
       void speakChinese(currentCard.hanzi, 0.95);
     }
   }, [currentCard.id, autoAudio, bossHp, heroHp]);
@@ -121,7 +200,7 @@ function ToneBossBattleGame({
     const nextBoss = BOSS_ROSTER[nextStage % BOSS_ROSTER.length];
     setBossStage(nextStage);
     setBossHp(nextBoss.maxHp);
-    setHeroHp(3);
+    setHeroHp(maxHero);
     setLastEffect(null);
     setLocked(false);
     setCurrentCard(pickWeightedCard(pool, getCardStatus, currentCard.id));
@@ -129,18 +208,19 @@ function ToneBossBattleGame({
 
   const handleRestartBoss = () => {
     setBossHp(boss.maxHp);
-    setHeroHp(3);
+    setHeroHp(maxHero);
     setCombo(0);
     setLastEffect(null);
     setLocked(false);
     setCurrentCard(pickWeightedCard(pool, getCardStatus, currentCard.id));
   };
 
-  const handleAttack = (pickedTone: 1 | 2 | 3 | 4) => {
+  const resolveAnswer = (isCorrect: boolean, answerText: string) => {
     if (locked || bossHp <= 0 || heroHp <= 0) return;
     setLocked(true);
+    const note = sandhiNote(currentCard);
 
-    if (pickedTone === primary.tone) {
+    if (isCorrect) {
       const nextCombo = combo + 1;
       const isSuper = nextCombo >= 3;
       const dmg = isSuper ? 35 : 20;
@@ -149,27 +229,28 @@ function ToneBossBattleGame({
       setBossHp(nextBossHp);
       setLastEffect({
         type: isSuper ? "super" : "hit",
-        text: isSuper ? `⚡ SIÊU ĐÒN -${dmg} HP!` : `💥 ĐÒN CHUẨN -${dmg} HP`,
+        text: `${isSuper ? "⚡ SIÊU ĐÒN" : "💥 ĐÒN CHUẨN"} -${dmg} HP · ${currentCard.hanzi} (${currentCard.pinyin})${note}`,
       });
+      if (autoAudio) void speakChinese(currentCard.hanzi, 0.9);
       if (nextBossHp <= 0) {
         playSfxVictory();
         onCorrect(
           currentCard,
           25,
-          `Hạ gục ${boss.name}! Thanh ${primary.tone} (${currentCard.pinyin}) · +25 XP`
+          `Hạ gục ${boss.name}! ${answerText} (${currentCard.pinyin}) · +25 XP`
         );
       } else {
         playSfxBossHit(isSuper);
         onCorrect(
           currentCard,
           isSuper ? 12 : 8,
-          `${isSuper ? "Siêu đòn " : ""}Thanh ${primary.tone}: ${currentCard.hanzi} (${currentCard.pinyin})`
+          `${isSuper ? "Siêu đòn " : ""}${answerText}: ${currentCard.hanzi} (${currentCard.pinyin})`
         );
         window.setTimeout(() => {
           setCurrentCard(pickWeightedCard(pool, getCardStatus, currentCard.id));
           setLastEffect(null);
           setLocked(false);
-        }, 520);
+        }, note ? 1500 : 620);
       }
     } else {
       setCombo(0);
@@ -177,7 +258,7 @@ function ToneBossBattleGame({
       setHeroHp(nextHeroHp);
       setLastEffect({
         type: "miss",
-        text: `Boss phản đòn! Đáp án: Thanh ${primary.tone} (${currentCard.pinyin})`,
+        text: `Boss phản đòn! Đáp án: ${answerText} (${currentCard.pinyin})${note}`,
       });
       onWrong(currentCard);
       if (autoAudio) void speakChinese(currentCard.hanzi, 0.8);
@@ -186,9 +267,17 @@ function ToneBossBattleGame({
           setCurrentCard(pickWeightedCard(pool, getCardStatus, currentCard.id));
           setLastEffect(null);
           setLocked(false);
-        }, 1050);
+        }, note ? 2000 : 1350);
       }
     }
+  };
+
+  const handleAttack = (pickedTone: 1 | 2 | 3 | 4) => {
+    resolveAnswer(pickedTone === question.answerTone, `Thanh ${question.answerTone}`);
+  };
+
+  const handlePair = (key: string) => {
+    resolveAnswer(key === question.answerKey, `Dãy thanh ${toneLabel(currentCard.tones ?? [])}`);
   };
 
   const bossHpPct = Math.round((bossHp / boss.maxHp) * 100);
@@ -264,7 +353,7 @@ function ToneBossBattleGame({
           </div>
 
           <div className="flex items-center gap-1 rounded-full bg-black/20 px-3 py-1.5">
-            {[1, 2, 3].map((h) => (
+            {Array.from({ length: maxHero }, (_, i) => i + 1).map((h) => (
               <Heart
                 key={h}
                 className={`h-4 w-4 ${
@@ -312,26 +401,43 @@ function ToneBossBattleGame({
         )}
 
         <p className="text-xs font-bold text-[#5A616E]">
-          Chữ được tô nổi đọc theo <strong className="text-[#4F46E5]">Thanh mấy</strong>?
+          {question.kind === "pair" ? (
+            <>
+              Chọn <strong className="text-[#4F46E5]">dãy thanh</strong> đúng của cả từ
+            </>
+          ) : question.kind === "listen" ? (
+            <>
+              Nghe Boss đọc, rồi chọn <strong className="text-[#4F46E5]">thanh của chữ được tô</strong>
+              {" "}(chữ ẩn đến khi bạn trả lời)
+            </>
+          ) : (
+            <>
+              Chữ được tô nổi đọc theo <strong className="text-[#4F46E5]">Thanh mấy</strong>?
+            </>
+          )}
         </p>
 
         <div className="mt-2 flex items-center justify-center gap-1.5" lang="zh-Hans">
-          {chars.map((ch, idx) => (
-            <span
-              key={`${currentCard.id}-${idx}`}
-              className={`font-hanzi text-5xl font-extrabold sm:text-6xl ${
-                idx === primary.idx
-                  ? "rounded-2xl bg-[#EEF2FF] px-3 py-1 text-[#4338CA] ring-2 ring-[#4F46E5]"
-                  : "text-[#181A1F]/45"
-              }`}
-            >
-              {ch}
-            </span>
-          ))}
+          {chars.map((ch, idx) => {
+            const hidden = question.kind === "listen" && lastEffect === null;
+            const lit = question.kind === "pair" || idx === question.idx;
+            return (
+              <span
+                key={`${currentCard.id}-${idx}`}
+                className={`font-hanzi text-5xl font-extrabold sm:text-6xl ${
+                  lit
+                    ? "rounded-2xl bg-[#EEF2FF] px-3 py-1 text-[#4338CA] ring-2 ring-[#4F46E5]"
+                    : "text-[#181A1F]/45"
+                }`}
+              >
+                {hidden ? "？" : ch}
+              </span>
+            );
+          })}
         </div>
 
-        <p className="vi-text mt-3 text-base font-extrabold text-[#181A1F]">
-          {currentCard.vietnamese}
+        <p className="vi-text mt-3 min-h-[1.5rem] text-base font-extrabold text-[#181A1F]">
+          {question.kind === "listen" && lastEffect === null ? "" : currentCard.vietnamese}
         </p>
 
         <button
@@ -360,7 +466,23 @@ function ToneBossBattleGame({
 
       {/* 4 Big 3D Tone Attack Shields */}
       <div key={currentCard.id} className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {TONE_SHIELDS.map((s) => (
+        {question.kind === "pair" &&
+          question.options?.map((opt) => (
+            <button
+              key={opt.key}
+              type="button"
+              disabled={locked}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                handlePair(opt.key);
+              }}
+              className="btn-3d btn-3d-white flex min-h-[76px] flex-col items-center justify-center rounded-2xl px-2 py-2.5 text-center text-[#181A1F]"
+            >
+              <span className="font-mono-code text-xl font-black leading-none">{opt.label}</span>
+              <span className="mt-1 text-[11px] font-bold text-[#5A616E]">Dãy thanh</span>
+            </button>
+          ))}
+        {question.kind !== "pair" && TONE_SHIELDS.map((s) => (
           <button
             key={s.tone}
             type="button"
@@ -399,9 +521,11 @@ function SpaceHanziShooterGame({
   getCardStatus,
   onCorrect,
   onWrong,
+  bonusLife,
 }: Omit<VocabArcadeProGamesProps, "mode">) {
+  const maxShields = bonusLife ? 4 : 3;
   const [wave, setWave] = useState(1);
-  const [shields, setShields] = useState(3);
+  const [shields, setShields] = useState(maxShields);
   const [shipLane, setShipLane] = useState<0 | 1 | 2 | 3>(1);
   const [laserLane, setLaserLane] = useState<0 | 1 | 2 | 3 | null>(null);
   const [hitBanner, setHitBanner] = useState<{ ok: boolean; text: string } | null>(null);
@@ -412,10 +536,21 @@ function SpaceHanziShooterGame({
   const rafRef = useRef<number | null>(null);
   const lastFrameRef = useRef<number>(0);
   const waveLockRef = useRef<boolean>(false);
+  const arenaRef = useRef<HTMLDivElement | null>(null);
+  const podEls = useRef<(HTMLButtonElement | null)[]>([]);
+
+  // Vẽ thiên thạch bằng transform GPU trực tiếp trên DOM, không setState mỗi khung hình.
+  const paintMeteors = (list: MeteorPod[]) => {
+    const h = arenaRef.current?.clientHeight ?? 320;
+    for (const m of list) {
+      const el = podEls.current[m.lane];
+      if (el) el.style.transform = `translate3d(-50%, ${((m.yPct / 100) * h).toFixed(1)}px, 0)`;
+    }
+  };
 
   const spawnWave = (waveNum: number, avoidId?: string) => {
     const nextTarget = pickWeightedCard(pool, getCardStatus, avoidId);
-    const distractors = shuffle(allCards.filter((c) => c.id !== nextTarget.id)).slice(0, 3);
+    const distractors = pickDistractors(nextTarget, allCards, 3);
     const four = shuffle([nextTarget, ...distractors]);
     const baseSpeed = Math.min(18, 9.5 + waveNum * 0.65); // % per second — smooth & readable!
     const nextMeteors: MeteorPod[] = four.map((c, idx) => ({
@@ -449,7 +584,7 @@ function SpaceHanziShooterGame({
           yPct: m.yPct + m.speed * dt,
         }));
         meteorsRef.current = updated;
-        setMeteors(updated);
+        paintMeteors(updated);
 
         // Did any meteor breach the shield line?
         if (updated.some((m) => m.yPct >= 82)) {
@@ -532,7 +667,7 @@ function SpaceHanziShooterGame({
         <button
           type="button"
           onClick={() => {
-            setShields(3);
+            setShields(maxShields);
             setWave(1);
             setHitBanner(null);
             spawnWave(1);
@@ -568,7 +703,7 @@ function SpaceHanziShooterGame({
             <Volume2 className="h-4 w-4" aria-hidden="true" />
           </button>
           <div className="flex items-center gap-0.5 rounded-xl bg-black/30 px-2 py-1.5">
-            {[1, 2, 3].map((h) => (
+            {Array.from({ length: maxShields }, (_, i) => i + 1).map((h) => (
               <Heart
                 key={h}
                 className={`h-4 w-4 ${
@@ -582,7 +717,7 @@ function SpaceHanziShooterGame({
       </div>
 
       {/* 60 FPS Space Arena (4 strict non-overlapping lanes) */}
-      <div className="relative h-[320px] flex-1 overflow-hidden rounded-2xl border border-white/10 bg-[#090D1F]">
+      <div ref={arenaRef} className="relative h-[320px] flex-1 overflow-hidden rounded-2xl border border-white/10 bg-[#090D1F]">
         {/* Subtle lane guide lines */}
         <div className="pointer-events-none absolute inset-0 grid grid-cols-4">
           {[0, 1, 2, 3].map((l) => (
@@ -590,7 +725,7 @@ function SpaceHanziShooterGame({
           ))}
         </div>
 
-        {/* Descending Meteor Pods (pure top% rAF, zero CSS transform transition!) */}
+        {/* Descending Meteor Pods (GPU transform qua rAF, không re-render mỗi khung hình) */}
         {meteors.map((m) => (
           <button
             key={`${wave}-${m.lane}-${m.card.id}`}
@@ -599,13 +734,16 @@ function SpaceHanziShooterGame({
               e.currentTarget.blur();
               handleFireLane(m.lane);
             }}
+            ref={(el) => {
+              podEls.current[m.lane] = el;
+            }}
             style={{
               left: `${LANE_CENTERS[m.lane]}%`,
-              top: `${m.yPct}%`,
-              transform: "translateX(-50%)",
+              top: 0,
+              transform: `translate3d(-50%, ${((m.yPct / 100) * 320).toFixed(1)}px, 0)`,
             }}
             lang="zh-Hans"
-            className="absolute flex min-w-[76px] flex-col items-center justify-center rounded-2xl border-2 border-[#38BDF8]/60 bg-[#1E293B]/95 px-2.5 py-2 text-center shadow-[0_0_16px_rgba(56,189,248,0.3)] active:scale-95"
+            className="absolute flex min-w-[76px] will-change-transform flex-col items-center justify-center rounded-2xl border-2 border-[#38BDF8]/60 bg-[#1E293B]/95 px-2.5 py-2 text-center shadow-[0_0_16px_rgba(56,189,248,0.3)] active:scale-95"
           >
             <span className="font-hanzi text-2xl font-extrabold text-white sm:text-3xl">
               {m.card.hanzi}
@@ -750,7 +888,7 @@ function LuckyChallengeWheelGame({
         const wrongPool = pool.filter((c) => getCardStatus(c.id) === "wrong");
         const sourcePool = landed.id === "wrong" && wrongPool.length > 0 ? wrongPool : pool;
         const target = pickWeightedCard(sourcePool, getCardStatus);
-        const distractors = shuffle(allCards.filter((c) => c.id !== target.id)).slice(0, 3);
+        const distractors = pickDistractors(target, allCards, 3);
         setRound({ target, options: shuffle([target, ...distractors]) });
         if (autoAudio || landed.id === "listen" || landed.id === "speed") {
           void speakChinese(target.hanzi, landed.id === "speed" ? 1.15 : 0.92);
@@ -1018,6 +1156,7 @@ export function VocabArcadeProGames(props: VocabArcadeProGamesProps) {
         getCardStatus={props.getCardStatus}
         onCorrect={props.onCorrect}
         onWrong={props.onWrong}
+        bonusLife={props.bonusLife}
       />
     );
   }
@@ -1030,6 +1169,7 @@ export function VocabArcadeProGames(props: VocabArcadeProGamesProps) {
         getCardStatus={props.getCardStatus}
         onCorrect={props.onCorrect}
         onWrong={props.onWrong}
+        bonusLife={props.bonusLife}
       />
     );
   }
