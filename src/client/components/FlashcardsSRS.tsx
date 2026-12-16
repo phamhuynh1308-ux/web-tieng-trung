@@ -33,11 +33,13 @@ import {
 import type {
   GameScoreRecord,
   PronunciationResult,
+  SavedWord,
   SRSCardState,
   SRSRating,
   VocabCard,
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import { savedToCard } from "../lib/savedWords";
 import FlashcardPronunciationWidget from "./FlashcardPronunciationWidget";
 import FontScaleButton from "./FontScaleButton";
 
@@ -45,6 +47,8 @@ interface FlashcardsSRSProps {
   globalHskLevel?: 0 | 1 | 2 | 3 | 4;
   srsState: Record<string, SRSCardState>;
   wrongWordIds?: string[];
+  /** Từ lưu từ truyện đọc: được ưu tiên ôn trước. */
+  savedWords?: SavedWord[];
   gameStats?: Record<string, GameScoreRecord>;
   onRecordGameScore?: (
     gameId: string,
@@ -121,6 +125,7 @@ export default function FlashcardsSRS({
   globalHskLevel,
   srsState,
   wrongWordIds = [],
+  savedWords,
   onRateCard,
   onPracticeWrite,
   onPronunciationScored,
@@ -236,12 +241,21 @@ export default function FlashcardsSRS({
     return hskFilteredCards.filter((c) => c.topic === topicFilter);
   }, [hskFilteredCards, topicFilter]);
 
+  const savedCards = useMemo<VocabCard[]>(() => (savedWords ?? []).map(savedToCard), [savedWords]);
+  const savedIdSet = useMemo(() => new Set(savedCards.map((c) => c.id)), [savedCards]);
+  const savedDue = useMemo<VocabCard[]>(
+    () => savedCards.filter((c) => !srsState[c.id] || srsState[c.id].nextReview <= nowTs),
+    [savedCards, srsState, nowTs]
+  );
+
   const dueDeck = useMemo<VocabCard[]>(() => {
-    return scopedCards.filter((card) => {
+    const due = scopedCards.filter((card) => {
       const state = srsState[card.id];
-      return !state || state.nextReview <= nowTs;
+      return (!state || state.nextReview <= nowTs) && !savedIdSet.has(card.id);
     });
-  }, [scopedCards, srsState, nowTs]);
+    // Từ đã lưu từ truyện được ôn trước (khi không lọc theo chủ đề).
+    return topicFilter === "all" ? [...savedDue, ...due] : due;
+  }, [scopedCards, srsState, nowTs, savedIdSet, savedDue, topicFilter]);
 
   const masteredByHsk = useMemo(() => {
     return {
@@ -687,6 +701,11 @@ export default function FlashcardsSRS({
                         )}
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
+                        {savedDue.length > 0 && topicFilter === "all" && (
+                          <span className="rounded-full bg-[#FDF3E3] px-2 py-0.5 text-[11px] font-extrabold text-[#9A5511]">
+                            ★ {savedDue.length} từ đã lưu
+                          </span>
+                        )}
                         <span className="text-[11px] font-bold text-[#0F8B6D]">
                           {isDueMode ? `Còn ${dueDeck.length}` : "Ôn tự do"}
                         </span>
@@ -786,6 +805,7 @@ export default function FlashcardsSRS({
                     </div>
 
                     <div className="my-3 grid gap-2.5 sm:grid-cols-2">
+                      {activeCard.radical && (
                       <div className="rounded-2xl bg-[#FAF8F4] p-3 text-[13px]">
                         <p className="font-bold text-[#D93829]">
                           Bộ thủ:{" "}
@@ -795,12 +815,14 @@ export default function FlashcardsSRS({
                         </p>
                         <p className="mt-0.5 text-[#464D59]">{activeCard.radicalMeaning}</p>
                       </div>
+                      )}
                       <div className="rounded-2xl bg-[#E6F5F0]/75 p-3 text-[13px]">
                         <p className="font-bold text-[#0B6650]">Mẹo nhớ nhanh</p>
                         <p className="mt-0.5 text-[#181A1F]">{activeCard.mnemonic}</p>
                       </div>
                     </div>
 
+                    {activeCard.exampleHanzi && (
                     <div className="flex items-center justify-between gap-2 rounded-2xl border border-black/8 bg-white p-3 text-[13px]">
                       <div className="min-w-0">
                         <p lang="zh-Hans" className="font-hanzi text-base font-bold text-[#181A1F]">
@@ -821,6 +843,7 @@ export default function FlashcardsSRS({
                         Nghe
                       </button>
                     </div>
+                    )}
                   </div>
                 </div>
               </div>

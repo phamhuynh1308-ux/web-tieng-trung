@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Bell, BellOff } from "lucide-react";
+import { track } from "../lib/analytics";
 
 const PREF_KEY = "hanngu_daily_reminder_v1";
 
@@ -62,6 +63,7 @@ export default function DailyReminderToggle() {
       if (!res.ok) throw new Error("subscribe failed");
       localStorage.setItem(PREF_KEY, String(hour));
       setEnabledHour(hour);
+      track("push_enabled", { hour });
       setMsg(`Đã bật nhắc học lúc ${hour}:00 mỗi ngày.`);
     } catch {
       setMsg("Không bật được nhắc học. Trên iPhone hãy cài App ra màn hình chính trước.");

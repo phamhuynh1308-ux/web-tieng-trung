@@ -11,6 +11,7 @@ import type {
   UserRoadmapAnalytics,
 } from "../shared/types";
 import { LESSON_UNITS, VOCAB_CARDS } from "../shared/curriculum";
+import { mergeProgress } from "../shared/mergeProgress";
 
 const SESSION_COOKIE_NAME = "hanngu_session";
 const SESSION_TTL_SEC = 60 * 60 * 24 * 30; // 30 days
@@ -542,7 +543,122 @@ async function loadRoomBoard(db: D1Database, code: string, startIso: string, meI
   }));
 }
 
+// ───────────── Đo lường ẩn danh ─────────────
+let eventTableReady = false;
+
+async function ensureEventTable(db: D1Database): Promise<void> {
+  if (eventTableReady) return;
+  await db.batch([
+    db.prepare(
+      "CREATE TABLE IF NOT EXISTS app_events (id INTEGER PRIMARY KEY AUTOINCREMENT, did TEXT NOT NULL, user_id TEXT, name TEXT NOT NULL, props TEXT, day TEXT NOT NULL, ts INTEGER NOT NULL)"
+    ),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_app_events_day ON app_events(day, name)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS idx_app_events_did ON app_events(did, day)"),
+  ]);
+  eventTableReady = true;
+}
+
+function vnDay(ms: number): string {
+  return new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
 export function registerMultiUserRoutes(app: Hono<{ Bindings: Env }>): void {
+  // Nhận lô sự kiện từ app (công khai, ẩn danh)
+  app.post("/api/events", async (c) => {
+    try {
+      const raw = await c.req.text();
+      if (raw.length > 20_000) return c.json({ ok: false }, 413);
+      const body = JSON.parse(raw) as { did?: unknown; events?: unknown };
+      const did = typeof body.did === "string" ? body.did.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 64) : "";
+      if (!did || !Array.isArray(body.events)) return c.json({ ok: false }, 400);
+      const auth = await getAuthenticatedUser(c);
+      await ensureEventTable(c.env.DB);
+      const now = Date.now();
+      const stmts: D1PreparedStatement[] = [];
+      for (const ev of body.events.slice(0, 20)) {
+        if (!ev || typeof ev !== "object") continue;
+        const e = ev as { name?: unknown; props?: unknown; ts?: unknown };
+        if (typeof e.name !== "string" || !/^[a-z0-9_]{2,40}$/.test(e.name)) continue;
+        // Chỉ tin giờ máy khách trong khoảng hợp lý quanh giờ máy chủ.
+        const ts = typeof e.ts === "number" && Math.abs(e.ts - now) < 3 * 86400_000 ? e.ts : now;
+        const props = e.props && typeof e.props === "object" ? JSON.stringify(e.props).slice(0, 400) : null;
+        stmts.push(
+          c.env.DB.prepare(
+            "INSERT INTO app_events (did, user_id, name, props, day, ts) VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
+          ).bind(did, auth?.user.id ?? null, e.name, props, vnDay(ts), ts)
+        );
+      }
+      if (stmts.length) await c.env.DB.batch(stmts);
+      return c.json({ ok: true });
+    } catch {
+      return c.json({ ok: false }, 400);
+    }
+  });
+
+  // Tổng hợp giữ chân người dùng (chỉ admin)
+  app.get("/api/admin/analytics", async (c) => {
+    const auth = await getAuthenticatedUser(c);
+    if (!auth) return c.json({ ok: false, error: "Vui lòng đăng nhập." }, 401);
+    if (auth.user.role !== "admin") return c.json({ ok: false, error: "Chỉ quản trị viên." }, 403);
+    try {
+      await ensureEventTable(c.env.DB);
+      const since = vnDay(Date.now() - 30 * 86400_000);
+      const rows = await c.env.DB.prepare(
+        "SELECT did, day, MIN(ts) AS first_ts FROM app_events WHERE day >= ?1 GROUP BY did, day"
+      )
+        .bind(since)
+        .all<{ did: string; day: string }>();
+      const daysByDid = new Map<string, Set<string>>();
+      const perDay = new Map<string, number>();
+      for (const r of rows.results ?? []) {
+        if (!daysByDid.has(r.did)) daysByDid.set(r.did, new Set());
+        daysByDid.get(r.did)!.add(r.day);
+        perDay.set(r.day, (perDay.get(r.day) ?? 0) + 1);
+      }
+      const addDays = (day: string, n: number) => new Date(Date.parse(day + "T00:00:00Z") + n * 86400_000).toISOString().slice(0, 10);
+      const today = vnDay(Date.now());
+      const dau = Array.from({ length: 14 }, (_, i) => {
+        const day = addDays(today, i - 13);
+        return { day, users: perDay.get(day) ?? 0 };
+      });
+      // Giữ chân theo ngày đầu tiên thấy thiết bị (chỉ tính khi đã đủ ngày để đo)
+      const cohort = (offset: number) => {
+        let base = 0;
+        let back = 0;
+        for (const days of daysByDid.values()) {
+          const first = [...days].sort()[0];
+          if (addDays(first, offset) > today) continue;
+          if (first < addDays(today, -28)) continue; // bỏ nhóm quá cũ (dữ liệu cắt ở 30 ngày)
+          base += 1;
+          if (days.has(addDays(first, offset))) back += 1;
+        }
+        return { base, back, pct: base ? Math.round((back / base) * 100) : null };
+      };
+      const sevenAgo = vnDay(Date.now() - 7 * 86400_000);
+      const funnelRows = await c.env.DB.prepare(
+        "SELECT name, COUNT(DISTINCT did) AS devices, COUNT(*) AS total FROM app_events WHERE day >= ?1 GROUP BY name ORDER BY devices DESC LIMIT 30"
+      )
+        .bind(sevenAgo)
+        .all<{ name: string; devices: number; total: number }>();
+      const errRows = await c.env.DB.prepare(
+        "SELECT props, COUNT(*) AS n FROM app_events WHERE name = 'client_error' AND day >= ?1 GROUP BY props ORDER BY n DESC LIMIT 8"
+      )
+        .bind(sevenAgo)
+        .all<{ props: string | null; n: number }>();
+      return c.json({
+        ok: true,
+        devices30d: daysByDid.size,
+        dau,
+        retention: { d1: cohort(1), d7: cohort(7) },
+        events7d: funnelRows.results ?? [],
+        errors7d: errRows.results ?? [],
+      });
+    } catch (err) {
+      console.error(JSON.stringify({ event: "admin_analytics_error", error: String(err) }));
+      return c.json({ ok: false, error: "Không tải được số liệu." }, 500);
+    }
+  });
+
   // Danh sách phòng của tôi, kèm bảng điểm tuần của từng phòng
   app.get("/api/rooms/mine", async (c) => {
     try {
@@ -1091,12 +1207,11 @@ export function registerMultiUserRoutes(app: Hono<{ Bindings: Env }>): void {
       return c.json({ ok: false, error: "JSON không hợp lệ." }, 400);
     }
 
-    const progress = body.progress as UserProgress | undefined;
-    if (!progress || typeof progress !== "object") {
+    const incomingProgress = body.progress as UserProgress | undefined;
+    if (!incomingProgress || typeof incomingProgress !== "object") {
       return c.json({ ok: false, error: "Thiếu dữ liệu tiến độ." }, 400);
     }
-    const progressJson = JSON.stringify(progress);
-    if (progressJson.length > 250_000) {
+    if (JSON.stringify(incomingProgress).length > 250_000) {
       return c.json({ ok: false, error: "Dữ liệu tiến độ quá lớn." }, 413);
     }
 
@@ -1113,6 +1228,25 @@ export function registerMultiUserRoutes(app: Hono<{ Bindings: Env }>): void {
 
     try {
       const nowIso = new Date().toISOString();
+
+      // Gộp với bản đang lưu trên D1 để không mất tiến độ từ thiết bị khác.
+      let progress: UserProgress = incomingProgress;
+      try {
+        const stored = await c.env.DB.prepare("SELECT progress_json FROM user_progress_state WHERE user_id = ?1")
+          .bind(auth.user.id)
+          .first<{ progress_json: string }>();
+        if (stored?.progress_json) {
+          const existing = JSON.parse(stored.progress_json) as UserProgress;
+          if (existing && typeof existing === "object") progress = mergeProgress(incomingProgress, existing);
+        }
+      } catch (mergeErr) {
+        console.error(JSON.stringify({ event: "progress_merge_error", error: String(mergeErr) }));
+      }
+      const progressJson = JSON.stringify(progress);
+      if (progressJson.length > 250_000) {
+        return c.json({ ok: false, error: "Dữ liệu tiến độ quá lớn." }, 413);
+      }
+
       const existingActs = await c.env.DB.prepare(
         `SELECT id, user_id, activity_type, stage, title, score, xp_earned, duration_sec, created_at
          FROM learning_activities WHERE user_id = ?1 ORDER BY created_at DESC LIMIT 60`
@@ -1206,7 +1340,7 @@ export function registerMultiUserRoutes(app: Hono<{ Bindings: Env }>): void {
       await c.env.DB.batch(statements);
       const analytics = await buildUserAnalytics(c.env.DB, auth.user.id, progress);
 
-      return c.json({ ok: true, updatedAt: nowIso, analytics });
+      return c.json({ ok: true, updatedAt: nowIso, analytics, progress });
     } catch (err) {
       console.error(JSON.stringify({ event: "user_progress_save_error", error: String(err) }));
       return c.json({ ok: false, error: "Không thể lưu tiến độ vào D1." }, 500);

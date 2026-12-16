@@ -94,11 +94,14 @@ export function buildQuestion(
   stage: number,
   bot: Bot,
   getStatus: (id: string) => "wrong" | "mastered" | "new",
-  recent: Set<string>
+  recent: Set<string>,
+  /** Nếu có (từ 6 thẻ trở lên): chọn thẻ cần hỏi trong nhóm này, đáp án nhiễu vẫn lấy từ cả cấp. */
+  targets?: VocabCard[]
 ): Question | null {
   if (level.length < 8) return null;
-  const fresh = level.filter((c) => !recent.has(c.id));
-  const src = fresh.length > 10 ? fresh : level;
+  const base = targets && targets.length >= 6 ? targets : level;
+  const fresh = base.filter((c) => !recent.has(c.id));
+  const src = fresh.length > 4 ? fresh : base;
   const wrong = src.filter((c) => getStatus(c.id) === "wrong");
   const isNew = src.filter((c) => getStatus(c.id) === "new");
   const wrongBias = stage >= 7 ? 0.55 : 0.25;

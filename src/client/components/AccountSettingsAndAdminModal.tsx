@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import type { AuthUser } from "../../shared/types";
+import RetentionPanel from "./RetentionPanel";
 import {
   adminResetUserPassword,
   changeUserPassword,
@@ -396,6 +397,8 @@ export default function AccountSettingsAndAdminModal({
                       </p>
                     </div>
                   </div>
+
+                  <RetentionPanel />
 
                   {resetTarget && (
                     <form

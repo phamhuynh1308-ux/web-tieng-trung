@@ -159,6 +159,11 @@ export interface SRSCardState {
   repetitions: number;
   nextReview: number;
   lastRating?: SRSRating;
+  /** FSRS: độ bền ghi nhớ (ngày), độ khó 1–10, lần ôn cuối (ms), số lần quên. */
+  stability?: number;
+  difficulty?: number;
+  lastReview?: number;
+  lapses?: number;
 }
 
 export interface WeakSpotItem {
@@ -284,6 +289,8 @@ export interface UserProgress {
   xp: number;
   streak: number;
   lastStudyDate: string;
+  /** Tổng XP đã tiêu (mua đóng băng...), tăng dần; dùng để gộp đồng bộ không hoàn tiền. */
+  xpSpent?: number;
   /** Lượt đóng băng chuỗi còn lại (tối đa 2, nhận mỗi mốc 7 ngày). */
   streakFreezes?: number;
   /** Các ngày đã học (YYYY-MM-DD), giữ 60 ngày gần nhất. */
@@ -302,6 +309,8 @@ export interface UserProgress {
   campaignStars?: Record<string, number>;
   /** Hành Trình Trung Hoa: khóa "<hsk>-<thành phố>-<chặng>" → 1..3 sao. */
   journeyStars?: Record<string, number>;
+  /** Từ đã lưu từ truyện đọc (tối đa 300). */
+  savedWords?: SavedWord[];
   weakSpots?: WeakSpotItem[];
   placedLevel?: 0 | 1 | 2 | 3;
   activeHskLevel?: 0 | 1 | 2 | 3 | 4;
@@ -509,3 +518,14 @@ export type AppTab =
   | "write"
   | "flashcards"
   | "roleplay";
+
+/** Từ người học lưu khi đọc truyện, được ưu tiên trong thẻ ghi nhớ. */
+export interface SavedWord {
+  id: string;
+  hanzi: string;
+  pinyin: string;
+  vi: string;
+  hanViet?: string;
+  hsk: 1 | 2 | 3 | 4;
+  savedAt: number;
+}

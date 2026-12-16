@@ -25,6 +25,7 @@ import {
   type VoiceGender,
 } from "../lib/speechEngine";
 import FontScaleButton from "./FontScaleButton";
+import ToneMic from "./ToneMic";
 
 interface ToneTrainerProps {
   toneAccuracy: UserProgress["toneAccuracy"];
@@ -261,6 +262,7 @@ export default function ToneTrainer({
       {/* SUB-TAB 1: 4 TONES & MINIMAL PAIR LISTENING DRILL */}
       {subTab === "tones" && (
         <div className="space-y-6">
+          <ToneMic />
           <section aria-label="Bảng 4 thanh điệu tiếng Trung" className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             {TONES.map((tone) => {
               const meta = TONE_META[tone];

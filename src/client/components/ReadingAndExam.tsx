@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  Star,
   EyeOff,
   FileCheck2,
   Headphones,
@@ -23,6 +24,7 @@ import type {
   WeakSpotItem,
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import { findVocabCard } from "../lib/savedWords";
 import MobileItemPicker from "./MobileItemPicker";
 import FontScaleButton from "./FontScaleButton";
 
@@ -33,6 +35,9 @@ interface ReadingAndExamProps {
   onEarnXp: (xp: number, message: string) => void;
   onPracticeWrite: (char: string) => void;
   onRecordMistake?: (item: Omit<WeakSpotItem, "wrongCount" | "updatedAt">) => void;
+  /** Id các từ đã lưu, để hiện nút "Đã lưu". */
+  savedWordIds?: string[];
+  onSaveWord?: (token: ReadingToken, hsk: 1 | 2 | 3 | 4) => void;
 }
 
 const SKILL_META = {
@@ -50,7 +55,11 @@ export default function ReadingAndExam({
   onEarnXp,
   onPracticeWrite,
   onRecordMistake,
+  savedWordIds = [],
+  onSaveWord,
 }: ReadingAndExamProps) {
+  const isSaved = (tok: ReadingToken) =>
+    savedWordIds.includes(findVocabCard(tok.hanzi)?.id ?? `saved-${tok.hanzi}`);
   const [mode, setMode] = useState<"reader" | "chengyu" | "exam">("reader");
   const [readerHskFilter, setReaderHskFilter] = useState<0 | 1 | 2 | 3>(globalHskLevel ?? 0);
 
@@ -516,6 +525,20 @@ export default function ReadingAndExam({
                   <p className="vi-text mt-1.5 text-base font-extrabold text-[#0F8B6D]">
                     {selectedToken.vi}
                   </p>
+                  {onSaveWord && (
+                    <button
+                      type="button"
+                      data-save-word
+                      disabled={isSaved(selectedToken)}
+                      onClick={() => onSaveWord(selectedToken, activePassage.hsk as 1 | 2 | 3 | 4)}
+                      className={`mt-2 inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-sm font-extrabold ${
+                        isSaved(selectedToken) ? "bg-[#E6F5F0] text-[#0B6650]" : "bg-[#FDF3E3] text-[#9A5511]"
+                      }`}
+                    >
+                      <Star className="h-4 w-4" aria-hidden="true" />
+                      {isSaved(selectedToken) ? "Đã lưu, sẽ ôn ở Flashcard" : "Lưu vào thẻ ôn"}
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -682,6 +705,21 @@ export default function ReadingAndExam({
                         {selectedToken.vi}
                       </p>
                     </div>
+
+                    {onSaveWord && (
+                      <button
+                        type="button"
+                        data-save-word
+                        disabled={isSaved(selectedToken)}
+                        onClick={() => onSaveWord(selectedToken, activePassage.hsk as 1 | 2 | 3 | 4)}
+                        className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold ${
+                          isSaved(selectedToken) ? "bg-[#E6F5F0] text-[#0B6650]" : "bg-[#FDF3E3] text-[#9A5511] hover:bg-[#FBE6C2]"
+                        }`}
+                      >
+                        <Star className="h-4 w-4" aria-hidden="true" />
+                        {isSaved(selectedToken) ? "Đã lưu, sẽ ôn ở Flashcard" : "Lưu vào thẻ ôn"}
+                      </button>
+                    )}
 
                     <button
                       type="button"

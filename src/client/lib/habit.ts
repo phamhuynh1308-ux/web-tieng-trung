@@ -23,7 +23,7 @@ export const FREEZE_PRICE_XP = 150;
 export function buyFreeze(p: UserProgress): UserProgress | null {
   const have = p.streakFreezes ?? 0;
   if (have >= MAX_FREEZES || p.xp < FREEZE_PRICE_XP) return null;
-  return { ...p, xp: p.xp - FREEZE_PRICE_XP, streakFreezes: have + 1 };
+  return { ...p, xp: p.xp - FREEZE_PRICE_XP, xpSpent: (p.xpSpent ?? 0) + FREEZE_PRICE_XP, streakFreezes: have + 1 };
 }
 
 /** Tóm tắt cho thông báo nhắc: service worker đọc từ Cache API khi có push. */

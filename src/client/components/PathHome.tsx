@@ -3,6 +3,8 @@ import {
   AlertCircle,
   CheckCircle2,
   ChevronDown,
+  Brain,
+  Share2,
   Compass,
   Flame,
   Snowflake,
@@ -15,8 +17,11 @@ import {
   X,
 } from "lucide-react";
 import type { AppTab, UserProgress } from "../../shared/types";
+import { shareProgressCard } from "../lib/shareCard";
+import { track } from "../lib/analytics";
 import { effectiveStreak, lastSevenDays, streakAtRisk, FREEZE_PRICE_XP, MAX_FREEZES } from "../lib/habit";
 import FriendRooms from "./FriendRooms";
+import { forecastMemory } from "../../shared/fsrs";
 import WeeklyBoard from "./WeeklyBoard";
 import DailyReminderToggle from "./DailyReminderToggle";
 import {
@@ -100,6 +105,7 @@ export default function PathHome({
     : 0;
   const missions = progress.gameMeta?.dailyMissions ?? [];
   const weakCount = progress.weakSpots?.length ?? 0;
+  const memory = useMemo(() => forecastMemory(progress.srs), [progress.srs]);
   const streakNow = effectiveStreak(progress);
   const atRisk = streakAtRisk(progress);
   const week = lastSevenDays(progress);
@@ -410,6 +416,26 @@ export default function PathHome({
                 ? "Hôm nay đã xong. Mai nhớ quay lại để chuỗi dài thêm."
                 : "Học một buổi hôm nay để bắt đầu chuỗi."}
           </p>
+          <button
+            type="button"
+            data-share-card
+            onClick={() => {
+              void shareProgressCard({
+                streak: streakNow,
+                words: memory.learned,
+                xp: progress.xp,
+                lessons: (progress.completedLessonIds ?? []).length,
+              })
+                .then((r) => {
+                  if (r !== "cancelled") track("share_card", { how: r });
+                })
+                .catch(() => undefined);
+            }}
+            className="mt-2.5 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#FDF3E3] text-xs font-extrabold text-[#9A5511]"
+          >
+            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Chia sẻ thành tích
+          </button>
           {onBuyFreeze && freezes < MAX_FREEZES && (
             <button
               type="button"
@@ -423,6 +449,40 @@ export default function PathHome({
             </button>
           )}
         </section>
+
+        {memory.learned > 0 && (
+          <section className="studio-card rounded-3xl border border-black/8 bg-white p-4" aria-label="Trí nhớ">
+            <h2 className="flex items-center gap-2 text-sm font-extrabold text-[#181A1F]">
+              <Brain className="h-4 w-4 text-[#7C3AED]" aria-hidden="true" /> Trí nhớ của bạn
+            </h2>
+            <div className="mt-2 flex items-end justify-between gap-3">
+              <div>
+                <p className="text-3xl font-extrabold text-[#181A1F]">{memory.avgRetention}%</p>
+                <p className="text-xs font-semibold text-[#5A616E]">nhớ trung bình trên {memory.learned} từ đã học</p>
+              </div>
+              <div className="text-right text-xs font-bold">
+                <p className={memory.forgetting > 0 ? "text-[#B42619]" : "text-[#0B6650]"}>
+                  {memory.forgetting > 0 ? `${memory.forgetting} từ đang quên` : "Chưa từ nào đang quên"}
+                </p>
+                {memory.forgettingNextWeek > 0 && (
+                  <p className="mt-0.5 text-[#9A5511]">+{memory.forgettingNextWeek} từ sẽ quên trong 7 ngày nếu không ôn</p>
+                )}
+              </div>
+            </div>
+            <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-[#E2E8F3]" aria-hidden="true">
+              <div className="h-full rounded-full bg-[#7C3AED]" style={{ width: `${memory.avgRetention}%` }} />
+            </div>
+            {(memory.forgetting > 0 || memory.due > 0) && (
+              <button
+                type="button"
+                onClick={() => onNavigate("flashcards")}
+                className="mt-3 min-h-[44px] w-full rounded-xl bg-[#EDE9FE] text-sm font-extrabold text-[#5B21B6]"
+              >
+                Ôn {Math.max(memory.forgetting, Math.min(memory.due, 20))} từ để nhớ lâu hơn
+              </button>
+            )}
+          </section>
+        )}
 
         <DailyReminderToggle />
 

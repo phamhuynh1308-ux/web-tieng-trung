@@ -1,3 +1,4 @@
+import { fsrsNext } from "../../shared/fsrs";
 import type {
   CloudSyncAccount,
   SRSCardState,
@@ -9,7 +10,6 @@ import { createDefaultGameMeta, normalizeGameMeta } from "../../shared/gameMeta"
 
 const STORAGE_KEY = "hanngu_speak_progress_v1";
 const CLOUD_ACCOUNT_KEY = "hanngu_speak_cloud_account_v1";
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function loadCloudAccount(): CloudSyncAccount | null {
   try {
@@ -232,6 +232,19 @@ export function loadProgress(userId?: string | null): UserProgress {
   return getDefaultProgress();
 }
 
+/** Bản tiến độ đã lưu trên máy cho tài khoản này, hoặc null nếu chưa có (không trả về bản mặc định). */
+export function loadStoredProgress(userId?: string | null): UserProgress | null {
+  try {
+    const stored = localStorage.getItem(getProgressStorageKey(userId));
+    if (!stored) return null;
+    const parsed: unknown = JSON.parse(stored);
+    if (!parsed || typeof parsed !== "object") return null;
+    return mergeWithDefaults(parsed as Partial<UserProgress>);
+  } catch {
+    return null;
+  }
+}
+
 export function saveProgress(progress: UserProgress, userId?: string | null): void {
   try {
     const json = JSON.stringify(progress);
@@ -268,81 +281,13 @@ export function saveProgress(progress: UserProgress, userId?: string | null): vo
   }
 }
 
-/**
- * Thuật toán ôn tập ngắt quãng SM-2 (đã sửa hoàn chỉnh từ bản nháp của Qwen).
- */
+/** Lập lịch ôn tập theo FSRS (xem src/shared/fsrs.ts); vẫn giữ các trường SM-2 cũ để tương thích. */
 export function calculateNextSRS(
   cardId: string,
   prev: SRSCardState | undefined,
   rating: SRSRating
 ): SRSCardState {
-  const now = Date.now();
-  const prevInterval = prev?.interval ?? 0;
-  const prevReps = prev?.repetitions ?? 0;
-  const prevEf = prev?.easeFactor ?? 2.5;
-
-  if (rating === "again") {
-    return {
-      cardId,
-      interval: 0,
-      repetitions: 0,
-      easeFactor: Math.max(1.3, Number((prevEf - 0.2).toFixed(2))),
-      nextReview: now + 60_000,
-      lastRating: rating,
-    };
-  }
-
-  if (rating === "hard") {
-    const easeFactor = Math.max(1.3, Number((prevEf - 0.15).toFixed(2)));
-    if (prevReps === 0) {
-      return {
-        cardId,
-        interval: 0,
-        repetitions: 1,
-        easeFactor,
-        nextReview: now + 10 * 60_000,
-        lastRating: rating,
-      };
-    }
-    const interval = Math.max(1, Math.round(prevInterval * 1.2));
-    return {
-      cardId,
-      interval,
-      repetitions: prevReps + 1,
-      easeFactor,
-      nextReview: now + interval * DAY_MS,
-      lastRating: rating,
-    };
-  }
-
-  if (rating === "good") {
-    const interval =
-      prevReps === 0
-        ? 1
-        : prevReps === 1
-          ? 3
-          : Math.max(1, Math.round(prevInterval * prevEf));
-    return {
-      cardId,
-      interval,
-      repetitions: prevReps + 1,
-      easeFactor: prevEf,
-      nextReview: now + interval * DAY_MS,
-      lastRating: rating,
-    };
-  }
-
-  // easy
-  const interval =
-    prevReps === 0 ? 4 : Math.max(2, Math.round(prevInterval * prevEf * 1.3));
-  return {
-    cardId,
-    interval,
-    repetitions: prevReps + 1,
-    easeFactor: Number((prevEf + 0.15).toFixed(2)),
-    nextReview: now + interval * DAY_MS,
-    lastRating: rating,
-  };
+  return fsrsNext(cardId, prev, rating);
 }
 
 function cloneToneAccuracy(

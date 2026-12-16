@@ -25,6 +25,7 @@ import type {
   FreeSpeechAnalysisResult,
   LeaderboardEntry,
   PronunciationResult,
+  ReadingToken,
   SRSRating,
   ToneNumber,
   UserProgress,
@@ -41,6 +42,7 @@ import type { SpeakStudioMode } from "./components/PronunciationCoach";
 import type { VoiceAssessmentSummary } from "./components/VoiceAssessmentRunner";
 import type { GrammarProgressPatch } from "./components/GrammarStudio";
 import { VOCAB_CARDS } from "../shared/curriculum";
+import { addSavedWord, tokenToSaved } from "./lib/savedWords";
 import {
   computePath,
   getCardById,
@@ -52,6 +54,7 @@ import {
 import {
   calculateNextSRS,
   loadProgress,
+  loadStoredProgress,
   recordLessonCompleted,
   recordPronunciationSession,
   recordToneDrill,
@@ -70,6 +73,8 @@ import { initFontScales } from "./components/FontScaleButton";
 import HskRoadmapBar from "./components/HskRoadmapBar";
 import PwaInstallAndStatus from "./components/PwaInstallAndStatus";
 import DailyReminderToggle from "./components/DailyReminderToggle";
+import { track } from "./lib/analytics";
+import { mergeProgress, progressEquals } from "../shared/mergeProgress";
 import { buyFreeze, effectiveStreak, markStudied, publishReminderSummary, rollDay } from "./lib/habit";
 
 const PathHome = lazy(() => import("./components/PathHome"));
@@ -230,9 +235,15 @@ export default function App() {
       if (cancelled) return;
       if (res?.authenticated && res.user && res.progress) {
         setAuthUser(res.user);
-        progressRef.current = res.progress;
-        setProgress(res.progress);
-        saveProgress(res.progress, res.user.id);
+        // Gộp với bản trên máy (có thể còn phần học offline chưa kịp đồng bộ) thay vì ghi đè.
+        const local = loadStoredProgress(res.user.id);
+        const merged = local ? mergeProgress(local, res.progress) : res.progress;
+        progressRef.current = merged;
+        setProgress(merged);
+        saveProgress(merged, res.user.id);
+        if (local && !progressEquals(merged, res.progress)) {
+          void syncAuthenticatedProgress(merged);
+        }
         setRoadmapAnalytics(res.analytics ?? null);
         if (res.analytics) {
           setGuestLeaderboard(res.analytics.leaderboard);
@@ -315,6 +326,26 @@ export default function App() {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
+  }, [authUser]);
+
+  // Quay lại tab/app: kéo bản mới từ D1 (học trên máy khác) và gộp vào bản đang có.
+  useEffect(() => {
+    if (!authUser) return;
+    let last = 0;
+    const refresh = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < 60_000) return;
+      last = Date.now();
+      void fetchCurrentSession().then((res) => {
+        if (!res?.authenticated || !res.progress) return;
+        const merged = mergeProgress(progressRef.current, res.progress);
+        if (progressEquals(merged, progressRef.current)) return;
+        progressRef.current = merged;
+        setProgress(merged);
+        saveProgress(merged, authUser.id);
+      });
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
   }, [authUser]);
 
   const flushTimerRef = useRef<number | undefined>(undefined);
@@ -422,6 +453,7 @@ export default function App() {
     userProgress: UserProgress,
     analytics: UserRoadmapAnalytics
   ) => {
+    track("login");
     setAuthUser(user);
     progressRef.current = userProgress;
     setProgress(userProgress);
@@ -598,6 +630,15 @@ export default function App() {
         durationSec: 30,
       }
     );
+  };
+
+  const handleSaveWord = (tok: ReadingToken, hsk: 1 | 2 | 3 | 4) => {
+    updateProgress((prev) => ({
+      ...prev,
+      savedWords: addSavedWord(prev.savedWords, tokenToSaved(tok, hsk)),
+    }));
+    track("word_saved", { hsk });
+    setToastMessage("Đã lưu từ này vào thẻ ôn tập");
   };
 
   const handleMarkWrongWord = (card: VocabCard) => {
@@ -846,6 +887,8 @@ export default function App() {
   };
 
   const handleGameMetaEvent = (event: GameMetaEvent) => {
+    if (event.type === "game-end" && event.completed) track("game_end", { game: event.gameId, win: !!event.victory });
+    if (event.type === "game-start") track("game_start", { game: event.gameId });
     updateProgress((prev) => ({
       ...prev,
       gameMeta: applyGameMetaEvent(prev.gameMeta, event),
@@ -972,6 +1015,7 @@ export default function App() {
         onRate: handleRateCard,
         onClose: close,
         onFinish: () => {
+          track("lesson_complete", { hsk: lesson.hsk, n: lesson.number });
           updateProgress(
             (prev) => recordPathItemDone(prev, lesson.id, 30),
             `Xong Bài ${lesson.number}! +30 XP`
@@ -997,6 +1041,7 @@ export default function App() {
       onRate: handleRateCard,
       onClose: close,
       onFinish: () => {
+        track("boss_pass", { stage: stage.number });
         updateProgress(
           (prev) => recordPathItemDone(prev, stage.bossId, 60),
           `Hạ Boss chặng ${stage.number}! +60 XP`
@@ -1446,6 +1491,8 @@ export default function App() {
               onEarnXp={handleEarnXp}
               onPracticeWrite={handlePracticeWrite}
               onRecordMistake={handleRecordMistake}
+              savedWordIds={(progress.savedWords ?? []).map((w) => w.id)}
+              onSaveWord={handleSaveWord}
             />
           )}
           {activeTab === "write" && (
@@ -1458,6 +1505,7 @@ export default function App() {
           )}
           {activeTab === "flashcards" && (
             <FlashcardsSRS
+              savedWords={progress.savedWords}
               globalHskLevel={activeHskLevel}
               srsState={progress.srs}
               wrongWordIds={progress.wrongWordIds ?? []}

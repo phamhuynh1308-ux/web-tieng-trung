@@ -4,6 +4,7 @@ import type { VocabCard } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
 import { playSfxVictory } from "../lib/gameSfx";
 import { buildQuestion, KIND_LABEL, type Bot, type Option, type Question } from "./CampaignGame";
+import { buildSceneDialogue, sceneCards, type DialogueQuestion } from "../lib/journeyScenes";
 
 export interface JourneyGameProps {
   allCards: VocabCard[];
@@ -141,6 +142,8 @@ export default function JourneyGame({ allCards, autoAudio, getCardStatus, onCorr
   const [stopIdx, setStopIdx] = useState(0);
   const [phase, setPhase] = useState<Phase>("map");
   const [q, setQ] = useState<Question | null>(null);
+  const [dq, setDq] = useState<DialogueQuestion | null>(null);
+  const [showPinyin, setShowPinyin] = useState(false);
   const [qNo, setQNo] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [rightCount, setRightCount] = useState(0);
@@ -157,7 +160,25 @@ export default function JourneyGame({ allCards, autoAudio, getCardStatus, onCorr
   const key = (c: number, s: number) => `${level}-${c}-${s}`;
   const stopOpen = (c: number, s: number) => (s === 0 ? c === 0 || (stars[key(c - 1, 4)] ?? 0) >= 1 : (stars[key(c, s - 1)] ?? 0) >= 1);
 
+  const sceneKey = `${cityIdx}-${stopIdx}`;
+  const sceneTargets = useMemo(() => sceneCards(levelCards, sceneKey), [levelCards, sceneKey]);
+
   const nextQuestion = (no: number) => {
+    // Câu thứ 3 (và 5 ở chặng trùm) là hội thoại đáp lời, nếu cảnh này có hội thoại phù hợp.
+    const wantDialogue = no === 3 || (isBoss && no === 5);
+    if (wantDialogue) {
+      const d = buildSceneDialogue(sceneKey, level, allCards, recentRef.current);
+      if (d) {
+        setDq(d);
+        setQ(null);
+        setQNo(no);
+        setPicked(null);
+        setShowPinyin(false);
+        if (autoAudio) void speakChinese(d.prompt.hanzi, 0.85);
+        return;
+      }
+    }
+    setDq(null);
     const bot: Bot = {
       id: "j",
       name: "",
@@ -167,7 +188,7 @@ export default function JourneyGame({ allCards, autoAudio, getCardStatus, onCorr
       accuracy: 0,
       kinds: STOP_KINDS[stopIdx],
     };
-    const nq = buildQuestion(levelCards, 3 + stopIdx + cityIdx, bot, getCardStatus, recentRef.current);
+    const nq = buildQuestion(levelCards, 3 + stopIdx + cityIdx, bot, getCardStatus, recentRef.current, sceneTargets);
     if (!nq) {
       setPhase("map");
       return;
@@ -231,6 +252,21 @@ export default function JourneyGame({ allCards, autoAudio, getCardStatus, onCorr
       setMissed((m) => (m.some((x) => x.id === q.card.id) ? m : [...m, q.card]));
     }
     if (!autoAudio) void speakChinese(q.card.hanzi, 0.85);
+  };
+
+  const answerDialogue = (hanzi: string) => {
+    if (!dq || picked !== null) return;
+    setPicked(hanzi);
+    void speakChinese(dq.correctHanzi, 0.85);
+    if (hanzi === dq.correctHanzi) {
+      rightRef.current += 1;
+      setRightCount(rightRef.current);
+      if (dq.card) onCorrect(dq.card, 12, "Đáp lời đúng · +12 XP!");
+    } else if (dq.card) {
+      const c = dq.card;
+      onWrong(c);
+      setMissed((m) => (m.some((x) => x.id === c.id) ? m : [...m, c]));
+    }
   };
 
   const cont = () => {
@@ -403,6 +439,55 @@ export default function JourneyGame({ allCards, autoAudio, getCardStatus, onCorr
       <div className="h-2 overflow-hidden rounded-full bg-black/10" aria-hidden="true">
         <div className="h-full rounded-full bg-[#0E7490] transition-[width] duration-300" style={{ width: `${((qNo - (picked === null ? 1 : 0)) / total) * 100}%` }} />
       </div>
+      {dq && (
+        <>
+          <div className="rounded-2xl bg-[#EEF2FF] p-4">
+            <p className="text-center text-xs font-black uppercase tracking-wide text-[#0F8B6D]">
+              {dq.icon} Hội thoại · {dq.title}
+            </p>
+            <p className="mt-2 text-sm font-bold text-[#4338CA]">{dq.who} nói:</p>
+            <p className="font-hanzi mt-1 text-3xl font-bold leading-snug text-[#17181C]" lang="zh-Hans">{dq.prompt.hanzi}</p>
+            {showPinyin && <p className="mt-1 text-base text-[#4338CA]">{dq.prompt.pinyin}</p>}
+            <p className="mt-1 text-base text-[#5A616E]">{dq.prompt.vietnamese}</p>
+            <div className="mt-2 flex gap-2">
+              <button type="button" data-replay onClick={() => void speakChinese(dq.prompt.hanzi, 0.85)} className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-white px-3 text-sm font-bold text-[#4338CA] ring-1 ring-black/10">
+                <Volume2 className="h-4 w-4" aria-hidden="true" /> Nghe
+              </button>
+              <button type="button" onClick={() => setShowPinyin((v) => !v)} className="min-h-[40px] rounded-xl bg-white px-3 text-sm font-bold text-[#5A616E] ring-1 ring-black/10">
+                {showPinyin ? "Ẩn pinyin" : "Hiện pinyin"}
+              </button>
+            </div>
+          </div>
+          <p className="text-center text-sm font-bold text-[#5A616E]">Chọn câu đáp lời đúng</p>
+          <div className="flex flex-col gap-2.5">
+            {dq.options.map((o) => {
+              const show = picked !== null;
+              const isRight = show && o.hanzi === dq.correctHanzi;
+              const isWrong = picked === o.hanzi && o.hanzi !== dq.correctHanzi;
+              return (
+                <button
+                  key={o.hanzi}
+                  type="button"
+                  data-choice
+                  disabled={show}
+                  onClick={() => answerDialogue(o.hanzi)}
+                  className={`min-h-[64px] rounded-2xl px-3 py-2 text-left font-bold shadow-sm ring-1 transition active:scale-[0.98] ${
+                    isRight ? "anim-pop bg-[#E6F5F0] ring-[#0F8B6D]" : isWrong ? "anim-shake bg-[#FDECEB] ring-[#D93829]" : "bg-white ring-black/10"
+                  }`}
+                >
+                  <span className="font-hanzi block text-2xl text-[#17181C]" lang="zh-Hans">{o.hanzi}</span>
+                  {show && <span className="mt-0.5 block text-sm font-semibold text-[#5A616E]">{o.vietnamese}</span>}
+                </button>
+              );
+            })}
+          </div>
+          {picked !== null && (
+            <button type="button" data-next onClick={cont} className="btn-3d btn-3d-green min-h-[48px] w-full rounded-2xl px-4 py-2.5 text-lg font-extrabold">
+              {qNo >= total ? "Xem kết quả" : "Câu tiếp"}
+            </button>
+          )}
+        </>
+      )}
       {q && (
         <>
           <div className="rounded-2xl border border-black/10 bg-[#FAF8F4] p-4 text-center">
