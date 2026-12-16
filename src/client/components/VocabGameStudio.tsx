@@ -17,6 +17,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
+  Zap,
   Swords,
   Trophy,
   Volume2,
@@ -118,6 +119,8 @@ const GAME_EVIDENCE: Record<GameMode, GameEvidence> = {
   dictation: "strong",
   confusing: "medium",
   dialogue: "medium",
+  radical: "medium",
+  translate: "medium",
   meaning: "medium",
   listen: "medium",
   tone: "medium",
@@ -146,12 +149,34 @@ const GAME_SKILL: Record<GameMode, GameSkill> = {
   dictation: "Nghe",
   confusing: "Ngữ cảnh",
   dialogue: "Ngữ cảnh",
+  radical: "Mặt chữ",
+  translate: "Ngữ cảnh",
   truefalse: "Phản xạ",
   wheel: "Phản xạ",
   rain: "Phản xạ",
   bubbles: "Phản xạ",
   shooter: "Phản xạ",
   blitz: "Phản xạ",
+};
+/** Thời lượng ước tính mỗi ván (phút) hiện trên thẻ game. */
+const GAME_MINUTES: Partial<Record<GameMode, string>> = {
+  match: "~2 phút",
+  meaning: "~2 phút",
+  listen: "~2 phút",
+  tone: "~2 phút",
+  battle: "~4 phút",
+  boss: "~3 phút",
+  blitz: "~2 phút",
+  cloze: "~3 phút",
+  scramble: "~3 phút",
+  sentence: "~3 phút",
+  dictation: "~3 phút",
+  confusing: "~2 phút",
+  dialogue: "~3 phút",
+  radical: "~2 phút",
+  translate: "~2 phút",
+  rain: "~2 phút",
+  shooter: "~2 phút",
 };
 const SKILL_ORDER: GameSkill[] = ["Nghe", "Thanh điệu", "Mặt chữ", "Ngữ cảnh", "Phản xạ"];
 
@@ -169,6 +194,8 @@ const ROUND_CAP: Partial<Record<GameMode, number>> = {
   dictation: 10,
   confusing: 10,
   dialogue: 8,
+  radical: 10,
+  translate: 8,
   shooter: 12,
   wheel: 8,
 };
@@ -246,6 +273,24 @@ const GAME_CATALOG: {
     category: "brain",
     gradient: "from-[#0F8B6D] to-[#34D399]",
     icon: Sparkles,
+  },
+  {
+    id: "radical",
+    title: "Nhận Bộ Thủ",
+    subtitle: "Chữ này có bộ gì? Chữ nào thuộc bộ này?",
+    badge: "MỚI · Mặt chữ",
+    category: "brain",
+    gradient: "from-[#B45309] to-[#F59E0B]",
+    icon: Blocks,
+  },
+  {
+    id: "translate",
+    title: "Phản Xạ Dịch",
+    subtitle: "Đọc câu Việt, chọn nhanh câu Trung đúng nghĩa",
+    badge: "MỚI · Dịch",
+    category: "brain",
+    gradient: "from-[#E11D48] to-[#F472B6]",
+    icon: Zap,
   },
   {
     id: "match",
@@ -845,7 +890,9 @@ export function VocabGameStudio({
     activeGame === "sentence" ||
     activeGame === "dictation" ||
     activeGame === "confusing" ||
-    activeGame === "dialogue";
+    activeGame === "dialogue" ||
+    activeGame === "radical" ||
+    activeGame === "translate";
   const isMoreGame = activeGame === "bubbles" || activeGame === "scramble";
   const isProGame =
     activeGame === "boss" || activeGame === "shooter" || activeGame === "wheel";
@@ -872,10 +919,10 @@ export function VocabGameStudio({
     let reason: string;
     if (untouched.length > 0) {
       chosen = untouched.sort((a, b) => a.n - b.n)[0];
-      reason = `Kỹ năng ${chosen.skill} bạn chưa luyện nhiều`;
+      reason = chosen.n === 0 ? `Kỹ năng ${chosen.skill} bạn chưa luyện lần nào` : `Kỹ năng ${chosen.skill} mới luyện ${chosen.n} câu · đúng ${chosen.acc}%`;
     } else {
       chosen = measured.sort((a, b) => (a.acc ?? 100) - (b.acc ?? 100))[0];
-      reason = `Kỹ năng ${chosen.skill} đang thấp nhất: đúng ${chosen.acc}%`;
+      reason = `Kỹ năng ${chosen.skill} đang thấp nhất: đúng ${chosen.acc}% trong ${chosen.n} câu`;
     }
     const candidates = GAME_CATALOG.filter(
       (g) => GAME_SKILL[g.id] === chosen.skill && GAME_EVIDENCE[g.id] !== "light"
@@ -985,7 +1032,7 @@ export function VocabGameStudio({
           )}
 
           {/* Lọc theo kỹ năng rèn luyện */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 [mask-image:linear-gradient(to_right,black_88%,transparent)] pr-6 sm:[mask-image:none]">
             {([{ id: "all" as const, label: "Tất cả" }, ...SKILL_ORDER.map((sk) => ({ id: sk, label: sk }))]).map(
               (cat) => (
                 <button
@@ -1016,13 +1063,13 @@ export function VocabGameStudio({
                     <CloudRain className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <span className="rounded-full bg-[#FAF8F4] px-2 py-0.5 text-[10px] font-extrabold text-[#4338CA]">
-                    3 CHẾ ĐỘ
+                    2 CHẾ ĐỘ
                   </span>
                 </div>
                 <div>
                   <p className="text-sm font-extrabold text-[#181A1F]">Rơi Chữ</p>
                   <p className="mt-0.5 text-xs leading-snug text-[#5A616E]">
-                    Mưa chữ · Bong bóng · Phi thuyền
+                    Mưa chữ · Phi thuyền bắn từ
                   </p>
                   <span className="mt-1.5 inline-block rounded-full bg-[#E6F5F0] px-2 py-0.5 text-[10px] font-extrabold text-[#0B6650]">
                     Rèn: Phản xạ
@@ -1074,6 +1121,11 @@ export function VocabGameStudio({
                   <span className="mt-1.5 inline-block rounded-full bg-[#E6F5F0] px-2 py-0.5 text-[10px] font-extrabold text-[#0B6650]">
                     Rèn: {GAME_SKILL[g.id]}
                   </span>
+                  {GAME_MINUTES[g.id] && (
+                    <span className="ml-1 mt-1.5 inline-block rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-extrabold text-[#5A616E]">
+                      ⏱ {GAME_MINUTES[g.id]}
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center justify-between gap-1 border-t border-black/6 pt-2 text-[11px] font-extrabold">
                   <span className="inline-flex items-center gap-0.5" aria-label={`${stars} trên 3 sao`}>
@@ -1111,11 +1163,11 @@ export function VocabGameStudio({
                 setShowDeckPicker(false);
                 setShowSummary(false);
               }}
-              aria-label="Quay lại Kho 14 Game"
+              aria-label="Quay lại Kho Game"
               className="btn-3d btn-3d-white inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl px-2.5 py-1 text-xs font-extrabold text-[#181A1F]"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Kho 14 Game</span>
+              <span className="hidden sm:inline">Kho Game</span>
             </button>
 
             <button

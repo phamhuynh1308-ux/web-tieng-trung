@@ -1,3 +1,4 @@
+import { hanVietLabel } from "../lib/hanViet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import HanziWriter from "hanzi-writer";
 import {
@@ -319,7 +320,7 @@ export default function HanziWriterStudio({
                         {matchedCard.pinyin}
                       </span>
                       <span className="rounded-md bg-[#FDF3E3] px-2 py-0.5 text-xs font-extrabold text-[#9A5511]">
-                        Hán-Việt: {matchedCard.hanViet}
+                        {hanVietLabel(matchedCard)}
                       </span>
                     </div>
                     <p className="mt-1 text-base font-bold text-[#181A1F]">

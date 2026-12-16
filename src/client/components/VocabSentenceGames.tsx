@@ -6,7 +6,7 @@ import { CONFUSING_WORDS } from "../../shared/grammar";
 import { INTERACTIVE_DIALOGUES } from "../../shared/pronunciationDialogues";
 import { QWEN_EXTRA_DIALOGUES } from "../../shared/dialoguesQwenPack";
 
-export type SentenceGameMode = "sentence" | "dictation" | "confusing" | "dialogue";
+export type SentenceGameMode = "sentence" | "dictation" | "confusing" | "dialogue" | "radical" | "translate";
 
 export interface VocabSentenceGamesProps {
   mode: SentenceGameMode;
@@ -699,9 +699,274 @@ function DialogueGame({ pool, allCards, autoAudio, onCorrect, onWrong }: VocabSe
   );
 }
 
+/* ───────────────────────── Nhận bộ thủ ───────────────────────── */
+
+interface RadicalRound {
+  card: VocabCard;
+  kind: "which" | "find";
+  radical: string;
+  options: { key: string; label: string; correct: boolean }[];
+}
+
+function hasRealRadical(c: VocabCard): boolean {
+  return (
+    Array.from(c.hanzi).length === 1 &&
+    !!c.radical &&
+    c.radical !== c.hanzi &&
+    Array.from(c.radical).length === 1
+  );
+}
+
+function buildRadicalRound(
+  pool: VocabCard[],
+  allCards: VocabCard[],
+  getStatus: (id: string) => "wrong" | "mastered" | "new",
+  recent: Set<string>
+): RadicalRound | null {
+  const src = allCards.filter(hasRealRadical);
+  const usable = pool.filter(hasRealRadical);
+  const card = pickWeighted(usable.length >= 4 ? usable : src, getStatus, recent);
+  if (!card) return null;
+  recent.add(card.id);
+  const kind: "which" | "find" = Math.random() < 0.55 ? "which" : "find";
+  if (kind === "which") {
+    const radicals = Array.from(new Set(src.map((c) => c.radical))).filter((r) => r !== card.radical);
+    const opts = shuffle(radicals).slice(0, 3);
+    return {
+      card,
+      kind,
+      radical: card.radical,
+      options: shuffle([card.radical, ...opts]).map((r) => ({ key: r, label: r, correct: r === card.radical })),
+    };
+  }
+  const others = shuffle(src.filter((c) => c.radical !== card.radical && c.hanzi !== card.hanzi));
+  const picked: VocabCard[] = [];
+  for (const c of others) {
+    if (picked.length >= 3) break;
+    if (!picked.some((x) => x.radical === c.radical)) picked.push(c);
+  }
+  return {
+    card,
+    kind,
+    radical: card.radical,
+    options: shuffle([card, ...picked]).map((c) => ({ key: c.id, label: c.hanzi, correct: c.id === card.id })),
+  };
+}
+
+function RadicalGame({ pool, allCards, getCardStatus, onCorrect, onWrong }: VocabSentenceGamesProps) {
+  const recentRef = useRef<Set<string>>(new Set());
+  const [round, setRound] = useState<RadicalRound | null>(() =>
+    buildRadicalRound(pool, allCards, getCardStatus, recentRef.current)
+  );
+  const [picked, setPicked] = useState<string | null>(null);
+  if (!round) {
+    return (
+      <div className="studio-card rounded-3xl p-6 text-center text-lg font-bold text-[#5A616E]">
+        Chưa có chữ phù hợp để luyện bộ thủ.
+      </div>
+    );
+  }
+  const next = () => {
+    setRound(buildRadicalRound(pool, allCards, getCardStatus, recentRef.current));
+    setPicked(null);
+  };
+  const answer = (opt: RadicalRound["options"][number]) => {
+    if (picked) return;
+    setPicked(opt.key);
+    void speakChinese(round.card.hanzi, 0.85);
+    if (opt.correct) {
+      onCorrect(round.card, 10, `Đúng bộ ${round.radical} của “${round.card.hanzi}” · +10 XP!`);
+      window.setTimeout(next, 1400);
+    } else {
+      onWrong(round.card);
+    }
+  };
+  return (
+    <div className="studio-card flex min-h-[60dvh] flex-col gap-4 rounded-3xl p-4 sm:p-6">
+      <p className="text-center text-sm font-black uppercase tracking-wide text-[#B45309]">Nhận bộ thủ</p>
+      {round.kind === "which" ? (
+        <div className="text-center">
+          <p className="text-7xl font-bold text-[#17181C] sm:text-8xl">{round.card.hanzi}</p>
+          <p className="mt-1 text-lg font-bold text-[#5A616E]">{round.card.pinyin} · {round.card.vietnamese}</p>
+          <p className="mt-3 text-xl font-black text-[#17181C]">Chữ này có bộ thủ nào?</p>
+        </div>
+      ) : (
+        <div className="text-center">
+          <p className="text-xl font-black text-[#17181C]">Chữ nào có bộ thủ</p>
+          <p className="text-7xl font-bold text-[#B45309] sm:text-8xl">{round.radical}</p>
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        {round.options.map((o) => {
+          const isRight = picked && o.correct;
+          const isWrong = picked === o.key && !o.correct;
+          return (
+            <button
+              key={o.key}
+              type="button"
+              onClick={() => answer(o)}
+              disabled={!!picked}
+              className={`min-h-[84px] rounded-2xl text-5xl font-bold shadow-sm ring-1 transition active:scale-95 ${
+                isRight
+                  ? "bg-[#E6F5F0] text-[#0B6650] ring-[#0F8B6D]"
+                  : isWrong
+                    ? "bg-[#FDECEB] text-[#A12317] ring-[#D93829]"
+                    : "bg-white text-[#17181C] ring-black/10"
+              }`}
+            >
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+      {picked && (
+        <div className="rounded-2xl bg-[#FFF7ED] p-3 text-center text-lg text-[#9A3412]">
+          <p><b className="text-2xl">{round.card.hanzi}</b> có bộ <b className="text-2xl">{round.radical}</b></p>
+          {round.card.radicalMeaning && !round.card.radicalMeaning.includes("Từ loại:") && (
+            <p className="mt-1 text-base">{round.card.radicalMeaning}</p>
+          )}
+          {!round.options.find((o) => o.key === picked)?.correct && (
+            <button
+              type="button"
+              onClick={next}
+              className="mt-3 min-h-[48px] rounded-xl bg-[#17181C] px-6 text-lg font-black text-white"
+            >
+              Tiếp tục
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ───────────────────────── Phản xạ dịch ───────────────────────── */
+
+interface TranslateRound {
+  card: VocabCard;
+  options: { hanzi: string; correct: boolean }[];
+}
+
+function buildTranslateRound(
+  pool: VocabCard[],
+  allCards: VocabCard[],
+  getStatus: (id: string) => "wrong" | "mastered" | "new",
+  recent: Set<string>
+): TranslateRound | null {
+  const ok = (c: VocabCard) => {
+    const t = stripPunct(c.exampleHanzi ?? "");
+    return t.length >= 4 && t.length <= 16 && !c.exampleHanzi.includes("造句") && !!c.exampleVi;
+  };
+  const usable = pool.filter(ok);
+  const card = pickWeighted(usable, getStatus, recent);
+  if (!card) return null;
+  recent.add(card.id);
+  const len = stripPunct(card.exampleHanzi).length;
+  const cands = shuffle(
+    allCards.filter(
+      (c) =>
+        ok(c) &&
+        c.id !== card.id &&
+        c.exampleHanzi !== card.exampleHanzi &&
+        Math.abs(stripPunct(c.exampleHanzi).length - len) <= 2
+    )
+  );
+  const distract: string[] = [];
+  for (const c of cands) {
+    if (distract.length >= 2) break;
+    if (!distract.includes(c.exampleHanzi)) distract.push(c.exampleHanzi);
+  }
+  if (distract.length < 2) return null;
+  return {
+    card,
+    options: shuffle([
+      { hanzi: card.exampleHanzi, correct: true },
+      ...distract.map((h) => ({ hanzi: h, correct: false })),
+    ]),
+  };
+}
+
+function TranslateGame({ pool, allCards, autoAudio, getCardStatus, onCorrect, onWrong }: VocabSentenceGamesProps) {
+  const recentRef = useRef<Set<string>>(new Set());
+  const [round, setRound] = useState<TranslateRound | null>(() =>
+    buildTranslateRound(pool, allCards, getCardStatus, recentRef.current)
+  );
+  const [picked, setPicked] = useState<string | null>(null);
+  if (!round) {
+    return (
+      <div className="studio-card rounded-3xl p-6 text-center text-lg font-bold text-[#5A616E]">
+        Bộ từ này chưa đủ câu ví dụ để chơi Phản xạ dịch.
+      </div>
+    );
+  }
+  const next = () => {
+    setRound(buildTranslateRound(pool, allCards, getCardStatus, recentRef.current));
+    setPicked(null);
+  };
+  const answer = (o: TranslateRound["options"][number]) => {
+    if (picked) return;
+    setPicked(o.hanzi);
+    if (autoAudio) void speakChinese(round.card.exampleHanzi, 0.85);
+    if (o.correct) {
+      onCorrect(round.card, 10, `Dịch đúng · +10 XP!`);
+      window.setTimeout(next, 1500);
+    } else {
+      onWrong(round.card);
+    }
+  };
+  return (
+    <div className="studio-card flex min-h-[60dvh] flex-col gap-4 rounded-3xl p-4 sm:p-6">
+      <p className="text-center text-sm font-black uppercase tracking-wide text-[#E11D48]">Phản xạ dịch</p>
+      <p className="rounded-2xl bg-[#FFF1F2] p-4 text-center text-2xl font-bold leading-snug text-[#17181C]">
+        {round.card.exampleVi}
+      </p>
+      <p className="text-center text-base font-bold text-[#5A616E]">Câu tiếng Trung nào đúng nghĩa?</p>
+      <div className="flex flex-col gap-3">
+        {round.options.map((o) => {
+          const isRight = picked && o.correct;
+          const isWrong = picked === o.hanzi && !o.correct;
+          return (
+            <button
+              key={o.hanzi}
+              type="button"
+              onClick={() => answer(o)}
+              disabled={!!picked}
+              className={`rounded-2xl px-4 py-3 text-left text-2xl font-bold shadow-sm ring-1 transition active:scale-[0.99] ${
+                isRight
+                  ? "bg-[#E6F5F0] text-[#0B6650] ring-[#0F8B6D]"
+                  : isWrong
+                    ? "bg-[#FDECEB] text-[#A12317] ring-[#D93829]"
+                    : "bg-white text-[#17181C] ring-black/10"
+              }`}
+            >
+              {o.hanzi}
+            </button>
+          );
+        })}
+      </div>
+      {picked && (
+        <div className="text-center">
+          <p className="text-base text-[#4338CA]">{round.card.examplePinyin}</p>
+          {!round.options.find((o) => o.hanzi === picked)?.correct && (
+            <button
+              type="button"
+              onClick={next}
+              className="mt-3 min-h-[48px] rounded-xl bg-[#17181C] px-6 text-lg font-black text-white"
+            >
+              Tiếp tục
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function VocabSentenceGames(props: VocabSentenceGamesProps) {
   if (props.mode === "sentence") return <SentenceGame {...props} />;
   if (props.mode === "dictation") return <DictationGame {...props} />;
   if (props.mode === "confusing") return <ConfusingGame {...props} />;
+  if (props.mode === "radical") return <RadicalGame {...props} />;
+  if (props.mode === "translate") return <TranslateGame {...props} />;
   return <DialogueGame {...props} />;
 }

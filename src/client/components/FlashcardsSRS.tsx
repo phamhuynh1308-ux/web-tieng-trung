@@ -1,3 +1,4 @@
+import { hanVietLabel } from "../lib/hanViet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -764,7 +765,7 @@ export default function FlashcardsSRS({
                         </div>
                         <div className="mt-1.5 flex flex-wrap items-center gap-2">
                           <span className="rounded-md bg-[#FDF3E3] px-2.5 py-0.5 text-xs font-extrabold text-[#9A5511]">
-                            Hán-Việt: {activeCard.hanViet}
+                            {hanVietLabel(activeCard)}
                           </span>
                           <span className="text-base font-extrabold text-[#0F8B6D] sm:text-lg">
                             {activeCard.vietnamese}

@@ -1,3 +1,4 @@
+import { hanVietLabel } from "../lib/hanViet";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, RotateCcw, Trophy, Volume2, X } from "lucide-react";
 import type { SRSRating, VocabCard } from "../../shared/types";
@@ -394,7 +395,7 @@ export default function LessonSession({
                   </button>
                 </div>
                 <p className="mt-1 text-lg font-bold text-[#181A1F]">{cards[learnIndex].vietnamese}</p>
-                <p className="mt-1 text-xs font-bold text-[#5A616E]">Hán-Việt: {cards[learnIndex].hanViet}</p>
+                <p className="mt-1 text-xs font-bold text-[#5A616E]">{hanVietLabel(cards[learnIndex])}</p>
                 {cards[learnIndex].mnemonic && (
                   <p className="mt-3 rounded-2xl bg-[#EEF2FF] px-3 py-2 text-left text-xs font-semibold leading-relaxed text-[#3730A3]">
                     {cards[learnIndex].mnemonic}
