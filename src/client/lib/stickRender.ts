@@ -22,7 +22,8 @@ export type Anim =
   | "hit"
   | "ko"
   | "win"
-  | "stumble";
+  | "stumble"
+  | "run";
 
 export type Hat = "band" | "straw" | "bald" | "ninja" | "beard" | "leaf";
 
@@ -256,6 +257,19 @@ export function poseFor(f: Fighter, time: number): Pose {
       p.lean = 0;
       p.drop = 4;
       p.wAng = 2.2;
+      break;
+    }
+    case "run": {
+      // chạy bộ: hai chân đảo nhịp, tay vung ngược chân, thân nghiêng về trước
+      const ph = time * (f.aura > 0.5 ? 15 : 12);
+      const cf = Math.cos(ph);
+      const cb = Math.cos(ph + Math.PI);
+      p.lean = 0.3;
+      p.drop = 8 + Math.abs(Math.sin(ph)) * 5;
+      p.fF = [26 * Math.sin(ph), 22 * Math.max(0, cf)];
+      p.fB = [26 * Math.sin(ph + Math.PI), 22 * Math.max(0, cb)];
+      p.hF = [14 + 20 * Math.sin(ph + Math.PI), -20 + 8 * cf];
+      p.hB = [14 + 20 * Math.sin(ph), -20 + 8 * cb];
       break;
     }
     case "stumble": {
@@ -537,7 +551,8 @@ function drawHat(ctx: CanvasRenderingContext2D, f: Fighter, sk: Skeleton, time: 
 }
 
 /** Vẽ một người que (gồm bóng, hào quang, vũ khí). */
-export function drawFighter(ctx: CanvasRenderingContext2D, f: Fighter, time: number): void {
+/** `lift` = độ cao nhấc thêm (px) so với tư thế nhảy, bóng dưới đất vẫn ở mặt đất. */
+export function drawFighter(ctx: CanvasRenderingContext2D, f: Fighter, time: number, lift = 0): void {
   const p = poseFor(f, time);
   const sk = skeleton(f, p);
   const fc = f.facing;
@@ -545,7 +560,7 @@ export function drawFighter(ctx: CanvasRenderingContext2D, f: Fighter, time: num
   const gx = f.x + fc * f.lunge;
 
   // bóng dưới đất (không xoay)
-  const airborne = Math.min(1, p.jump / 70);
+  const airborne = Math.min(1, (p.jump + lift / Math.max(0.01, f.scale)) / 70);
   ctx.save();
   ctx.globalAlpha = 0.28 - 0.12 * airborne;
   ctx.fillStyle = "#000";
@@ -555,7 +570,7 @@ export function drawFighter(ctx: CanvasRenderingContext2D, f: Fighter, time: num
   ctx.restore();
 
   ctx.save();
-  ctx.translate(gx, GROUND);
+  ctx.translate(gx, GROUND - lift);
   if (p.rot) ctx.rotate(-fc * p.rot);
   ctx.scale(fc, 1);
   // (đã lật theo hướng nhìn: từ đây +x luôn là phía trước)

@@ -7,6 +7,8 @@ import {
   CloudRain,
   Crosshair,
   Flame,
+  CookingPot,
+  Footprints,
   Gamepad2,
   Headphones,
   Music,
@@ -14,6 +16,8 @@ import {
   Rocket,
   Search,
   Shuffle,
+  PenLine,
+  Slice,
   SlidersHorizontal,
   Sparkles,
   Star,
@@ -52,6 +56,10 @@ import SpinReward from "./SpinReward";
 import CampaignGame from "./CampaignGame";
 import JourneyGame from "./JourneyGame";
 import StickArenaGame from "./StickArenaGame";
+import ToneSlashGame from "./ToneSlashGame";
+import InkDuelGame from "./InkDuelGame";
+import ChaosKitchenGame from "./ChaosKitchenGame";
+import StreetRunGame from "./StreetRunGame";
 import VocabSentenceGames, { type SentenceGameMode } from "./VocabSentenceGames";
 import SpeedLadderGame from "./SpeedLadderGame";
 import GameMetaHub from "./GameMetaHub";
@@ -100,6 +108,10 @@ export type GameMode =
   | "campaign"
   | "journey"
   | "stick"
+  | "slash"
+  | "ink"
+  | "kitchen"
+  | "run"
   | ExtraGameMode
   | SentenceGameMode
   | MoreGameMode
@@ -147,6 +159,10 @@ const GAME_EVIDENCE: Record<GameMode, GameEvidence> = {
   campaign: "medium",
   journey: "medium",
   stick: "medium",
+  slash: "medium",
+  ink: "strong",
+  kitchen: "medium",
+  run: "medium",
   boss: "medium",
   blitz: "medium",
   truefalse: "light",
@@ -164,6 +180,10 @@ const GAME_SKILL: Record<GameMode, GameSkill> = {
   campaign: "Phản xạ",
   journey: "Ngữ cảnh",
   stick: "Phản xạ",
+  slash: "Thanh điệu",
+  ink: "Mặt chữ",
+  kitchen: "Phản xạ",
+  run: "Phản xạ",
   listen: "Nghe",
   tone: "Thanh điệu",
   boss: "Thanh điệu",
@@ -195,6 +215,10 @@ const GAME_MINUTES: Partial<Record<GameMode, string>> = {
   campaign: "~3 phút/cửa",
   journey: "~3 phút/chặng",
   stick: "~3 phút/trận",
+  slash: "~2 phút",
+  ink: "~4 phút",
+  kitchen: "~4 phút",
+  run: "~3 phút",
   boss: "~3 phút",
   blitz: "~2 phút",
   cloze: "~3 phút",
@@ -244,6 +268,10 @@ const GAME_GLYPH: Record<string, string> = {
   campaign: "关",
   battle: "斗",
   stick: "武",
+  slash: "剑",
+  ink: "书",
+  kitchen: "厨",
+  run: "跑",
   boss: "龙",
   shooter: "射",
   sentence: "句",
@@ -375,6 +403,42 @@ const GAME_CATALOG: {
     category: "action",
     gradient: "from-[#7C3AED] to-[#EC4899]",
     icon: Swords,
+  },
+  {
+    id: "run",
+    title: "Người Que Chạy Phố",
+    subtitle: "Chạy, nhảy, cúi qua cổng đúng tầng chữ Hán",
+    badge: "MỚI · CHẠY",
+    category: "action",
+    gradient: "from-[#F59E0B] to-[#EF4444]",
+    icon: Footprints,
+  },
+  {
+    id: "slash",
+    title: "Kiếm Khí Thanh Điệu",
+    subtitle: "Vuốt đúng đường thanh điệu để chém chữ bay",
+    badge: "MỚI · VUỐT",
+    category: "action",
+    gradient: "from-[#0EA5E9] to-[#6366F1]",
+    icon: Slice,
+  },
+  {
+    id: "ink",
+    title: "Kiếm Thư Pháp",
+    subtitle: "Viết đúng thứ tự nét để chém Mực Quỷ",
+    badge: "MỚI · VIẾT",
+    category: "brain",
+    gradient: "from-[#7C3AED] to-[#DB2777]",
+    icon: PenLine,
+  },
+  {
+    id: "kitchen",
+    title: "Quán Ăn Hỗn Loạn",
+    subtitle: "Nghe, đọc món khách gọi, nấu và bưng ra kịp giờ",
+    badge: "MỚI · NẤU",
+    category: "action",
+    gradient: "from-[#F97316] to-[#EAB308]",
+    icon: CookingPot,
   },
   {
     id: "stick",
@@ -1422,7 +1486,7 @@ export function VocabGameStudio({
                 />
                 x{combo}
                 {feverMultiplier >= 2 && (
-                  <span className="ml-0.5 rounded bg-black/25 px-1 text-[9px] font-black">
+                  <span className="ml-0.5 hidden rounded bg-black/25 px-1 text-[9px] font-black sm:inline">
                     FEVER x{feverMultiplier}
                   </span>
                 )}
@@ -1510,6 +1574,62 @@ export function VocabGameStudio({
           )}
 
           {/* VÕ ĐÀI NGƯỜI QUE: đánh nhau thời gian thực, trả lời đúng để ra đòn, nhảy/cúi để né */}
+          {/* NGƯỜI QUE CHẠY PHỐ: chạy qua cổng 3 tầng, nhảy/cúi để chọn chữ Hán đúng */}
+          {activeGame === "run" && (
+            <StreetRunGame
+              key={`run-${gameSession}-${poolKey}`}
+              pool={activePool}
+              allCards={allAvailableCards}
+              autoAudio={autoAudio}
+              getCardStatus={getCardStatus}
+              onCorrect={recordGameCorrect}
+              onWrong={recordGameWrong}
+              onFinish={() => onGameMetaEvent?.({ type: "game-end", gameId: "run", completed: true, victory: false })}
+            />
+          )}
+
+          {/* KIẾM KHÍ THANH ĐIỆU: vuốt theo đường thanh điệu để chém chữ Hán bay lên */}
+          {activeGame === "slash" && (
+            <ToneSlashGame
+              key={`slash-${gameSession}-${poolKey}`}
+              pool={activePool}
+              allCards={allAvailableCards}
+              autoAudio={autoAudio}
+              getCardStatus={getCardStatus}
+              onCorrect={recordGameCorrect}
+              onWrong={recordGameWrong}
+              onFinish={() => onGameMetaEvent?.({ type: "game-end", gameId: "slash", completed: true, victory: false })}
+            />
+          )}
+
+          {/* KIẾM THƯ PHÁP: viết chữ Hán đúng thứ tự nét, mỗi nét đúng là một nhát chém */}
+          {activeGame === "ink" && (
+            <InkDuelGame
+              key={`ink-${gameSession}-${poolKey}`}
+              pool={activePool}
+              allCards={allAvailableCards}
+              autoAudio={autoAudio}
+              getCardStatus={getCardStatus}
+              onCorrect={recordGameCorrect}
+              onWrong={recordGameWrong}
+              onFinish={(victory) => onGameMetaEvent?.({ type: "game-end", gameId: "ink", completed: true, victory })}
+            />
+          )}
+
+          {/* QUÁN ĂN HỖN LOẠN: khách gọi món, lấy đúng chữ Hán trên kệ, nấu và bưng ra trước khi cháy */}
+          {activeGame === "kitchen" && (
+            <ChaosKitchenGame
+              key={`kitchen-${gameSession}-${poolKey}`}
+              pool={activePool}
+              allCards={allAvailableCards}
+              autoAudio={autoAudio}
+              getCardStatus={getCardStatus}
+              onCorrect={recordGameCorrect}
+              onWrong={recordGameWrong}
+              onFinish={(victory) => onGameMetaEvent?.({ type: "game-end", gameId: "kitchen", completed: true, victory })}
+            />
+          )}
+
           {activeGame === "stick" && (
             <StickArenaGame
               key={`stick-${gameSession}-${poolKey}`}
