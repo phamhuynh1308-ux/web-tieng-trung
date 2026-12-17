@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Delete, Lightbulb, Volume2, XCircle } from "lucide-react";
 import type { VocabCard } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import { speakAnswer } from "../lib/audioPref";
+import { useShowPinyin } from "../lib/useLearnerPrefs";
 import { CONFUSING_WORDS } from "../../shared/grammar";
 import { INTERACTIVE_DIALOGUES } from "../../shared/pronunciationDialogues";
 import { QWEN_EXTRA_DIALOGUES } from "../../shared/dialoguesQwenPack";
@@ -604,7 +606,7 @@ function DialogueGame({ pool, allCards, autoAudio, onCorrect, onWrong }: VocabSe
   const recentRef = useRef<Set<string>>(new Set());
   const [round, setRound] = useState<DialogueRound | null>(() => buildDialogueRound(pool, allCards, recentRef.current));
   const [picked, setPicked] = useState<string | null>(null);
-  const [showPinyin, setShowPinyin] = useState(false);
+  const [showPinyin, setShowPinyin] = useShowPinyin();
 
   useEffect(() => {
     if (round && autoAudio) void speakChinese(round.prompt.hanzi, 0.85);
@@ -657,7 +659,7 @@ function DialogueGame({ pool, allCards, autoAudio, onCorrect, onWrong }: VocabSe
           </button>
           <button
             type="button"
-            onClick={() => setShowPinyin((v) => !v)}
+            onClick={() => setShowPinyin()}
             className="min-h-[40px] rounded-xl bg-white px-3 text-sm font-bold text-[#5A616E] ring-1 ring-black/10"
           >
             {showPinyin ? "Ẩn pinyin" : "Hiện pinyin"}
@@ -1041,6 +1043,7 @@ function ListenViGame({ pool, allCards, onCorrect, onWrong }: VocabSentenceGames
   const answer = (o: ListenViRound["options"][number]) => {
     if (picked) return;
     setPicked(o.vi);
+    speakAnswer(round.hanzi, 0.8);
     if (o.correct) {
       onCorrect(round.card, 12, "Nghe hiểu đúng · +12 XP!");
       window.setTimeout(next, 2000);
@@ -1161,6 +1164,7 @@ function ErrorHuntGame({ pool, allCards, getCardStatus, onCorrect, onWrong }: Vo
   const answer = (i: number) => {
     if (picked !== null) return;
     setPicked(i);
+    speakAnswer(round.card.exampleHanzi, 0.85);
     const ok = i === round.swapAt || i === round.swapAt + 1;
     if (ok) {
       onCorrect(round.card, 10, "Tìm đúng chỗ sai · +10 XP!");

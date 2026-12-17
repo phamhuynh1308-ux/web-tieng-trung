@@ -40,6 +40,7 @@ import type {
   VocabCard,
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import { useAutoSpeak, useShowPinyin } from "../lib/useLearnerPrefs";
 import { fsrsNext } from "../../shared/fsrs";
 import {
   NEW_CAP_OPTIONS,
@@ -175,27 +176,9 @@ export default function FlashcardsSRS({
   const [packStudyIndex, setPackStudyIndex] = useState(0);
   const [packStudyFlipped, setPackStudyFlipped] = useState(false);
   const [packStudyDone, setPackStudyDone] = useState(false);
-  const [showPinyinFront, setShowPinyinFront] = useState(true);
-  const [autoAudio, setAutoAudio] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem("hanngu_flashcard_auto_audio_v1");
-      if (saved === "0") return false;
-    } catch {
-      // Ignore storage error
-    }
-    return true;
-  });
-  const toggleAutoAudio = () => {
-    setAutoAudio((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("hanngu_flashcard_auto_audio_v1", next ? "1" : "0");
-      } catch {
-        // Ignore storage error
-      }
-      return next;
-    });
-  };
+  const [showPinyinFront, setShowPinyinFront] = useShowPinyin();
+  const [autoAudio, setAutoAudio] = useAutoSpeak();
+  const toggleAutoAudio = () => setAutoAudio();
   const prevSrsCardIdRef = useRef<string | null>(null);
   const showAutoAudioToggle = mode === "srs" || (mode === "thematic" && packStudyMode);
   const [flipped, setFlipped] = useState(false);
@@ -888,7 +871,7 @@ export default function FlashcardsSRS({
                           aria-pressed={showPinyinFront}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setShowPinyinFront((v) => !v);
+                            setShowPinyinFront();
                           }}
                           className="inline-flex h-8 items-center gap-1 rounded-full border border-black/10 bg-[#FAF8F4] px-2 text-[11px] font-bold text-[#464D59] transition hover:text-[#181A1F]"
                           aria-label={showPinyinFront ? "Ẩn Pinyin mặt trước" : "Hiện Pinyin mặt trước"}

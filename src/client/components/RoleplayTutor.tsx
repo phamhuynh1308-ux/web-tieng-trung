@@ -23,6 +23,7 @@ import type {
   RoleplayScenario,
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import { useShowPinyin } from "../lib/useLearnerPrefs";
 import FontScaleButton from "./FontScaleButton";
 import ScoreRing from "./ScoreRing";
 
@@ -214,7 +215,7 @@ export default function RoleplayTutor({ onTurnCompleted }: RoleplayTutorProps) {
   ]);
   const [inputText, setInputText] = useState("");
   const [isListening, setIsListening] = useState(false);
-  const [showPinyin, setShowPinyin] = useState(true);
+  const [showPinyin, setShowPinyin] = useShowPinyin();
   const [showVi, setShowVi] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [aiConfig, setAiConfig] = useState<AIConfig>(() => loadAIConfig());
@@ -767,7 +768,7 @@ export default function RoleplayTutor({ onTurnCompleted }: RoleplayTutorProps) {
             <button
               type="button"
               aria-pressed={showPinyin}
-              onClick={() => setShowPinyin((v) => !v)}
+              onClick={() => setShowPinyin()}
               className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs font-bold text-[#464D59] hover:text-[#181A1F]"
             >
               {showPinyin ? <Eye className="h-3.5 w-3.5" aria-hidden="true" /> : <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />}

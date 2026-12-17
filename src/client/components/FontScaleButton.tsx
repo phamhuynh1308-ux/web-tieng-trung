@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Minus, Plus, RotateCcw, X } from "lucide-react";
+import { AutoSpeakSwitch, PinyinSwitch } from "./LearnerControls";
 
 export interface FontScaleConfig {
   hanzi: number;
@@ -148,7 +149,7 @@ export default function FontScaleButton({ className = "", global = false }: { cl
           <div className="w-full max-w-sm rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl">
             <div className="flex items-center justify-between gap-2 border-b border-black/8 pb-3">
               <div>
-                <h2 className="text-base font-extrabold text-[#181A1F]">Thu phóng cỡ chữ (Aa)</h2>
+                <h2 className="text-base font-extrabold text-[#181A1F]">Cỡ chữ, Pinyin và âm thanh (Aa)</h2>
                 <p className="text-[11px] font-medium text-[#5A616E]">
                   Chỉnh riêng Chữ Hán, Pinyin và Tiếng Việt
                 </p>
@@ -170,6 +171,15 @@ export default function FontScaleButton({ className = "", global = false }: { cl
               </span>
               <span className="font-mono-code text-sm font-bold text-[#1E3A5F]">nǐ hǎo</span>
               <span className="vi-text text-sm font-bold text-[#0F8B6D]">Xin chào</span>
+            </div>
+
+            {/* Công tắc dùng chung cho mọi màn: Pinyin và Tự đọc đáp án */}
+            <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/8 bg-[#FAF8F4] px-3 py-2.5">
+              <span className="text-xs font-extrabold text-[#181A1F]">Hiển thị &amp; âm thanh</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <AutoSpeakSwitch />
+                <PinyinSwitch />
+              </div>
             </div>
 
             {/* 3 Independent Scale Rows */}

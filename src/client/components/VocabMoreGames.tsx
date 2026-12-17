@@ -13,6 +13,7 @@ import {
 import type { VocabCard } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
 import { pickDistractors } from "../lib/distractors";
+import { PinyinHint } from "./LearnerControls";
 
 export type MoreGameMode = "bubbles" | "scramble" | "blitz";
 
@@ -705,9 +706,7 @@ export function VocabMoreGames({
               {blitz.target.hanzi}
             </p>
             <div className="mt-2 flex items-center justify-center gap-2">
-              <span className="font-mono-code text-xl font-bold text-[#1E3A5F]">
-                {blitz.target.pinyin}
-              </span>
+              <PinyinHint text={blitz.target.pinyin} className="!text-xl !font-bold !opacity-100 text-[#1E3A5F]" />
               <button
                 type="button"
                 onClick={() => void speakChinese(blitz.target.hanzi, 0.95)}

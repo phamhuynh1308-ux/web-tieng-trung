@@ -26,6 +26,7 @@ import type {
   UserRoadmapAnalytics,
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import { speakAnswer } from "../lib/audioPref";
 import type { SpeakStudioMode } from "./PronunciationCoach";
 import ScoreRing from "./ScoreRing";
 import UserRoadmapTracker from "./UserRoadmapTracker";
@@ -613,6 +614,7 @@ function LessonRunnerModal({ unit, onClose, onFinish }: LessonRunnerModalProps) 
   const handleSelectOption = (optIndex: number) => {
     if (pickedIndex !== null) return;
     setPickedIndex(optIndex);
+    if (currentQuiz.hanzi) speakAnswer(currentQuiz.hanzi, 0.85);
     if (optIndex === currentQuiz.correctIndex) {
       setCorrectCount((c) => c + 1);
     }

@@ -15,6 +15,7 @@ import type { GameCardStatus, GameDeckCard } from "../lib/gameDeck";
 import { buildGameSessionDeck, sessionStatusLabel } from "../lib/gameDeck";
 import { speakChinese } from "../lib/speechEngine";
 import { pickDistractors } from "../lib/distractors";
+import { PinyinHint } from "./LearnerControls";
 
 const INITIAL_LIMIT_MS = 8000;
 const MIN_LIMIT_MS = 2000;
@@ -370,7 +371,7 @@ export function SpeedLadderGame({
         <p lang="zh-Hans" className="font-hanzi text-6xl font-black leading-tight text-[#181A1F] sm:text-7xl">
           {round.card.hanzi}
         </p>
-        <p className="font-mono-code text-lg font-bold text-[#4F46E5]">{round.card.pinyin}</p>
+        <PinyinHint text={round.card.pinyin} className="!text-lg !font-bold !opacity-100 text-[#4F46E5]" />
         <p className="text-xs font-semibold text-[#5A616E]">Chọn nghĩa tiếng Việt đúng</p>
 
         {feedback && (

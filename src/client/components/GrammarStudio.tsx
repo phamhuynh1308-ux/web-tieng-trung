@@ -25,6 +25,7 @@ import type {
   WeakSpotItem,
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import { speakAnswer } from "../lib/audioPref";
 import MobileItemPicker from "./MobileItemPicker";
 import { GrammarGameArena } from "./GrammarGameArena";
 import FontScaleButton from "./FontScaleButton";
@@ -253,6 +254,7 @@ export default function GrammarStudio({
   const handlePickFill = (option: string) => {
     if (pickedFill !== null) return;
     setPickedFill(option);
+    speakAnswer((currentExercise.sentenceWithBlank ?? "").replace("___", currentExercise.correctOption ?? ""), 0.9);
     if (option === currentExercise.correctOption) {
       markPracticed(activePoint.id);
     } else {

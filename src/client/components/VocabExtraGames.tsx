@@ -11,7 +11,10 @@ import {
 } from "lucide-react";
 import type { VocabCard } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import { speakAnswer } from "../lib/audioPref";
 import { pickDistractors } from "../lib/distractors";
+import { PinyinHint } from "./LearnerControls";
+import { maskPinyin } from "../lib/pinyinPref";
 
 export type ExtraGameMode = "truefalse" | "cloze" | "rain";
 
@@ -299,7 +302,7 @@ export function VocabExtraGames({
     if (tfFeedback !== null) return;
     const isRight = userSaysTrue === tf.isTrueMatch;
     setTfFeedback(isRight ? "correct" : "wrong");
-    void speakChinese(tf.card.hanzi, 0.9);
+    speakAnswer(tf.card.hanzi, 0.9);
     if (isRight) {
       onCorrect(tf.card, 8, `Phản xạ chuẩn “${tf.card.hanzi}” · +8 XP!`);
       window.setTimeout(() => {
@@ -316,7 +319,7 @@ export function VocabExtraGames({
     if (clozePickedId !== null) return;
     setClozePickedId(opt.id);
     const isRight = opt.id === cloze.card.id;
-    void speakChinese(cloze.card.exampleHanzi, 0.9);
+    speakAnswer(cloze.card.exampleHanzi, 0.9);
     if (isRight) {
       onCorrect(cloze.card, 10, `Điền đúng “${cloze.card.hanzi}” · +10 XP!`);
       window.setTimeout(() => {
@@ -330,7 +333,7 @@ export function VocabExtraGames({
 
   const handleRainBubbleTap = (bubbleCard: VocabCard) => {
     if (rainGameOver || rainFlash !== null) return;
-    void speakChinese(rain.target.hanzi, 0.9);
+    speakAnswer(rain.target.hanzi, 0.9);
     if (bubbleCard.id === rain.target.id) {
       setRainFlash("hit");
       setRainCaught((c) => c + 1);
@@ -387,9 +390,7 @@ export function VocabExtraGames({
             {tf.card.hanzi}
           </p>
           <div className="mt-2 flex items-center justify-center gap-2">
-            <span className="font-mono-code text-xl font-bold text-[#1E3A5F]">
-              {tf.card.pinyin}
-            </span>
+            <PinyinHint text={tf.card.pinyin} className="!text-xl !font-bold !opacity-100 text-[#1E3A5F]" />
             <button
               type="button"
               onClick={() => void speakChinese(tf.card.hanzi, 0.9)}
@@ -500,10 +501,10 @@ export function VocabExtraGames({
           >
             {answered ? cloze.card.exampleHanzi : cloze.maskedSentence}
           </p>
-          {answered && (
-            <p className="mt-1 font-mono-code text-xs font-semibold text-[#1E3A5F]">
-              {cloze.card.examplePinyin}
-            </p>
+          {answered ? (
+            <p className="mt-1 font-mono-code text-xs font-semibold text-[#1E3A5F]">{cloze.card.examplePinyin}</p>
+          ) : (
+            <PinyinHint text={maskPinyin(cloze.card.examplePinyin, cloze.card.pinyin) ?? undefined} className="mt-1 !text-xs text-[#1E3A5F]" />
           )}
           <p className="mt-2 text-sm font-bold text-[#0F8B6D]">{cloze.card.exampleVi}</p>
         </div>
@@ -533,9 +534,7 @@ export function VocabExtraGames({
                 <span lang="zh-Hans" className="font-hanzi text-2xl font-extrabold">
                   {opt.hanzi}
                 </span>
-                <span className="mt-0.5 font-mono-code text-xs font-bold opacity-85">
-                  {opt.pinyin}
-                </span>
+                <PinyinHint text={opt.pinyin} className="mt-0.5 !text-xs !font-bold" />
               </button>
             );
           })}

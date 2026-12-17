@@ -4,6 +4,8 @@ import type { VocabCard } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
 import { pickDistractors, toneVariants } from "../lib/distractors";
 import { playSfxBossHit, playSfxLaser, playSfxTick, playSfxVictory } from "../lib/gameSfx";
+import { AutoSpeakSwitch, PinyinSwitch } from "./LearnerControls";
+import { useShowPinyin } from "../lib/useLearnerPrefs";
 
 export interface CampaignGameProps {
   allCards: VocabCard[];
@@ -79,6 +81,8 @@ export interface Option {
   label: string;
   correct: boolean;
   hanzi: boolean;
+  /** Pinyin của chữ Hán trong đáp án, chỉ có khi `hanzi` là true (hiện khi người học bật Pinyin). */
+  pinyin?: string;
 }
 
 export interface Question {
@@ -150,8 +154,8 @@ export function buildQuestion(
     prompt: kind === "listen" ? "Nghe và chọn chữ" : card.vietnamese,
     sub: kind === "listen" ? "" : card.pinyin ? "" : "",
     options: shuffle([
-      { key: card.id, label: card.hanzi, correct: true, hanzi: true },
-      ...d.map((c) => ({ key: c.id, label: c.hanzi, correct: false, hanzi: true })),
+      { key: card.id, label: card.hanzi, correct: true, hanzi: true, pinyin: card.pinyin },
+      ...d.map((c) => ({ key: c.id, label: c.hanzi, correct: false, hanzi: true, pinyin: c.pinyin })),
     ]),
   };
 }
@@ -176,6 +180,7 @@ export default function CampaignGame({
   onStars,
   onFinish,
 }: CampaignGameProps) {
+  const [showPinyin] = useShowPinyin();
   const [localStars, setLocalStars] = useState<StarMap>(loadStars);
   // Gộp sao cục bộ cũ với sao từ D1: lấy giá trị lớn hơn.
   const stars = useMemo<StarMap>(() => {
@@ -310,7 +315,8 @@ export default function CampaignGame({
     tickedRef.current = false;
     limitRef.current = BASE_LIMIT_MS * (bot.timeScale ?? 1) * (stage >= 8 ? 0.92 : 1);
     startRef.current = performance.now();
-    if (question.kind === "listen" || autoAudio) void speakChinese(question.card.hanzi, 0.85);
+    // Câu nghe thì đọc ngay; câu khác đọc đáp án sau khi người chơi chọn (xem pick).
+    if (question.kind === "listen") void speakChinese(question.card.hanzi, 0.85);
 
     // bot "trả lời"
     const [lo, hi] = bot.replyMs;
@@ -428,7 +434,7 @@ export default function CampaignGame({
       setMissed((m) => (m.some((x) => x.id === cur.card.id) ? m : [...m, cur.card]));
       damageMe(Math.round(BOT_DMG[stage - 1] * 0.6), `Sai rồi. Đáp án: ${cur.options.find((o) => o.correct)?.label ?? ""}`);
     }
-    if (!autoAudio) void speakChinese(cur.card.hanzi, 0.85);
+    if (autoAudio) void speakChinese(cur.card.hanzi, 0.85);
     scheduleNext();
   };
 
@@ -522,6 +528,10 @@ export default function CampaignGame({
               </button>
             );
           })}
+        </div>
+        <div className="mt-3 flex flex-wrap justify-center gap-2">
+          <AutoSpeakSwitch />
+          <PinyinSwitch />
         </div>
         <p className="mt-3 text-center text-sm font-bold text-[#5A616E]">
           {total}/30 sao · muốn mở HSK {Math.min(4, level + 1)} hãy qua cửa 10
@@ -767,6 +777,9 @@ export default function CampaignGame({
                   }`}
                 >
                   {o.label}
+                  {showPinyin && o.pinyin && (
+                    <span className="font-mono-code mt-0.5 block text-sm font-semibold leading-none text-[#4338CA]">{o.pinyin}</span>
+                  )}
                 </button>
               );
             })}

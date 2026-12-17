@@ -35,6 +35,8 @@ import type {
 import type { GameMetaEvent, GameMetaState } from "../../shared/gameMeta";
 import { THEMATIC_VOCAB_PACKS } from "../../shared/thematicVocab";
 import { speakChinese } from "../lib/speechEngine";
+import { useAutoSpeak, useShowPinyin } from "../lib/useLearnerPrefs";
+import { PinyinSwitch } from "./LearnerControls";
 import {
   getSfxEnabled,
   playSfxCorrect,
@@ -679,7 +681,8 @@ export function VocabGameStudio({
   /** Chuỗi học: danh sách game chạy liền, idx là game đang chơi. */
   const [playlist, setPlaylist] = useState<{ games: GameMode[]; idx: number } | null>(null);
   const [matchTargetType, setMatchTargetType] = useState<MatchTargetType>("pinyin");
-  const [autoAudio, setAutoAudio] = useState<boolean>(true);
+  const [autoAudio, setAutoAudio] = useAutoSpeak();
+  const [showPinyin] = useShowPinyin();
   const [sfxOn, setSfxOn] = useState<boolean>(() => getSfxEnabled());
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
@@ -994,7 +997,7 @@ export function VocabGameStudio({
     if (pickedQuizId !== null) return;
     setPickedQuizId(opt.id);
     const isCorrect = opt.id === quizRound.target.id;
-    void speakChinese(quizRound.target.hanzi, 0.9);
+    if (autoAudio) void speakChinese(quizRound.target.hanzi, 0.9);
     quizAnsweredRef.current += 1;
     setQuizAnswered(quizAnsweredRef.current);
     if (isCorrect) {
@@ -1235,7 +1238,7 @@ export function VocabGameStudio({
               type="button"
               aria-pressed={autoAudio}
               aria-label={autoAudio ? "Tắt tự động phát âm" : "Bật tự động phát âm"}
-              onClick={() => setAutoAudio((v) => !v)}
+              onClick={() => setAutoAudio()}
               className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
                 autoAudio
                   ? "bg-[#EEF2FF] text-[#4338CA]"
@@ -1437,11 +1440,12 @@ export function VocabGameStudio({
               >
                 <Music className="h-4 w-4" aria-hidden="true" />
               </button>
+              <PinyinSwitch compact />
               <button
                 type="button"
                 aria-pressed={autoAudio}
                 aria-label={autoAudio ? "Tắt tự động phát âm" : "Bật tự động phát âm"}
-                onClick={() => setAutoAudio((v) => !v)}
+                onClick={() => setAutoAudio()}
                 className={`flex h-9 w-9 items-center justify-center rounded-xl transition ${
                   autoAudio
                     ? "bg-[#EEF2FF] text-[#4338CA]"
@@ -1748,6 +1752,7 @@ export function VocabGameStudio({
                       className={`flex min-h-[104px] flex-col items-center justify-center rounded-2xl p-3 font-hanzi text-4xl font-extrabold sm:text-5xl ${cls}`}
                     >
                       {opt.hanzi}
+                      {showPinyin && <span className="font-mono-code mt-1 text-base font-semibold leading-none opacity-80">{opt.pinyin}</span>}
                     </button>
                   );
                 })}
@@ -1827,7 +1832,7 @@ export function VocabGameStudio({
                         {opt.hanzi}
                       </span>
                       <span className="mt-1 min-h-[1rem] font-mono-code text-xs font-bold opacity-85">
-                        {pickedQuizId !== null ? opt.pinyin : ""}
+                        {showPinyin || pickedQuizId !== null ? opt.pinyin : ""}
                       </span>
                       <span className="vi-text mt-0.5 line-clamp-1 min-h-[1rem] text-xs opacity-80">
                         {pickedQuizId !== null ? opt.vietnamese : ""}

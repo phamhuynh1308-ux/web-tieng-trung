@@ -24,6 +24,7 @@ import type {
   WeakSpotItem,
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import { useShowPinyin } from "../lib/useLearnerPrefs";
 import { findVocabCard } from "../lib/savedWords";
 import MobileItemPicker from "./MobileItemPicker";
 import FontScaleButton from "./FontScaleButton";
@@ -93,7 +94,7 @@ export default function ReadingAndExam({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [globalHskLevel]);
-  const [showPinyin, setShowPinyin] = useState(true);
+  const [showPinyin, setShowPinyin] = useShowPinyin();
   const [showFullVi, setShowFullVi] = useState(false);
   // Không chọn sẵn từ nào: bảng nghĩa chỉ hiện khi người học chạm vào từ, để không che bài đọc.
   const [selectedToken, setSelectedToken] = useState<ReadingToken | null>(null);
@@ -457,7 +458,7 @@ export default function ReadingAndExam({
                   <button
                     type="button"
                     aria-pressed={showPinyin}
-                    onClick={() => setShowPinyin((v) => !v)}
+                    onClick={() => setShowPinyin()}
                     className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-[#464D59] hover:text-[#181A1F]"
                   >
                     {showPinyin ? <Eye className="h-3.5 w-3.5" aria-hidden="true" /> : <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />}

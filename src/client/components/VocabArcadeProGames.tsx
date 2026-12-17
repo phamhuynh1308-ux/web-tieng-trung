@@ -21,6 +21,7 @@ import {
 } from "../lib/gameSfx";
 import { pickDistractors } from "../lib/distractors";
 import ToneContour, { ToneChip } from "./ToneContour";
+import { PinyinHint } from "./LearnerControls";
 
 export type ProGameMode = "boss" | "shooter" | "wheel";
 
@@ -1131,6 +1132,7 @@ function LuckyChallengeWheelGame({
                     className={`flex min-h-[92px] flex-col items-center justify-center rounded-2xl p-3 font-hanzi text-3xl font-extrabold sm:text-4xl ${cls}`}
                   >
                     {opt.hanzi}
+                    <PinyinHint text={opt.pinyin} className="mt-1 !text-sm" />
                   </button>
                 );
               })}

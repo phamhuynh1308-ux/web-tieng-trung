@@ -33,6 +33,8 @@ import {
   type Hat,
 } from "../lib/stickRender";
 import { buildQuestion, KIND_LABEL, type Bot, type Option, type Question } from "./CampaignGame";
+import { AutoSpeakSwitch, PinyinSwitch } from "./LearnerControls";
+import { useShowPinyin } from "../lib/useLearnerPrefs";
 
 export interface StickArenaGameProps {
   /** Bộ từ đang chọn ở màn chọn game. */
@@ -224,6 +226,7 @@ interface FightProps {
 }
 
 function StickFight({ cfg, botIndex, cards, autoAudio, getCardStatus, onCorrect, onWrong, onEnd, onQuit }: FightProps) {
+  const [showPinyin] = useShowPinyin();
   const simRef = useRef<Sim | null>(null);
   if (!simRef.current) simRef.current = createSim(cfg);
   const visRef = useRef<Vis | null>(null);
@@ -418,7 +421,6 @@ function StickFight({ cfg, botIndex, cards, autoAudio, getCardStatus, onCorrect,
         onCorrect(cur.card, 6, `Võ Đài · ${cur.card.hanzi}`);
         playSfxCorrect(sim.combo);
         setMsg({ ok: true, text: `${cur.card.hanzi} · ${cur.card.pinyin} · ${cur.card.vietnamese}` });
-        if (autoAudio && cur.kind !== "listen") void speakChinese(cur.card.hanzi, 0.9);
       } else {
         simAnswer(sim, false, elapsed);
         handleEvents(drainEvents(sim));
@@ -427,6 +429,8 @@ function StickFight({ cfg, botIndex, cards, autoAudio, getCardStatus, onCorrect,
         const right = cur.options.find((x) => x.correct);
         setMsg({ ok: false, text: `Đáp án: ${right?.label ?? ""} — ${cur.card.hanzi} (${cur.card.pinyin})` });
       }
+      // Đọc đáp án ĐÚNG sau khi chọn (cả khi chọn sai) để người học nghe được cách đọc.
+      if (autoAudio) void speakChinese(cur.card.hanzi, 0.9);
       if (timerRef.current) window.clearTimeout(timerRef.current);
       timerRef.current = window.setTimeout(
         () => {
@@ -949,6 +953,10 @@ function StickFight({ cfg, botIndex, cards, autoAudio, getCardStatus, onCorrect,
         {paused && (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/55 text-white">
             <p className="text-2xl font-black">Tạm dừng</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <AutoSpeakSwitch />
+              <PinyinSwitch />
+            </div>
             <button type="button" onClick={togglePause} className="btn-3d btn-3d-green min-h-[52px] rounded-2xl px-6 text-lg font-extrabold">
               Tiếp tục
             </button>
@@ -1019,6 +1027,9 @@ function StickFight({ cfg, botIndex, cards, autoAudio, getCardStatus, onCorrect,
                     {i + 1}
                   </span>
                   {o.label}
+                  {showPinyin && o.pinyin && (
+                    <span className="font-mono-code mt-0.5 block text-sm font-semibold leading-none text-[#4338CA]">{o.pinyin}</span>
+                  )}
                 </button>
               );
             })}
@@ -1270,6 +1281,10 @@ export default function StickArenaGame({
       <div>
         <h2 className="text-xl font-extrabold text-[#17181C]">Võ Đài Người Que</h2>
         <p className="text-base text-[#5A616E]">Trả lời đúng để ra đòn — né đòn của đối thủ để khỏi mất máu.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <AutoSpeakSwitch />
+          <PinyinSwitch />
+        </div>
       </div>
       <ul className="grid gap-2.5 rounded-2xl bg-[#FAF8F4] p-3 text-base font-semibold text-[#17181C] ring-1 ring-black/5">
         <li className="flex items-start gap-2.5">

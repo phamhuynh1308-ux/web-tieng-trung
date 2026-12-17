@@ -4,6 +4,10 @@ import { ArrowRight, Check, Flame, Volume2, X } from "lucide-react";
 import type { SRSRating, VocabCard } from "../../shared/types";
 import { LESSON_PASS_RATIO } from "../../shared/pathPlan";
 import { speakChinese } from "../lib/speechEngine";
+import { maskPinyin } from "../lib/pinyinPref";
+import { speakAnswer } from "../lib/audioPref";
+import { useShowPinyin } from "../lib/useLearnerPrefs";
+import { AutoSpeakSwitch, PinyinSwitch, SpeakButton } from "./LearnerControls";
 import { playSfxCorrect, playSfxVictory, playSfxWrong } from "../lib/gameSfx";
 import { useCountUp } from "../lib/useCountUp";
 import Confetti from "./Confetti";
@@ -174,11 +178,11 @@ export default function LessonSession({
   onClose,
   xpReward = 0,
 }: LessonSessionProps) {
-  const warmupCards = useMemo(() => (mode === "lesson" ? dueCards.slice(0, 8) : []), [mode, dueCards]);
-  const clozeQuestions = useMemo(
-    () => (mode === "lesson" ? buildClozeQuestions(cards) : []),
-    [mode, cards]
-  );
+  // Chụp danh sách ôn lại ngay khi vào bài. Nếu tính lại theo thẻ "đến hạn" hiện tại thì sau mỗi lần chấm,
+  // thẻ vừa nhớ rời khỏi danh sách: thẻ bị nhảy cách quãng, và khi còn ít thẻ đến hạn màn hình sẽ trống, kẹt ở bước Khởi động.
+  const [warmupCards] = useState<VocabCard[]>(() => (mode === "lesson" ? dueCards.slice(0, 8) : []));
+  // Chụp một lần: `cards` là mảng mới ở mỗi lần App vẽ lại, nếu dùng useMemo thì câu hỏi và đáp án sẽ bị xáo lại giữa chừng.
+  const [clozeQuestions] = useState<ClozeQuestion[]>(() => (mode === "lesson" ? buildClozeQuestions(cards) : []));
 
   const stepOrder = useMemo<StepId[]>(() => {
     const steps: StepId[] = [];
@@ -221,6 +225,8 @@ export default function LessonSession({
   const [clozeIndex, setClozeIndex] = useState(0);
   const [clozePicked, setClozePicked] = useState<string | null>(null);
   const [clozeCorrect, setClozeCorrect] = useState(0);
+  // Pinyin trợ giúp dùng chung toàn app: bật sẵn, người học đổi ở đâu thì mọi màn đổi theo và được nhớ.
+  const [showPinyin] = useShowPinyin();
 
   const needed = Math.ceil(cards.length * LESSON_PASS_RATIO);
   const passed = knownIds.length >= needed;
@@ -272,6 +278,7 @@ export default function LessonSession({
     const correct = option.id === current.card.id;
     setPicked(option.id);
     const id = current.card.id;
+    speakAnswer(current.card.hanzi, 0.9);
     if (correct) {
       playSfxCorrect(combo + 1);
       setCombo((c) => c + 1);
@@ -308,6 +315,7 @@ export default function LessonSession({
     const q = clozeQuestions[clozeIndex];
     if (!q || clozePicked !== null) return;
     setClozePicked(option.id);
+    speakAnswer(q.card.exampleHanzi, 0.85);
     if (option.id === q.card.id) {
       playSfxCorrect(1);
       setClozeCorrect((n) => n + 1);
@@ -359,6 +367,7 @@ export default function LessonSession({
     (visibleSteps.reduce((sum, s) => sum + stepFrac(s), 0) / Math.max(1, visibleSteps.length)) * 100
   );
   const playSheet = step === "play" && current && picked !== null ? (picked === current.card.id ? "right" : "wrong") : null;
+  const clozePinyin = clozeQuestions[clozeIndex] ? maskPinyin(clozeQuestions[clozeIndex].card.examplePinyin, clozeQuestions[clozeIndex].card.pinyin) : null;
   const clozeSheet =
     step === "wrap" && clozeQuestions[clozeIndex] && clozePicked !== null
       ? clozePicked === clozeQuestions[clozeIndex].card.id
@@ -448,17 +457,41 @@ export default function LessonSession({
               <WordFace card={warmupCards[warmupIndex]} />
               {warmupRevealed ? (
                 <div className="rounded-3xl bg-white p-4 text-center ring-1 ring-black/8">
-                  <p className="font-mono-code text-lg font-extrabold text-[#4338CA]">{warmupCards[warmupIndex].pinyin}</p>
-                  <p className="vi-text mt-1 text-base font-bold text-[#181A1F]">{warmupCards[warmupIndex].vietnamese}</p>
+                  <div className="flex items-center justify-center gap-3">
+                    <p className="font-mono-code text-xl font-extrabold text-[#4338CA]">{warmupCards[warmupIndex].pinyin}</p>
+                    <button
+                      type="button"
+                      onClick={() => void speakChinese(warmupCards[warmupIndex].hanzi, 0.88)}
+                      aria-label="Nghe lại phát âm"
+                      className="flex h-11 w-11 items-center justify-center rounded-full bg-[#CFFAFE] text-[#0E7490] active:scale-95"
+                    >
+                      <Volume2 className="h-5 w-5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <p className="vi-text mt-1 text-lg font-bold text-[#181A1F]">{warmupCards[warmupIndex].vietnamese}</p>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setWarmupRevealed(true)}
-                  className="mx-auto min-h-[48px] rounded-2xl bg-white px-8 text-sm font-extrabold text-[#4338CA] ring-1 ring-black/10"
-                >
-                  Hiện đáp án
-                </button>
+                <div className="flex items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void speakChinese(warmupCards[warmupIndex].hanzi, 0.88)}
+                    aria-label="Nghe từ này"
+                    className="flex h-12 w-12 items-center justify-center rounded-full bg-[#CFFAFE] text-[#0E7490] active:scale-95"
+                  >
+                    <Volume2 className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWarmupRevealed(true);
+                      // Bấm "Hiện đáp án" là thao tác của người dùng nên trình duyệt cho phép phát âm ngay.
+                      speakAnswer(warmupCards[warmupIndex].hanzi, 0.88);
+                    }}
+                    className="min-h-[48px] rounded-2xl bg-white px-8 text-base font-extrabold text-[#4338CA] ring-1 ring-black/10"
+                  >
+                    Hiện đáp án
+                  </button>
+                </div>
               )}
               {warmupRevealed && (
                 <div className="grid grid-cols-3 gap-2">
@@ -550,6 +583,10 @@ export default function LessonSession({
                   {current.kind === "listen" ? "Luyện: Nghe" : "Luyện: Nghĩa"}
                 </span>
               </div>
+              <div className="flex items-center justify-end gap-2">
+                <AutoSpeakSwitch />
+                <PinyinSwitch />
+              </div>
 
               {current.kind === "listen" ? (
                 <div className="flex flex-col items-center gap-2 py-3">
@@ -567,6 +604,7 @@ export default function LessonSession({
                 <div className="flex flex-col items-center gap-1 py-1">
                   <p className="text-sm font-bold text-[#5A616E]">Chữ này nghĩa là gì?</p>
                   <WordFace card={current.card} />
+                  {showPinyin && <p className="font-mono-code text-xl font-semibold text-[#4338CA]">{current.card.pinyin}</p>}
                 </div>
               )}
 
@@ -586,8 +624,11 @@ export default function LessonSession({
                       className={`min-h-[64px] rounded-2xl px-3 py-3 transition ${cls}`}
                     >
                       {current.kind === "listen" ? (
-                        <span lang="zh-Hans" className="font-hanzi text-3xl font-bold">
-                          {option.hanzi}
+                        <span className="block">
+                          <span lang="zh-Hans" className="font-hanzi block text-3xl font-bold">
+                            {option.hanzi}
+                          </span>
+                          {showPinyin && <span className="font-mono-code mt-0.5 block text-base font-semibold">{option.pinyin}</span>}
                         </span>
                       ) : (
                         <span className="vi-text text-base font-bold">{option.vietnamese}</span>
@@ -600,11 +641,14 @@ export default function LessonSession({
               {playSheet && <div aria-hidden="true" className={`shrink-0 ${playSheet === "wrong" ? "h-72" : "h-44"}`} />}
               {playSheet === "right" && (
                 <FeedbackSheet kind="right" title={praise} onContinue={() => nextQuestion(missedIds)}>
-                  <p className="text-base font-extrabold text-[#181A1F]">
-                    <span lang="zh-Hans" className="font-hanzi text-2xl">{current.card.hanzi}</span>{" "}
-                    <span className="font-mono-code text-[#4338CA]">{current.card.pinyin}</span> ·{" "}
-                    <span className="vi-text">{current.card.vietnamese}</span>
-                  </p>
+                  <div className="flex items-center gap-3">
+                    <p className="min-w-0 flex-1 text-base font-extrabold text-[#181A1F]">
+                      <span lang="zh-Hans" className="font-hanzi text-2xl">{current.card.hanzi}</span>{" "}
+                      <span className="font-mono-code text-[#4338CA]">{current.card.pinyin}</span> ·{" "}
+                      <span className="vi-text">{current.card.vietnamese}</span>
+                    </p>
+                    <SpeakButton text={current.card.hanzi} rate={0.85} label="Nghe lại đáp án" />
+                  </div>
                 </FeedbackSheet>
               )}
               {playSheet === "wrong" && (
@@ -648,15 +692,21 @@ export default function LessonSession({
 
           {step === "wrap" && clozeQuestions[clozeIndex] && (
             <section className="flex flex-1 flex-col gap-4" aria-live="polite">
-              <p className="text-center text-sm font-bold text-[#5A616E]">
-                Điền từ còn thiếu {clozeIndex + 1}/{clozeQuestions.length}
-              </p>
-              <p
-                lang="zh-Hans"
-                className="font-hanzi rounded-3xl bg-white p-5 text-center text-3xl font-bold leading-relaxed text-[#181A1F] ring-1 ring-black/8"
-              >
-                {clozeQuestions[clozeIndex].sentence}
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-bold text-[#5A616E]">
+                  Điền từ còn thiếu {clozeIndex + 1}/{clozeQuestions.length}
+                </p>
+                <div className="flex items-center gap-2">
+                  <AutoSpeakSwitch />
+                  <PinyinSwitch />
+                </div>
+              </div>
+              <div className="rounded-3xl bg-white p-5 text-center ring-1 ring-black/8">
+                <p lang="zh-Hans" className="font-hanzi text-3xl font-bold leading-relaxed text-[#181A1F]">
+                  {clozeQuestions[clozeIndex].sentence}
+                </p>
+                {showPinyin && clozePinyin && <p className="font-mono-code mt-1 text-lg font-semibold leading-snug text-[#4338CA]">{clozePinyin}</p>}
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 {clozeQuestions[clozeIndex].options.map((option) => {
                   const isAnswer = option.id === clozeQuestions[clozeIndex].card.id;
@@ -672,9 +722,10 @@ export default function LessonSession({
                       onClick={() => answerCloze(option)}
                       className={`min-h-[64px] rounded-2xl px-3 py-3 transition ${cls}`}
                     >
-                      <span lang="zh-Hans" className="font-hanzi text-3xl font-bold">
+                      <span lang="zh-Hans" className="font-hanzi block text-3xl font-bold">
                         {option.hanzi}
                       </span>
+                      {showPinyin && <span className="font-mono-code mt-0.5 block text-base font-semibold text-[#4338CA]">{option.pinyin}</span>}
                     </button>
                   );
                 })}
@@ -682,12 +733,15 @@ export default function LessonSession({
               {clozeSheet && <div aria-hidden="true" className="h-64 shrink-0" />}
               {clozeSheet && (
                 <FeedbackSheet kind={clozeSheet} title={clozeSheet === "right" ? "Chính xác!" : "Chưa đúng"} onContinue={nextCloze}>
-                  <div className="rounded-2xl bg-white/80 p-3">
-                    <p lang="zh-Hans" className="font-hanzi text-2xl font-bold leading-relaxed text-[#181A1F]">
-                      {clozeQuestions[clozeIndex].card.exampleHanzi}
-                    </p>
-                    <p className="font-mono-code text-sm font-semibold text-[#4338CA]">{clozeQuestions[clozeIndex].card.examplePinyin}</p>
-                    <p className="vi-text text-sm font-semibold text-[#5A616E]">{clozeQuestions[clozeIndex].card.exampleVi}</p>
+                  <div className="flex items-center gap-3 rounded-2xl bg-white/80 p-3">
+                    <div className="min-w-0 flex-1">
+                      <p lang="zh-Hans" className="font-hanzi text-2xl font-bold leading-relaxed text-[#181A1F]">
+                        {clozeQuestions[clozeIndex].card.exampleHanzi}
+                      </p>
+                      <p className="font-mono-code text-sm font-semibold text-[#4338CA]">{clozeQuestions[clozeIndex].card.examplePinyin}</p>
+                      <p className="vi-text text-sm font-semibold text-[#5A616E]">{clozeQuestions[clozeIndex].card.exampleVi}</p>
+                    </div>
+                    <SpeakButton text={clozeQuestions[clozeIndex].card.exampleHanzi} rate={0.85} label="Nghe lại cả câu" size="lg" />
                   </div>
                 </FeedbackSheet>
               )}

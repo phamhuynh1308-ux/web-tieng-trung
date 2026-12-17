@@ -2,9 +2,11 @@ import { useMemo, useRef, useState } from "react";
 import { ArrowLeft, Lock, MapPin, Star, Volume2 } from "lucide-react";
 import type { VocabCard } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import { useShowPinyin } from "../lib/useLearnerPrefs";
 import { playSfxVictory } from "../lib/gameSfx";
 import { buildQuestion, KIND_LABEL, type Bot, type Option, type Question } from "./CampaignGame";
 import { buildSceneDialogue, sceneCards, type DialogueQuestion } from "../lib/journeyScenes";
+import { AutoSpeakSwitch, PinyinSwitch } from "./LearnerControls";
 
 export interface JourneyGameProps {
   allCards: VocabCard[];
@@ -143,7 +145,7 @@ export default function JourneyGame({ allCards, autoAudio, getCardStatus, onCorr
   const [phase, setPhase] = useState<Phase>("map");
   const [q, setQ] = useState<Question | null>(null);
   const [dq, setDq] = useState<DialogueQuestion | null>(null);
-  const [showPinyin, setShowPinyin] = useState(false);
+  const [showPinyin, setShowPinyin] = useShowPinyin();
   const [qNo, setQNo] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [rightCount, setRightCount] = useState(0);
@@ -196,7 +198,7 @@ export default function JourneyGame({ allCards, autoAudio, getCardStatus, onCorr
     setQ(nq);
     setQNo(no);
     setPicked(null);
-    if (nq.kind === "listen" || autoAudio) void speakChinese(nq.card.hanzi, 0.85);
+    if (nq.kind === "listen") void speakChinese(nq.card.hanzi, 0.85);
   };
 
   const begin = (c: number, s: number) => {
@@ -251,13 +253,13 @@ export default function JourneyGame({ allCards, autoAudio, getCardStatus, onCorr
       onWrong(q.card);
       setMissed((m) => (m.some((x) => x.id === q.card.id) ? m : [...m, q.card]));
     }
-    if (!autoAudio) void speakChinese(q.card.hanzi, 0.85);
+    if (autoAudio) void speakChinese(q.card.hanzi, 0.85);
   };
 
   const answerDialogue = (hanzi: string) => {
     if (!dq || picked !== null) return;
     setPicked(hanzi);
-    void speakChinese(dq.correctHanzi, 0.85);
+    if (autoAudio) void speakChinese(dq.correctHanzi, 0.85);
     if (hanzi === dq.correctHanzi) {
       rightRef.current += 1;
       setRightCount(rightRef.current);
@@ -292,6 +294,10 @@ export default function JourneyGame({ allCards, autoAudio, getCardStatus, onCorr
               HSK {lv}
             </button>
           ))}
+        </div>
+        <div className="mt-3 flex flex-wrap justify-center gap-2">
+          <AutoSpeakSwitch />
+          <PinyinSwitch />
         </div>
         <p className="mt-3 text-center text-sm font-bold text-[#5A616E]">{sum}/75 sao ở HSK {level}</p>
         <div className="stagger mt-3 space-y-4">
@@ -453,7 +459,7 @@ export default function JourneyGame({ allCards, autoAudio, getCardStatus, onCorr
               <button type="button" data-replay onClick={() => void speakChinese(dq.prompt.hanzi, 0.85)} className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-white px-3 text-sm font-bold text-[#4338CA] ring-1 ring-black/10">
                 <Volume2 className="h-4 w-4" aria-hidden="true" /> Nghe
               </button>
-              <button type="button" onClick={() => setShowPinyin((v) => !v)} className="min-h-[40px] rounded-xl bg-white px-3 text-sm font-bold text-[#5A616E] ring-1 ring-black/10">
+              <button type="button" onClick={() => setShowPinyin()} className="min-h-[40px] rounded-xl bg-white px-3 text-sm font-bold text-[#5A616E] ring-1 ring-black/10">
                 {showPinyin ? "Ẩn pinyin" : "Hiện pinyin"}
               </button>
             </div>
@@ -522,6 +528,9 @@ export default function JourneyGame({ allCards, autoAudio, getCardStatus, onCorr
                   }`}
                 >
                   {o.label}
+                  {showPinyin && o.pinyin && (
+                    <span className="font-mono-code mt-0.5 block text-sm font-semibold leading-none text-[#4338CA]">{o.pinyin}</span>
+                  )}
                 </button>
               );
             })}
