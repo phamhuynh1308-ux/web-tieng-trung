@@ -687,7 +687,7 @@ export function evaluatePronunciationLocal(
     coachAdvice = `Trình duyệt này không nhận dạng được lời nói, nên mình chỉ chấm đường thanh điệu của bạn (${toneScore}%). Mình chưa kiểm tra được bạn đọc đúng âm hay chưa: hãy nghe lại giọng mình và so với bản mẫu.`;
   } else if (!hasAnyVoice) {
     coachAdvice =
-      "Chưa thu rõ giọng bạn. Hãy nói to hơn gần micro rồi bấm DỪNG, hoặc bấm 'Chấm thử' để xem chấm mẫu ngay!";
+      "Chưa thu rõ giọng bạn. Hãy nói to hơn gần micro rồi bấm DỪNG, hoặc bấm 'Chấm mẫu' để xem thử cách chấm ngay!";
   } else if (perfectCount === syllableCount) {
     coachAdvice = "Xuất sắc! Toàn bộ câu đều đạt chuẩn xanh về cả âm tiết, đồng âm và thanh điệu.";
   } else if (weakSyllables) {

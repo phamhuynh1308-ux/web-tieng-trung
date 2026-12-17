@@ -49,6 +49,7 @@ import VocabMoreGames, { type MoreGameMode } from "./VocabMoreGames";
 import SpinReward from "./SpinReward";
 import CampaignGame from "./CampaignGame";
 import JourneyGame from "./JourneyGame";
+import StickArenaGame from "./StickArenaGame";
 import VocabSentenceGames, { type SentenceGameMode } from "./VocabSentenceGames";
 import SpeedLadderGame from "./SpeedLadderGame";
 import GameMetaHub from "./GameMetaHub";
@@ -96,6 +97,7 @@ export type GameMode =
   | "battle"
   | "campaign"
   | "journey"
+  | "stick"
   | ExtraGameMode
   | SentenceGameMode
   | MoreGameMode
@@ -142,6 +144,7 @@ const GAME_EVIDENCE: Record<GameMode, GameEvidence> = {
   battle: "medium",
   campaign: "medium",
   journey: "medium",
+  stick: "medium",
   boss: "medium",
   blitz: "medium",
   truefalse: "light",
@@ -158,6 +161,7 @@ const GAME_SKILL: Record<GameMode, GameSkill> = {
   battle: "Mặt chữ",
   campaign: "Phản xạ",
   journey: "Ngữ cảnh",
+  stick: "Phản xạ",
   listen: "Nghe",
   tone: "Thanh điệu",
   boss: "Thanh điệu",
@@ -188,6 +192,7 @@ const GAME_MINUTES: Partial<Record<GameMode, string>> = {
   battle: "~4 phút",
   campaign: "~3 phút/cửa",
   journey: "~3 phút/chặng",
+  stick: "~3 phút/trận",
   boss: "~3 phút",
   blitz: "~2 phút",
   cloze: "~3 phút",
@@ -236,6 +241,7 @@ const GAME_GLYPH: Record<string, string> = {
   journey: "路",
   campaign: "关",
   battle: "斗",
+  stick: "武",
   boss: "龙",
   shooter: "射",
   sentence: "句",
@@ -367,6 +373,15 @@ const GAME_CATALOG: {
     category: "action",
     gradient: "from-[#7C3AED] to-[#EC4899]",
     icon: Swords,
+  },
+  {
+    id: "stick",
+    title: "Võ Đài Người Que",
+    subtitle: "Thời gian thực · nhảy né · ra đòn bằng từ",
+    badge: "MỚI · 5 ĐỐI THỦ",
+    category: "action",
+    gradient: "from-[#F97316] to-[#DC2626]",
+    icon: Flame,
   },
   {
     id: "boss",
@@ -1487,6 +1502,23 @@ export function VocabGameStudio({
               stars={journeyStars}
               onStars={onJourneyStars}
               onFinish={(victory) => onGameMetaEvent?.({ type: "game-end", gameId: "journey", completed: true, victory })}
+            />
+          )}
+
+          {/* VÕ ĐÀI NGƯỜI QUE: đánh nhau thời gian thực, trả lời đúng để ra đòn, nhảy/cúi để né */}
+          {activeGame === "stick" && (
+            <StickArenaGame
+              key={`stick-${gameSession}-${poolKey}`}
+              pool={activePool}
+              allCards={allAvailableCards}
+              autoAudio={autoAudio}
+              getCardStatus={getCardStatus}
+              onCorrect={recordGameCorrect}
+              onWrong={recordGameWrong}
+              onEarnXp={onEarnXp}
+              stars={campaignStars}
+              onStars={onCampaignStars}
+              onFinish={(victory) => onGameMetaEvent?.({ type: "game-end", gameId: "stick", completed: true, victory })}
             />
           )}
 

@@ -138,6 +138,11 @@ export const GAME_ACHIEVEMENT_DEFS: GameAchievementDef[] = [
     title: "Chiến binh Hán Tự",
     description: "Thắng một trận Đấu Trường Hán Tự",
   },
+  {
+    id: "stick-victory",
+    title: "Võ sĩ Người Que",
+    description: "Hạ một đối thủ ở Võ Đài Người Que",
+  },
 ];
 
 export function getGameDateKey(date: Date = new Date()): string {
@@ -239,6 +244,7 @@ export function applyGameMetaEvent(
     if (event.victory) {
       next.coins += 5;
       if (event.gameId === "battle") unlockAchievement("battle-victory");
+      if (event.gameId === "stick") unlockAchievement("stick-victory");
     }
   }
 
