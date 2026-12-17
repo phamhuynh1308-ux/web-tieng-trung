@@ -8,6 +8,8 @@ import { V8_EXTRA_READING_PASSAGES } from "./readersExtraV8";
 import { QWEN_EXTRA_READING_PASSAGES } from "./readersQwenPack";
 import { QWEN_HSK_MOCK_EXAM } from "./examQwenPack";
 import { QWEN_EXTRA_CHENGYU } from "./chengyuQwenPack";
+import { HSK4_READING_PASSAGES } from "./readersHsk4";
+import { HSK4_MOCK_QUESTIONS } from "./examHsk4";
 export const CHENGYU_LIST = [...BASE_CHENGYU_LIST, ...QWEN_EXTRA_CHENGYU];
 
 /**
@@ -555,6 +557,7 @@ export const READING_PASSAGES: ReadingPassage[] = [
   ...EXTRA_READING_PASSAGES,
   ...V8_EXTRA_READING_PASSAGES,
   ...QWEN_EXTRA_READING_PASSAGES,
+  ...HSK4_READING_PASSAGES,
 ].sort((a, b) => a.hsk - b.hsk);
 
 const BASE_HSK_MOCK_EXAM: HSKMockQuestion[] = [
@@ -814,6 +817,7 @@ export const HSK_MOCK_EXAM: HSKMockQuestion[] = [
   ...BASE_HSK_MOCK_EXAM,
   ...EXTRA_HSK_MOCK_EXAM,
   ...QWEN_HSK_MOCK_EXAM,
+  ...HSK4_MOCK_QUESTIONS,
 ];
 
 export const CHENGYU_COUNT = CHENGYU_LIST.length;

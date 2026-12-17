@@ -1,4 +1,4 @@
-import { hanVietIsPos, hanVietLabel } from "../lib/hanViet";
+import { hanVietLabel, isGeneratedCard } from "../lib/hanViet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import HanziWriter from "hanzi-writer";
 import {
@@ -339,7 +339,7 @@ export default function HanziWriterStudio({
               </div>
 
               {/* Thẻ HSK 3.0 sinh hàng loạt chưa có bộ thủ / số nét thật: không hiện số liệu ước lượng. */}
-              {!hanVietIsPos(matchedCard) && (
+              {!isGeneratedCard(matchedCard) && (
                 <div className="rounded-2xl bg-[#FAF8F4] p-3.5 text-xs space-y-1.5">
                   <p className="font-bold text-[#D93829]">
                     Bộ thủ: <span lang="zh-Hans" className="font-hanzi text-sm">{matchedCard.radical}</span> · {matchedCard.strokeCount} nét

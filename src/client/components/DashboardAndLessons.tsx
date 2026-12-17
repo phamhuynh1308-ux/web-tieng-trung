@@ -353,19 +353,19 @@ export default function DashboardAndLessons({
             {
               stage: "GĐ 2",
               title: "Ngữ pháp & Ghép câu",
-              desc: "28 chủ điểm HSK 1–3 & 8 cặp từ dễ nhầm cho người Việt",
+              desc: "Chủ điểm ngữ pháp HSK 1–4 & cặp từ dễ nhầm cho người Việt",
               tab: "grammar" as AppTab,
             },
             {
               stage: "GĐ 3",
               title: "Chữ Hán & Flashcard",
-              desc: "Viết nét ô 米字格, 601 từ Hán-Việt & ôn tập SRS SM-2",
+              desc: "Viết nét ô 米字格, Hán-Việt cho từng từ & ôn tập SRS (FSRS)",
               tab: "write" as AppTab,
             },
             {
               stage: "GĐ 4",
               title: "Đọc hiểu, Thi & AI",
-              desc: "12 truyện chạm từ, Thành ngữ 成语, thi HSK & AI Chat",
+              desc: "Truyện chạm từ, Thành ngữ 成语, thi thử HSK 1–4 & AI Chat",
               tab: "read" as AppTab,
             },
           ].map((item) => (

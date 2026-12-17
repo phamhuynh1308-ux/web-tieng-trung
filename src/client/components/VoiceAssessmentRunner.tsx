@@ -19,6 +19,8 @@ export interface VoiceAssessmentSummary {
   intonation: number;
   weakestSkillId: string;
   weakestSkillName: string;
+  /** true khi có câu dùng chấm mẫu: kết quả này không được lưu vào hồ sơ. */
+  isSample?: boolean;
 }
 
 interface VoiceAssessmentRunnerProps {
@@ -91,7 +93,7 @@ export default function VoiceAssessmentRunner({ onComplete }: VoiceAssessmentRun
     const recorder = await createVoiceRecorder();
     if (!recorder) {
       setMicNote(
-        "Chưa có quyền Micro — bấm 'Chấm thử mẫu (Demo)' để hoàn thành nhanh bài đánh giá 5 câu!"
+        "Chưa có quyền Micro — bấm 'Chấm mẫu' để xem thử giao diện (kết quả mẫu sẽ không được lưu vào hồ sơ)."
       );
       return;
     }
@@ -249,12 +251,15 @@ export default function VoiceAssessmentRunner({ onComplete }: VoiceAssessmentRun
               intonation,
               weakestSkillId: weakest.item.skillId,
               weakestSkillName: weakest.item.skillName,
+              isSample: scoredItems.some((x) => x.res.evaluatedBy === "sample-demo"),
             })
           }
           className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#4F46E5] to-[#06B6D4] px-6 py-3 text-xs font-extrabold text-white shadow-md hover:opacity-95"
         >
           <Award className="h-4 w-4" aria-hidden="true" />
-          Lưu hồ sơ (+40 XP) &amp; Luyện nhóm âm yếu ngay
+          {scoredItems.some((x) => x.res.evaluatedBy === "sample-demo")
+            ? "Đóng (kết quả mẫu, không lưu)"
+            : "Lưu hồ sơ (+40 XP) & Luyện nhóm âm yếu ngay"}
         </button>
       </div>
     );
@@ -333,7 +338,7 @@ export default function VoiceAssessmentRunner({ onComplete }: VoiceAssessmentRun
             className="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full border border-black/12 bg-white px-5 py-2.5 text-xs font-bold text-[#0F172A] hover:border-[#4F46E5] disabled:opacity-50"
           >
             <Sparkles className="h-4 w-4 text-amber-500" aria-hidden="true" />
-            Chấm thử mẫu (Demo)
+            Chấm mẫu (không lưu)
           </button>
           {micNote && (
             <p className="rounded-xl bg-[#FDF3E3] px-3.5 py-2 text-center text-xs font-semibold text-[#9A5511]">

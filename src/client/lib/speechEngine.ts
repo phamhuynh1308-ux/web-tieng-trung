@@ -55,6 +55,13 @@ export function hasNeuralAudio(text: string, gender?: VoiceGender): boolean {
   );
 }
 
+/** Trình duyệt có nhận dạng lời nói không (Chrome/Edge/Safari mới có; Firefox thì không). */
+export function isSpeechRecognitionAvailable(): boolean {
+  if (typeof window === "undefined") return false;
+  const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
+  return Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition);
+}
+
 export function stopSpeaking(): void {
   if (sequenceAbortController) {
     sequenceAbortController.abort();
@@ -510,6 +517,8 @@ export function evaluatePronunciationLocal(
   const hasRealPitch = normalizedPitch.length === targetPitchPoints.length;
   const spokenChars = Array.from(cleanSpoken);
   const hasAnyVoice = spokenChars.length > 0 || rawHzSamples.length >= 6;
+  // Không có lời nhận dạng nhưng có đường cao độ thật: chỉ chấm thanh điệu, không giả vờ chấm đúng âm.
+  const pitchOnly = spokenChars.length === 0 && hasRealPitch;
 
   const finalPitchPoints = hasRealPitch
     ? normalizedPitch
@@ -596,9 +605,11 @@ export function evaluatePronunciationLocal(
 
     const score = !hasAnyVoice
       ? 0
-      : hasRealPitch
-        ? Math.round(textMatchScore * 0.58 + pitchMatch * 0.42)
-        : Math.round(textMatchScore * 0.94);
+      : pitchOnly
+        ? pitchMatch
+        : hasRealPitch
+          ? Math.round(textMatchScore * 0.58 + pitchMatch * 0.42)
+          : Math.round(textMatchScore * 0.94);
 
     const status: SyllableScore["status"] =
       score >= 85 ? "perfect" : score >= 62 ? "close" : "needs_work";
@@ -610,6 +621,13 @@ export function evaluatePronunciationLocal(
     let feedback = "";
     if (!hasAnyVoice) {
       feedback = `Chưa thu được âm thanh cho "${targetSyl.hanzi}" (${targetSyl.pinyin}). Hãy nói gần micro hơn.`;
+    } else if (pitchOnly) {
+      feedback =
+        status === "perfect"
+          ? `Đường ${toneNameVi(effectiveTone)} của "${targetSyl.hanzi}" khớp mẫu rất tốt.`
+          : status === "close"
+            ? `Đường ${toneNameVi(effectiveTone)} ở "${targetSyl.hanzi}" (${targetSyl.pinyin}) gần đúng, chỉnh độ lên xuống thêm chút nữa.`
+            : `Đường cao độ ở "${targetSyl.hanzi}" (${targetSyl.pinyin}) chưa giống ${toneNameVi(effectiveTone)}. Nghe mẫu chậm 0.7x rồi đọc lại.`;
     } else if (match?.kind === "homophone" && status === "perfect") {
       feedback = `Phát âm chuẩn (đồng âm chuẩn xác "${match.char}" — ${toneNameVi(effectiveTone)}).`;
     } else if (match?.kind === "same_base") {
@@ -665,7 +683,9 @@ export function evaluatePronunciationLocal(
     .join(", ");
 
   let coachAdvice = "";
-  if (!hasAnyVoice) {
+  if (pitchOnly) {
+    coachAdvice = `Trình duyệt này không nhận dạng được lời nói, nên mình chỉ chấm đường thanh điệu của bạn (${toneScore}%). Mình chưa kiểm tra được bạn đọc đúng âm hay chưa: hãy nghe lại giọng mình và so với bản mẫu.`;
+  } else if (!hasAnyVoice) {
     coachAdvice =
       "Chưa thu rõ giọng bạn. Hãy nói to hơn gần micro rồi bấm DỪNG, hoặc bấm 'Chấm thử' để xem chấm mẫu ngay!";
   } else if (perfectCount === syllableCount) {
@@ -688,6 +708,7 @@ export function evaluatePronunciationLocal(
     targetPitchPoints,
     coachAdvice,
     evaluatedBy: "live-mic",
+    ...(pitchOnly ? { pitchOnly: true } : {}),
   };
 }
 

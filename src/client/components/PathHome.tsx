@@ -29,6 +29,7 @@ import {
   PATH,
   computePath,
   estimateFinishDate,
+  remainingLessonsToGoal,
   getCardById,
   getDueCardIds,
   isBossUnlocked,
@@ -51,6 +52,8 @@ interface PathHomeProps {
   onOpenPlacementTest: () => void;
   onOpenAuth?: () => void;
   onBuyFreeze?: () => void;
+  onEditGoal?: () => void;
+  onStartLevelExam?: (level: PathHsk) => void;
 }
 
 const STEP_CHIPS = ["Khởi động", "Học mới", "Chơi để nhớ", "Chốt"];
@@ -66,7 +69,8 @@ const STAGE_THEMES = [
 ];
 
 function formatDate(date: Date): string {
-  return date.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" });
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString("vi-VN", sameYear ? { day: "2-digit", month: "2-digit" } : { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function GoalRing({ value, max }: { value: number; max: number }) {
@@ -107,6 +111,8 @@ export default function PathHome({
   onOpenPlacementTest,
   onOpenAuth,
   onBuyFreeze,
+  onEditGoal,
+  onStartLevelExam,
 }: PathHomeProps) {
   const doneIds = progress.pathDoneIds ?? [];
   const snapshot = useMemo(
@@ -149,6 +155,11 @@ export default function PathHome({
 
   const remainingLessons = snapshot.totalLessons - snapshot.doneLessons;
   const finishDate = estimateFinishDate(remainingLessons, progress.dailyGoalMinutes || 15);
+  const goalHsk = progress.goalHsk;
+  const goalLeft = goalHsk
+    ? remainingLessonsToGoal(goalHsk, progress.pathDoneIds ?? [], progress.startHsk ?? 1)
+    : 0;
+  const goalDate = estimateFinishDate(goalLeft, progress.dailyGoalMinutes || 15);
   const knownPct = snapshot.totalWords
     ? Math.round((snapshot.knownWords / snapshot.totalWords) * 100)
     : 0;
@@ -342,6 +353,32 @@ export default function PathHome({
               </div>
             );
           })}
+
+          {onStartLevelExam && (
+            <div className="studio-card flex items-center gap-3 rounded-3xl border border-black/8 bg-white p-4">
+              <div
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FEF3E2] font-hanzi text-2xl font-extrabold text-[#92400E] [zoom:1]"
+                aria-hidden="true"
+              >
+                考
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-sm font-extrabold text-[#181A1F]">Thi thử cuối cấp HSK {level}</h3>
+                <p className="text-xs font-semibold text-[#5A616E]">
+                  {snapshot.doneLessons >= snapshot.totalLessons
+                    ? "Bạn đã xong mọi bài. Thử sức với đề thi có tính giờ."
+                    : "Đề nghe, đọc, ngữ pháp có tính giờ. Làm thử lúc nào cũng được."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onStartLevelExam(level)}
+                className="min-h-[44px] shrink-0 rounded-xl bg-[#92400E] px-4 text-sm font-extrabold text-white active:scale-[0.98]"
+              >
+                Thi thử
+              </button>
+            </div>
+          )}
         </section>
       </div>
 
@@ -458,10 +495,14 @@ export default function PathHome({
         <section className="studio-card rounded-3xl border border-black/8 bg-white p-4">
           <h2 className="flex items-center gap-2 text-sm font-extrabold text-[#181A1F]">
             <Target className="h-4 w-4 text-[#4F46E5]" aria-hidden="true" />
-            Mục tiêu HSK {level}
+            {goalHsk ? `Mục tiêu: xong HSK ${goalHsk}` : `Mục tiêu HSK ${level}`}
           </h2>
           <p className="mt-2 text-sm font-semibold text-[#181A1F]">
-            Còn {remainingLessons} bài · dự kiến xong {formatDate(finishDate)}
+            {goalHsk
+              ? goalLeft > 0
+                ? `Còn ${goalLeft} bài · dự kiến xong ${formatDate(goalDate)}`
+                : `Bạn đã hoàn thành mọi bài đến HSK ${goalHsk}!`
+              : `Còn ${remainingLessons} bài · dự kiến xong ${formatDate(finishDate)}`}
           </p>
           <p className="mt-1 text-xs font-semibold text-[#5A616E]">
             Tính theo {progress.dailyGoalMinutes || 15} phút mỗi ngày. Bỏ một ngày thì lịch tự dời.
@@ -469,6 +510,15 @@ export default function PathHome({
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#E2E8F3]">
             <div className="h-full rounded-full bg-[#4F46E5]" style={{ width: `${knownPct}%` }} />
           </div>
+          {onEditGoal && (
+            <button
+              type="button"
+              onClick={onEditGoal}
+              className="mt-3 min-h-[44px] w-full rounded-xl bg-[#EEF0FF] text-sm font-extrabold text-[#3730A3]"
+            >
+              {goalHsk ? "Đổi mục tiêu" : "Đặt mục tiêu và thời gian học"}
+            </button>
+          )}
         </section>
 
         {missions.length > 0 && (

@@ -38,6 +38,7 @@ import {
   evaluatePronunciationLocal,
   getPreferredVoiceGender,
   getSharedAudioContext,
+  isSpeechRecognitionAvailable,
   markMicReleased,
   setPreferredVoiceGender,
   speakChinese,
@@ -235,6 +236,7 @@ export default function PronunciationCoach({
   const [liveTranscript, setLiveTranscript] = useState("");
   const [liveBars, setLiveBars] = useState<number[]>(() => Array(24).fill(12));
   const [micError, setMicError] = useState("");
+  const recognitionAvailable = useMemo(() => isSpeechRecognitionAvailable(), []);
   const [result, setResult] = useState<PronunciationResult | null>(null);
   const [serverTip, setServerTip] = useState("");
   const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
@@ -390,6 +392,9 @@ export default function PronunciationCoach({
     setResult(evalResult);
     const worstIdx = evalResult.syllables.findIndex((s) => s.status !== "perfect");
     setActiveSyllableIndex(worstIdx >= 0 ? worstIdx : 0);
+
+    // Chấm mẫu chỉ để xem giao diện: không ghi điểm, XP hay tiến độ của người học.
+    if (evalResult.evaluatedBy === "sample-demo") return;
 
     if (studioMode === "dialogue") {
       const turn = selectedDialogue.turns[activeTurnIdx];
@@ -611,7 +616,7 @@ export default function PronunciationCoach({
       cleanupRecording(true);
       setIsRecording(false);
       setMicError(
-        "Chưa cấp quyền Micro hoặc thiết bị chưa hỗ trợ. Bạn có thể bấm 'Chấm thử' để trải nghiệm chấm điểm ngay!"
+        "Chưa mở được micro. Hãy cho phép dùng micro cho trang này trong cài đặt trình duyệt rồi thử lại. Nút 'Chấm mẫu' chỉ để xem giao diện chấm điểm."
       );
     }
   };
@@ -1171,7 +1176,7 @@ export default function PronunciationCoach({
                     className="inline-flex items-center gap-1 rounded-xl bg-[#FDF3E3] px-3 py-2 text-xs font-extrabold text-[#9A5511]"
                   >
                     <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    Chấm thử
+                    Chấm mẫu
                   </button>
 
                   <button
@@ -1183,6 +1188,15 @@ export default function PronunciationCoach({
                   </button>
                 </div>
 
+{!recognitionAvailable && (
+                  <p
+                    role="note"
+                    className="mt-2 rounded-2xl border border-[#4F46E5]/20 bg-[#EEF0FF] px-3 py-2 text-xs font-semibold text-[#2E2A9C]"
+                  >
+                    Trình duyệt này không nhận dạng được lời nói (thường gặp ở Firefox). Bạn vẫn đọc và thu âm được: mình chấm
+                    đường thanh điệu và cho bạn nghe lại giọng mình. Muốn chấm cả việc đọc đúng âm, hãy mở bằng Chrome hoặc Safari mới.
+                  </p>
+                )}
                 {micError && (
                   <p role="alert" className="text-center text-xs font-semibold text-[#A12317]">
                     {micError}
@@ -1538,7 +1552,7 @@ export default function PronunciationCoach({
                       className="inline-flex items-center gap-1 rounded-xl bg-[#FDF3E3] px-3 py-2 text-xs font-extrabold text-[#9A5511]"
                     >
                       <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                      Chấm thử
+                      Chấm mẫu
                     </button>
 
                     <button
@@ -1559,6 +1573,15 @@ export default function PronunciationCoach({
                   </div>
                 </div>
 
+{!recognitionAvailable && (
+                  <p
+                    role="note"
+                    className="mt-2 rounded-2xl border border-[#4F46E5]/20 bg-[#EEF0FF] px-3 py-2 text-xs font-semibold text-[#2E2A9C]"
+                  >
+                    Trình duyệt này không nhận dạng được lời nói (thường gặp ở Firefox). Bạn vẫn đọc và thu âm được: mình chấm
+                    đường thanh điệu và cho bạn nghe lại giọng mình. Muốn chấm cả việc đọc đúng âm, hãy mở bằng Chrome hoặc Safari mới.
+                  </p>
+                )}
                 {micError && (
                   <div
                     role="alert"
@@ -1592,7 +1615,11 @@ export default function PronunciationCoach({
             />
             <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-[#5A616E]">
               <CheckCircle2 className="h-3.5 w-3.5 text-[#0F8B6D]" aria-hidden="true" />
-              {result.evaluatedBy === "sample-demo" ? "Chế độ Demo mẫu" : "Thu từ Micro"}
+              {result.evaluatedBy === "sample-demo"
+                ? "Chấm mẫu · không tính điểm"
+                : result.pitchOnly
+                  ? "Chấm theo thanh điệu"
+                  : "Thu từ Micro"}
             </span>
             {result.transcript && (
               <p className="mt-1.5 rounded-xl bg-white px-2.5 py-1 text-[11px] font-semibold text-[#475569] ring-1 ring-black/6">
@@ -1633,12 +1660,18 @@ export default function PronunciationCoach({
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:col-span-8">
-            {[
-              { label: "Thanh điệu (Tones)", value: result.toneScore },
-              { label: "Phát âm (Articulation)", value: result.articulationScore },
-              { label: "Độ trôi chảy (Fluency)", value: result.fluencyScore },
-              { label: "Ngữ điệu (Intonation)", value: result.intonationScore },
-            ].map((metric) => (
+            {(result.pitchOnly
+              ? [
+                  { label: "Thanh điệu (Tones)", value: result.toneScore },
+                  { label: "Ngữ điệu (Intonation)", value: result.intonationScore },
+                ]
+              : [
+                  { label: "Thanh điệu (Tones)", value: result.toneScore },
+                  { label: "Phát âm (Articulation)", value: result.articulationScore },
+                  { label: "Độ trôi chảy (Fluency)", value: result.fluencyScore },
+                  { label: "Ngữ điệu (Intonation)", value: result.intonationScore },
+                ]
+            ).map((metric) => (
               <div key={metric.label} className="rounded-2xl border border-black/8 bg-[#FAF8F4]/70 p-3.5">
                 <div className="flex items-center justify-between text-xs font-bold">
                   <span className="text-[#464D59]">{metric.label}</span>

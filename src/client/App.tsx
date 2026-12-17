@@ -94,6 +94,7 @@ const HanziWriterStudio = lazy(() => import("./components/HanziWriterStudio"));
 const RoleplayTutor = lazy(() => import("./components/RoleplayTutor"));
 const AuthModal = lazy(() => import("./components/AuthModal"));
 const PlacementTestModal = lazy(() => import("./components/PlacementTestModal"));
+const GoalSheet = lazy(() => import("./components/GoalSheet"));
 const WeakSpotModal = lazy(() => import("./components/WeakSpotModal"));
 const AccountSettingsAndAdminModal = lazy(
   () => import("./components/AccountSettingsAndAdminModal")
@@ -140,7 +141,7 @@ const NAV_ITEMS: NavItem[] = [
     id: "grammar",
     label: "Ngữ pháp",
     shortLabel: "Ngữ pháp",
-    pageTitle: "Ngữ pháp HSK 1–3 & Ghép câu",
+    pageTitle: "Ngữ pháp HSK 1–4 & Ghép câu",
     icon: GraduationCap,
   },
   {
@@ -209,6 +210,12 @@ export default function App() {
   const [totalRegisteredUsers, setTotalRegisteredUsers] = useState<number>(0);
   const [authModalMode, setAuthModalMode] = useState<"login" | "register" | null>(null);
   const [showPlacementModal, setShowPlacementModal] = useState(false);
+  const [examRequest, setExamRequest] = useState<PathHsk | null>(null);
+  const [goalSheet, setGoalSheet] = useState<"first" | "edit" | null>(() => {
+    const p = loadProgress();
+    const isNewUser = (p.xp ?? 0) === 0 && (p.pathDoneIds ?? []).length === 0 && Object.keys(p.srs ?? {}).length === 0;
+    return !p.onboardedAt && isNewUser ? "first" : null;
+  });
   const [showWeakSpotModal, setShowWeakSpotModal] = useState(false);
   const [showAccountSettingsModal, setShowAccountSettingsModal] = useState(false);
   const [session, setSession] = useState<SessionState>(null);
@@ -1004,6 +1011,32 @@ export default function App() {
 
   const pathLevel: PathHsk =
     progress.pathLevel ?? (activeHskLevel >= 1 ? (activeHskLevel as PathHsk) : 1);
+  const handleSaveGoal = (choice: { startLevel: PathHsk; goalHsk: PathHsk; minutes: number }) => {
+    const mode = goalSheet;
+    updateProgress(
+      (prev) => ({
+        ...prev,
+        dailyGoalMinutes: choice.minutes,
+        goalHsk: choice.goalHsk,
+        startHsk: choice.startLevel,
+        onboardedAt: prev.onboardedAt ?? new Date().toISOString(),
+        // Lần đầu: vào thẳng cấp đã chọn. Khi đổi mục tiêu: chỉ chuyển cấp nếu người học đổi trình độ.
+        pathLevel: mode === "first" || prev.startHsk !== choice.startLevel ? choice.startLevel : prev.pathLevel,
+      }),
+      `Đã đặt mục tiêu: xong HSK ${choice.goalHsk} · ${choice.minutes} phút/ngày`
+    );
+    setGoalSheet(null);
+    setActiveTab("path");
+  };
+
+  const handleCloseGoalSheet = () => {
+    if (goalSheet === "first") {
+      // "Để sau": không hỏi lại mỗi lần mở app.
+      updateProgress((prev) => ({ ...prev, onboardedAt: prev.onboardedAt ?? new Date().toISOString() }));
+    }
+    setGoalSheet(null);
+  };
+
   const handleChangePathLevel = (lvl: PathHsk) => {
     updateProgress((prev) => ({ ...prev, pathLevel: lvl }));
   };
@@ -1188,6 +1221,10 @@ export default function App() {
   };
 
   const handleVoiceAssessmentComplete = (summary: VoiceAssessmentSummary) => {
+    if (summary.isSample) {
+      setToastMessage("Kết quả mẫu không được lưu. Hãy thu âm thật để có hồ sơ phát âm.");
+      return;
+    }
     const today = new Date().toISOString().slice(0, 10);
     updateProgress(
       (prev) => ({
@@ -1469,6 +1506,11 @@ export default function App() {
               onOpenWeakSpots={() => setShowWeakSpotModal(true)}
               onOpenAuth={() => setAuthModalMode("login")}
               onBuyFreeze={handleBuyFreeze}
+              onEditGoal={() => setGoalSheet("edit")}
+              onStartLevelExam={(lvl) => {
+                setExamRequest(lvl);
+                setActiveTab("read");
+              }}
             />
           )}
           {activeTab === "dashboard" && (
@@ -1515,7 +1557,7 @@ export default function App() {
           )}
           {activeTab === "grammar" && (
             <GrammarStudio
-              globalHskLevel={activeHskLevel === 4 ? 3 : activeHskLevel}
+              globalHskLevel={activeHskLevel}
               grammarProgress={progress.grammarProgress}
               onUpdateGrammarProgress={handleUpdateGrammarProgress}
               onExerciseCorrect={handleGrammarCorrect}
@@ -1547,7 +1589,9 @@ export default function App() {
           )}
           {activeTab === "read" && (
             <ReadingAndExam
-              globalHskLevel={activeHskLevel === 4 ? 3 : activeHskLevel}
+              globalHskLevel={activeHskLevel}
+              examRequest={examRequest}
+              onExamRequestHandled={() => setExamRequest(null)}
               completedStoryIds={progress.completedStoryIds ?? []}
               onCompleteStory={handleCompleteStory}
               onEarnXp={handleEarnXp}
@@ -1596,6 +1640,26 @@ export default function App() {
             onClose={() => setAuthModalMode(null)}
             onAuthenticated={handleAuthenticated}
           />
+        )}
+
+        {goalSheet && (
+          <Suspense fallback={null}>
+            <GoalSheet
+              mode={goalSheet}
+              initial={{
+                startLevel: progress.startHsk ?? pathLevel,
+                goalHsk: progress.goalHsk ?? 3,
+                minutes: progress.dailyGoalMinutes || 15,
+              }}
+              doneIds={progress.pathDoneIds ?? []}
+              onSave={handleSaveGoal}
+              onClose={handleCloseGoalSheet}
+              onOpenPlacement={() => {
+                setGoalSheet(null);
+                setShowPlacementModal(true);
+              }}
+            />
+          </Suspense>
         )}
 
         {showPlacementModal && (

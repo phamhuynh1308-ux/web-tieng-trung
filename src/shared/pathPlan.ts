@@ -1,4 +1,5 @@
 import { VOCAB_CARDS } from "./curriculum";
+import { makeTopicLabeler } from "./topics";
 import type { SRSCardState, VocabCard } from "./types";
 
 /** Lộ trình theo Chặng/Bài, sinh tự động từ kho từ vựng hiện có (không cần dữ liệu mới). */
@@ -39,12 +40,15 @@ export function getCardById(id: string): VocabCard | undefined {
   return cardById.get(id);
 }
 
+const topicOf = makeTopicLabeler(VOCAB_CARDS);
+
 function orderByTopic(cards: VocabCard[]): VocabCard[] {
   const groups = new Map<string, VocabCard[]>();
   for (const card of cards) {
-    const list = groups.get(card.topic);
+    const label = topicOf(card);
+    const list = groups.get(label);
     if (list) list.push(card);
-    else groups.set(card.topic, [card]);
+    else groups.set(label, [card]);
   }
   return [...groups.values()].flat();
 }
@@ -52,9 +56,10 @@ function orderByTopic(cards: VocabCard[]): VocabCard[] {
 function lessonTitle(cards: VocabCard[]): { title: string; hanzi: string } {
   const counts = new Map<string, { n: number; first: VocabCard }>();
   for (const card of cards) {
-    const found = counts.get(card.topic);
+    const label = topicOf(card);
+    const found = counts.get(label);
     if (found) found.n += 1;
-    else counts.set(card.topic, { n: 1, first: card });
+    else counts.set(label, { n: 1, first: card });
   }
   const ranked = [...counts.entries()].sort((a, b) => b[1].n - a[1].n);
   const [topTopic, top] = ranked[0];
@@ -118,6 +123,18 @@ function buildPath(): Record<PathHsk, PathStage[]> {
         bossId: `boss-p${hsk}-s${s + 1}`,
         lessons: slice,
       });
+    }
+  }
+  // Chặng trùng tên (thường gặp ở HSK 3–4 khi gom theo loại từ) được đánh số phần để dễ phân biệt.
+  for (const hsk of [1, 2, 3, 4] as PathHsk[]) {
+    const total = new Map<string, number>();
+    for (const stage of result[hsk]) total.set(stage.title, (total.get(stage.title) ?? 0) + 1);
+    const seen = new Map<string, number>();
+    for (const stage of result[hsk]) {
+      if ((total.get(stage.title) ?? 0) < 2) continue;
+      const n = (seen.get(stage.title) ?? 0) + 1;
+      seen.set(stage.title, n);
+      stage.title = `${stage.title} · phần ${n}`;
     }
   }
   return result;
@@ -228,14 +245,31 @@ export function getDueCardIds(srs: Record<string, SRSCardState>, now = Date.now(
     .map((state) => state.cardId);
 }
 
-/** Ước tính ngày hoàn thành cấp HSK, mỗi 30 phút mục tiêu học thêm được một bài mỗi ngày. */
+/** Số bài còn lại để đạt hết cấp `goalHsk`, tính từ cấp `fromHsk` (mặc định HSK 1). */
+export function remainingLessonsToGoal(
+  goalHsk: PathHsk,
+  doneIds: string[],
+  fromHsk: PathHsk = 1
+): number {
+  const done = new Set(doneIds);
+  let left = 0;
+  for (const hsk of [1, 2, 3, 4] as PathHsk[]) {
+    if (hsk < fromHsk || hsk > goalHsk) continue;
+    for (const stage of PATH[hsk]) {
+      for (const lesson of stage.lessons) if (!done.has(lesson.id)) left += 1;
+    }
+  }
+  return left;
+}
+
+/** Ước tính ngày xong: mỗi bài ~12 phút, nên 5–10 phút/ngày thì vài ngày mới xong một bài. */
 export function estimateFinishDate(
   remainingLessons: number,
   dailyGoalMinutes: number,
   from = new Date()
 ): Date {
-  const perDay = Math.max(1, Math.floor(dailyGoalMinutes / MINUTES_PER_LESSON));
-  const days = Math.ceil(remainingLessons / perDay);
+  const lessonsPerDay = Math.max(0.2, dailyGoalMinutes / MINUTES_PER_LESSON);
+  const days = Math.ceil(remainingLessons / lessonsPerDay);
   const result = new Date(from);
   result.setDate(result.getDate() + days);
   return result;

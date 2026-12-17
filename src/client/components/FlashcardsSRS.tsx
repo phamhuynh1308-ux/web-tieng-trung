@@ -1,4 +1,4 @@
-import { hanVietIsPos, hanVietLabel } from "../lib/hanViet";
+import { hanVietLabel, isGeneratedCard } from "../lib/hanViet";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -40,6 +40,18 @@ import type {
   VocabCard,
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import { fsrsNext } from "../../shared/fsrs";
+import {
+  NEW_CAP_OPTIONS,
+  forecastDue,
+  intervalLabel,
+  loadNewCap,
+  loadNewToday,
+  newAllowance,
+  saveNewCap,
+  saveNewToday,
+  type NewToday,
+} from "../lib/reviewPrefs";
 import { savedToCard } from "../lib/savedWords";
 import FlashcardPronunciationWidget from "./FlashcardPronunciationWidget";
 import FontScaleButton from "./FontScaleButton";
@@ -150,6 +162,8 @@ export default function FlashcardsSRS({
   const [onlyWrongMode, setOnlyWrongMode] = useState(false);
   // null = tự chọn: có thẻ đến hạn thì vào hàng đợi "Đến hạn", không thì vào "Từ mới".
   const [queueChoice, setQueueChoice] = useState<"review" | "new" | null>(null);
+  const [newCap, setNewCap] = useState<number>(() => loadNewCap());
+  const [newToday, setNewToday] = useState<NewToday>(() => loadNewToday());
   const [freeMode, setFreeMode] = useState(false);
   const [showDeckModal, setShowDeckModal] = useState(false);
   const [activePackId, setActivePackId] = useState<string | null>(null);
@@ -268,13 +282,22 @@ export default function FlashcardsSRS({
     [scopedCards, srsState, savedIdSet]
   );
 
+  // Giới hạn từ mới mỗi ngày: học đủ hạn mức thì dừng, tránh dồn thẻ ôn lại sau vài ngày.
+  const allowance = newAllowance(newCap, newToday);
+  const newQueue = useMemo<VocabCard[]>(
+    () => (allowance === Infinity ? newDeck : newDeck.slice(0, allowance)),
+    [newDeck, allowance]
+  );
+  const newCapReached = newCap !== 0 && newDeck.length > 0 && allowance <= 0;
+  const forecast = useMemo(() => forecastDue(srsState, nowTs, 7), [srsState, nowTs]);
+
   const effectiveQueue: "review" | "new" = queueChoice ?? (reviewDeck.length > 0 ? "review" : "new");
   // Chốt hàng đợi ngay khi vào tab, để ôn xong thẻ đến hạn thì hiện màn "đã ôn xong" thay vì tự nhảy sang từ mới.
   useEffect(() => {
     setQueueChoice((prev) => prev ?? (reviewDeck.length > 0 ? "review" : "new"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const dueDeck = effectiveQueue === "review" ? reviewDeck : newDeck;
+  const dueDeck = effectiveQueue === "review" ? reviewDeck : newQueue;
 
   const nextDueLabel = useMemo<string | null>(() => {
     let min = Infinity;
@@ -382,9 +405,20 @@ export default function FlashcardsSRS({
     }
   }, [mode, packStudyMode, packStudyDone, activePack?.id, packStudyIndex, autoAudio]);
 
+  const handleRateRef = useRef<(rating: SRSRating) => void>(() => undefined);
+
   useEffect(() => {
     if (mode !== "srs") return;
     const onKey = (e: KeyboardEvent) => {
+      const tag = document.activeElement?.tagName;
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && tag !== "INPUT" && tag !== "SELECT" && tag !== "TEXTAREA") {
+        const map: Record<string, SRSRating> = { "1": "again", "2": "hard", "3": "good", "4": "easy" };
+        const r = map[e.key];
+        if (r) {
+          handleRateRef.current(r);
+          return;
+        }
+      }
       if (
         e.code === "Space" &&
         document.activeElement?.tagName !== "INPUT" &&
@@ -398,8 +432,21 @@ export default function FlashcardsSRS({
     return () => window.removeEventListener("keydown", onKey);
   }, [mode]);
 
+  const ratingPreview = useMemo(() => {
+    if (!activeCard) return [] as { rating: SRSRating; label: string }[];
+    return (["again", "hard", "good", "easy"] as SRSRating[]).map((rating) => ({
+      rating,
+      label: intervalLabel(fsrsNext(activeCard.id, srsState[activeCard.id], rating, nowTs).nextReview - nowTs),
+    }));
+  }, [activeCard?.id, srsState, nowTs]);
+
   const handleRate = (rating: SRSRating) => {
     if (!activeCard) return;
+    if (!srsState[activeCard.id] && !newToday.ids.includes(activeCard.id)) {
+      const next: NewToday = { ...newToday, ids: [...newToday.ids, activeCard.id] };
+      setNewToday(next);
+      saveNewToday(next);
+    }
     if (rating === "again") {
       onMarkWrongWord?.(activeCard);
     } else if (rating === "good" || rating === "easy") {
@@ -412,6 +459,7 @@ export default function FlashcardsSRS({
     setNowTs(Date.now());
     if (!isDueMode || onlyWrongMode) setFreeIndex((idx) => idx + 1);
   };
+  handleRateRef.current = handleRate;
 
   return (
     <div className="space-y-3.5 sm:space-y-5">
@@ -533,7 +581,7 @@ export default function FlashcardsSRS({
         <div role="tablist" aria-label="Chọn hàng đợi thẻ" className="grid grid-cols-2 gap-1.5 rounded-2xl border border-black/10 bg-white p-1">
           {[
             { id: "review" as const, label: "Đến hạn hôm nay", count: reviewDeck.length, tone: "bg-[#E24B4A]" },
-            { id: "new" as const, label: "Từ mới", count: newDeck.length, tone: "bg-[#4F46E5]" },
+            { id: "new" as const, label: "Từ mới", count: newQueue.length, tone: "bg-[#4F46E5]" },
           ].map((q) => {
             const active = effectiveQueue === q.id;
             return (
@@ -563,6 +611,64 @@ export default function FlashcardsSRS({
             );
           })}
         </div>
+      )}
+
+      {/* Dự báo 7 ngày + hạn mức từ mới mỗi ngày (thu gọn để thẻ học luôn nằm sát phía trên) */}
+      {mode === "srs" && !onlyWrongMode && (
+        <details className="group rounded-2xl border border-black/10 bg-white">
+          <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-extrabold text-[#5A616E] [&::-webkit-details-marker]:hidden">
+            <span>
+              Từ mới hôm nay {newToday.ids.length}
+              {newCap !== 0 ? `/${newCap + newToday.bonus}` : ""}
+            </span>
+            <span className="inline-flex items-center gap-1 text-[#4F46E5]">
+              Dự báo &amp; hạn mức
+              <ChevronDown className="h-4 w-4 transition group-open:rotate-180" aria-hidden="true" />
+            </span>
+          </summary>
+          <div className="space-y-3 border-t border-black/5 p-3">
+            {forecast.some((n) => n > 0) && (
+              <div>
+                <p className="text-xs font-extrabold text-[#5A616E]">Số thẻ đến hạn 7 ngày tới</p>
+                <div className="mt-1.5 flex items-end gap-1.5" role="img" aria-label={`Số thẻ đến hạn từng ngày: ${forecast.join(", ")}`}>
+                  {forecast.map((n, i) => {
+                    const max = Math.max(1, ...forecast);
+                    const day = new Date(nowTs + i * 86_400_000).getDay();
+                    const name = i === 0 ? "Nay" : i === 1 ? "Mai" : day === 0 ? "CN" : `T${day + 1}`;
+                    return (
+                      <div key={i} className="flex flex-1 flex-col items-center gap-0.5">
+                        <span className="text-[11px] font-extrabold text-[#181A1F]">{n}</span>
+                        <div
+                          className={`w-full rounded-md ${i === 0 ? "bg-[#E24B4A]" : "bg-[#4F46E5]/70"}`}
+                          style={{ height: `${Math.max(4, Math.round((n / max) * 30))}px` }}
+                        />
+                        <span className="text-[11px] font-bold text-[#5A616E]">{name}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            <label className="flex items-center justify-between gap-2 text-xs font-extrabold text-[#5A616E]">
+              <span>Từ mới mỗi ngày</span>
+              <select
+                value={newCap}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setNewCap(v);
+                  saveNewCap(v);
+                }}
+                className="min-h-[40px] rounded-xl border border-black/10 bg-[#FAF8F4] px-2 text-sm font-extrabold text-[#181A1F]"
+              >
+                {NEW_CAP_OPTIONS.map((o) => (
+                  <option key={o} value={o}>
+                    {o === 0 ? "Không giới hạn" : `${o} từ`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </details>
       )}
 
       {/* Clean Modal for HSK Deck Cards & Topic Filter */}
@@ -873,7 +979,7 @@ export default function FlashcardsSRS({
                     </div>
 
                     <div className="my-3 grid gap-2.5 sm:grid-cols-2">
-                      {activeCard.radical && !hanVietIsPos(activeCard) && (
+                      {activeCard.radical && !isGeneratedCard(activeCard) && (
                       <div className="rounded-2xl bg-[#FAF8F4] p-3 text-[13px]">
                         <p className="font-bold text-[#D93829]">
                           Bộ thủ:{" "}
@@ -916,24 +1022,34 @@ export default function FlashcardsSRS({
                 </div>
               </div>
 
-              {/* Clean 2-Button Mastery Bar on BOTH Front & Flipped Back (Chưa nhớ / Nhớ rồi) */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => handleRate("again")}
-                  className="inline-flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl border-2 border-[#D93829]/30 bg-[#FDECEB] px-3 py-2.5 text-sm font-extrabold text-[#A12317] transition hover:bg-[#fbdad7] active:scale-[0.98]"
-                >
-                  <XCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
-                  <span>Chưa nhớ</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleRate("good")}
-                  className="inline-flex min-h-[50px] items-center justify-center gap-1.5 rounded-2xl bg-[#0F8B6D] px-3 py-2.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#0B6F57] active:scale-[0.98]"
-                >
-                  <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-                  <span>Nhớ rồi</span>
-                </button>
+              {/* 4 mức chấm: mỗi nút hiện luôn khoảng nhắc lại tiếp theo (phím tắt 1-4 trên máy tính) */}
+              <div
+                className="sticky bottom-[calc(var(--mobile-nav-h,72px)+8px)] z-20 grid grid-cols-4 gap-2 rounded-3xl bg-white/85 p-1.5 shadow-[0_6px_24px_rgba(24,26,31,0.12)] backdrop-blur-md lg:static lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none"
+                role="group"
+                aria-label="Chấm mức nhớ"
+              >
+                {(
+                  [
+                    { rating: "again" as const, label: "Lại", cls: "border-2 border-[#D93829]/30 bg-[#FDECEB] text-[#A12317] hover:bg-[#fbdad7]", Icon: XCircle },
+                    { rating: "hard" as const, label: "Khó", cls: "border-2 border-[#D97706]/30 bg-[#FEF3E2] text-[#92400E] hover:bg-[#fde7c4]", Icon: null },
+                    { rating: "good" as const, label: "Được", cls: "bg-[#0F8B6D] text-white shadow-sm hover:bg-[#0B6F57]", Icon: CheckCircle2 },
+                    { rating: "easy" as const, label: "Dễ", cls: "bg-[#4F46E5] text-white shadow-sm hover:bg-[#4338CA]", Icon: null },
+                  ]
+                ).map((b, i) => {
+                  const hint = ratingPreview.find((p) => p.rating === b.rating)?.label ?? "";
+                  return (
+                    <button
+                      key={b.rating}
+                      type="button"
+                      onClick={() => handleRate(b.rating)}
+                      aria-label={`${b.label}, nhắc lại sau ${hint} (phím ${i + 1})`}
+                      className={`flex min-h-[58px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-2 transition active:scale-[0.97] ${b.cls}`}
+                    >
+                      <span className="text-sm font-extrabold">{b.label}</span>
+                      <span className="text-[11px] font-bold opacity-80">{hint}</span>
+                    </button>
+                  );
+                })}
               </div>
             </>
           )}
@@ -942,7 +1058,11 @@ export default function FlashcardsSRS({
             <div className="studio-card space-y-3 rounded-3xl p-7 text-center">
               <Mascot state="cheer" size={104} className="mx-auto" />
               <p className="text-lg font-extrabold text-[#181A1F]">
-                {effectiveQueue === "review" ? "Hôm nay bạn đã ôn xong!" : "Hết từ mới trong mục này!"}
+                {effectiveQueue === "review"
+                  ? "Hôm nay bạn đã ôn xong!"
+                  : newCapReached
+                    ? `Hôm nay bạn đã học đủ ${newCap + newToday.bonus} từ mới!`
+                    : "Hết từ mới trong mục này!"}
               </p>
               <p className="text-sm font-semibold text-[#5A616E]">
                 {sessionCount > 0 ? `Vừa ôn ${sessionCount} thẻ. ` : ""}
@@ -950,10 +1070,12 @@ export default function FlashcardsSRS({
                   ? nextDueLabel
                     ? `Thẻ tiếp theo đến hạn ${nextDueLabel}.`
                     : "Chưa có thẻ nào cần ôn, hãy học thêm từ mới."
-                  : "Bạn đã học hết các từ mới của bộ này."}
+                  : newCapReached
+                    ? "Học vừa sức giúp bạn nhớ lâu hơn. Mai sẽ có thêm từ mới, hoặc bạn có thể học thêm ngay."
+                    : "Bạn đã học hết các từ mới của bộ này."}
               </p>
               <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-                {effectiveQueue === "review" && newDeck.length > 0 && (
+                {effectiveQueue === "review" && newQueue.length > 0 && (
                   <button
                     type="button"
                     onClick={() => {
@@ -964,7 +1086,22 @@ export default function FlashcardsSRS({
                     className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#4F46E5] px-5 py-2.5 text-sm font-extrabold text-white shadow-sm transition active:scale-[0.98]"
                   >
                     <Play className="h-4 w-4" aria-hidden="true" />
-                    Học từ mới ({newDeck.length})
+                    Học từ mới ({newQueue.length})
+                  </button>
+                )}
+                {effectiveQueue === "new" && newCapReached && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next: NewToday = { ...newToday, bonus: newToday.bonus + 5 };
+                      setNewToday(next);
+                      saveNewToday(next);
+                      setFlipped(false);
+                    }}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-[#4F46E5] px-5 py-2.5 text-sm font-extrabold text-white shadow-sm transition active:scale-[0.98]"
+                  >
+                    <Play className="h-4 w-4" aria-hidden="true" />
+                    Học thêm 5 từ mới
                   </button>
                 )}
                 {effectiveQueue === "new" && reviewDeck.length > 0 && (

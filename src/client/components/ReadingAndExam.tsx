@@ -29,7 +29,10 @@ import MobileItemPicker from "./MobileItemPicker";
 import FontScaleButton from "./FontScaleButton";
 
 interface ReadingAndExamProps {
-  globalHskLevel?: 0 | 1 | 2 | 3;
+  globalHskLevel?: 0 | 1 | 2 | 3 | 4;
+  /** Yêu cầu mở thẳng đề thi thử của một cấp (từ lộ trình). */
+  examRequest?: 1 | 2 | 3 | 4 | null;
+  onExamRequestHandled?: () => void;
   completedStoryIds?: string[];
   onCompleteStory?: (storyId: string, title: string) => void;
   onEarnXp: (xp: number, message: string) => void;
@@ -46,10 +49,12 @@ const SKILL_META = {
   grammar: { label: "Ngữ pháp", color: "text-[#0B6650]", bg: "bg-[#E6F5F0]" },
 } as const;
 
-type ExamPreset = "quick" | "hsk1" | "hsk2" | "hsk3" | "full";
+type ExamPreset = "quick" | "hsk1" | "hsk2" | "hsk3" | "hsk4" | "full";
 
 export default function ReadingAndExam({
   globalHskLevel,
+  examRequest,
+  onExamRequestHandled,
   completedStoryIds = [],
   onCompleteStory,
   onEarnXp,
@@ -61,7 +66,7 @@ export default function ReadingAndExam({
   const isSaved = (tok: ReadingToken) =>
     savedWordIds.includes(findVocabCard(tok.hanzi)?.id ?? `saved-${tok.hanzi}`);
   const [mode, setMode] = useState<"reader" | "chengyu" | "exam">("reader");
-  const [readerHskFilter, setReaderHskFilter] = useState<0 | 1 | 2 | 3>(globalHskLevel ?? 0);
+  const [readerHskFilter, setReaderHskFilter] = useState<0 | 1 | 2 | 3 | 4>(globalHskLevel ?? 0);
 
   // --- Mode A: Graded Reader state (auto-resume first unread story!) ---
   const [activePassage, setActivePassage] = useState<ReadingPassage>(() => {
@@ -115,6 +120,7 @@ export default function ReadingAndExam({
     if (examSize === "hsk1") return HSK_MOCK_EXAM.filter((q) => q.hsk === 1);
     if (examSize === "hsk2") return HSK_MOCK_EXAM.filter((q) => q.hsk === 2);
     if (examSize === "hsk3") return HSK_MOCK_EXAM.filter((q) => q.hsk === 3);
+    if (examSize === "hsk4") return HSK_MOCK_EXAM.filter((q) => q.hsk === 4);
     const listening = HSK_MOCK_EXAM.filter((q) => q.skill === "listening").slice(0, 3);
     const reading = HSK_MOCK_EXAM.filter((q) => q.skill === "reading").slice(0, 3);
     const grammar = HSK_MOCK_EXAM.filter((q) => q.skill === "grammar").slice(0, 3);
@@ -122,7 +128,7 @@ export default function ReadingAndExam({
   }, [examSize]);
 
   const previewDurationSec =
-    examSize === "quick" ? 300 : examSize === "full" ? 1080 : 420;
+    examSize === "quick" ? 300 : examSize === "full" ? 1080 : examSize === "hsk4" ? 600 : 420;
 
   useEffect(() => {
     if (examPhase !== "active") return;
@@ -176,6 +182,16 @@ export default function ReadingAndExam({
       handleSelectPassage(nextUnread ?? fallbackNext);
     }
   };
+
+  // Mở thẳng đề thi thử của cấp được chọn từ lộ trình.
+  useEffect(() => {
+    if (!examRequest) return;
+    setMode("exam");
+    setExamPhase("start");
+    setExamSize(`hsk${examRequest}` as ExamPreset);
+    onExamRequestHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [examRequest]);
 
   const startExam = () => {
     setExamQuestions(previewQuestionSet);
@@ -264,7 +280,7 @@ export default function ReadingAndExam({
         <div className="hidden sm:block">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1E3A5F]/10 px-3 py-1 text-xs font-bold text-[#1E3A5F]">
             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            Graded Readers &amp; Thi Thử HSK 1–3
+            Graded Readers &amp; Thi Thử HSK 1–4
           </span>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
             Luyện Đọc Chạm Từ &amp; Kiểm Tra Năng Lực HSK
@@ -328,7 +344,7 @@ export default function ReadingAndExam({
         <div className="space-y-3.5 sm:space-y-6">
           {/* HSK Filter for Passages (Desktop only — Mobile uses Global HSK Roadmap Bar above!) */}
           <div className="hidden items-center gap-1.5 overflow-x-auto pb-0.5 lg:flex" role="group" aria-label="Lọc bài đọc theo cấp HSK">
-            {([0, 1, 2, 3] as const).map((lvl) => (
+            {([0, 1, 2, 3, 4] as const).map((lvl) => (
               <button
                 key={lvl}
                 type="button"
@@ -837,7 +853,7 @@ export default function ReadingAndExam({
 
               <div>
                 <h2 className="text-2xl font-extrabold text-[#181A1F]">
-                  Đề Thi Thử HSK 1–3 (Có Bấm Giờ)
+                  Đề Thi Thử HSK 1–4 (Có Bấm Giờ)
                 </h2>
                 <p className="mt-1.5 text-sm text-[#5A616E]">
                   {previewQuestionSet.length} câu tổng hợp 3 kỹ năng trong{" "}
@@ -855,6 +871,7 @@ export default function ReadingAndExam({
                     { id: "hsk1", label: "Đề HSK 1 (12 câu)" },
                     { id: "hsk2", label: "Đề HSK 2 (12 câu)" },
                     { id: "hsk3", label: "Đề HSK 3 (12 câu)" },
+                    { id: "hsk4", label: `Đề HSK 4 (${HSK_MOCK_EXAM.filter((q) => q.hsk === 4).length} câu)` },
                     { id: "full", label: `Tổng hợp ${HSK_MOCK_EXAM.length} câu (18p)` },
                   ] as const
                 ).map((preset) => (

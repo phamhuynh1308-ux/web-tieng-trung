@@ -48,6 +48,8 @@ export interface PronunciationResult {
   targetPitchPoints: number[];
   coachAdvice: string;
   evaluatedBy: "live-mic" | "sample-demo" | "worker-api";
+  /** true: không có nhận dạng lời nói, chỉ chấm đường thanh điệu (cao độ). */
+  pitchOnly?: boolean;
 }
 
 export interface VocabCard {
@@ -318,6 +320,12 @@ export interface UserProgress {
   pathDoneIds?: string[];
   /** Cấp HSK đang xem trên bản đồ lộ trình. */
   pathLevel?: 1 | 2 | 3 | 4;
+  /** Thiết lập mục tiêu lần đầu (ISO). Có giá trị thì không hỏi lại. */
+  onboardedAt?: string;
+  /** Cấp HSK muốn đạt (1–4). */
+  goalHsk?: 1 | 2 | 3 | 4;
+  /** Cấp HSK bắt đầu khi thiết lập mục tiêu (để tính số bài còn lại). */
+  startHsk?: 1 | 2 | 3 | 4;
   completedSentenceIds?: string[];
   completedDialogueIds?: string[];
   completedStoryIds?: string[];
@@ -329,7 +337,8 @@ export type GrammarCategory =
   | "Cấu trúc cơ bản"
   | "Trợ từ"
   | "Lượng từ & Phó từ"
-  | "Câu so sánh & Đặc biệt";
+  | "Câu so sánh & Đặc biệt"
+  | "Câu phức & Liên từ";
 
 export interface GrammarExample {
   hanzi: string;
@@ -356,7 +365,7 @@ export interface GrammarExercise {
 
 export interface GrammarPoint {
   id: string;
-  hsk: 1 | 2 | 3;
+  hsk: 1 | 2 | 3 | 4;
   category: GrammarCategory;
   title: string;
   pattern: string;
@@ -395,7 +404,7 @@ export interface ReadingQuestion {
 
 export interface ReadingPassage {
   id: string;
-  hsk: 1 | 2 | 3;
+  hsk: 1 | 2 | 3 | 4;
   title: string;
   titleHanzi: string;
   topic: string;
@@ -407,7 +416,7 @@ export interface ReadingPassage {
 export interface HSKMockQuestion {
   id: string;
   skill: "listening" | "reading" | "grammar";
-  hsk: 1 | 2 | 3;
+  hsk: 1 | 2 | 3 | 4;
   prompt: string;
   audioText?: string;
   passageHanzi?: string;

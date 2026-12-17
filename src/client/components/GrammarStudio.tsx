@@ -37,7 +37,7 @@ export interface GrammarProgressPatch {
 }
 
 interface GrammarStudioProps {
-  globalHskLevel?: 0 | 1 | 2 | 3;
+  globalHskLevel?: 0 | 1 | 2 | 3 | 4;
   grammarProgress?: Record<string, GrammarPointProgress>;
   onUpdateGrammarProgress?: (
     grammarId: string,
@@ -54,9 +54,10 @@ const CATEGORY_OPTIONS: ("Tất cả" | GrammarCategory)[] = [
   "Trợ từ",
   "Lượng từ & Phó từ",
   "Câu so sánh & Đặc biệt",
+  "Câu phức & Liên từ",
 ];
 
-const HSK_OPTIONS: (0 | 1 | 2 | 3)[] = [0, 1, 2, 3];
+const HSK_OPTIONS: (0 | 1 | 2 | 3 | 4)[] = [0, 1, 2, 3, 4];
 
 /** Tiêu đề chủ điểm và công thức hay giống hệt nhau (chỉ khác phần pinyin trong ngoặc): khi đó chỉ hiện một lần. */
 function patternDuplicatesTitle(title: string, pattern: string): boolean {
@@ -76,7 +77,7 @@ export default function GrammarStudio({
   onRecordMistake,
 }: GrammarStudioProps) {
   const [studioMode, setStudioMode] = useState<"grammar" | "game" | "confusing">("grammar");
-  const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(globalHskLevel ?? 0);
+  const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3 | 4>(globalHskLevel ?? 0);
   const [categoryFilter, setCategoryFilter] = useState<"Tất cả" | GrammarCategory>("Tất cả");
   const [showMobileCategories, setShowMobileCategories] = useState(false);
   const [activeId, setActiveId] = useState<string>(() => {
@@ -300,7 +301,7 @@ export default function GrammarStudio({
         <div className="min-w-0">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D93829]/10 px-3 py-1 text-xs font-bold text-[#B42619]">
             <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
-            Ngữ Pháp HSK 1–3 &amp; Luyện Ghép Câu
+            Ngữ Pháp HSK 1–4 &amp; Luyện Ghép Câu
           </span>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-[#181A1F] sm:text-3xl">
             Phòng Học Ngữ Pháp &amp; Bẫy Lỗi Người Việt
@@ -329,7 +330,7 @@ export default function GrammarStudio({
         >
           <BookMarked className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="truncate sm:hidden">Ngữ pháp</span>
-          <span className="hidden sm:inline">Ngữ pháp HSK 1–3 ({GRAMMAR_POINTS.length})</span>
+          <span className="hidden sm:inline">Ngữ pháp HSK 1–4 ({GRAMMAR_POINTS.length})</span>
         </button>
         <button
           type="button"
@@ -488,7 +489,7 @@ export default function GrammarStudio({
       <div className="rounded-2xl border border-[#4F46E5]/15 bg-white px-3.5 py-2.5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
           <span className="text-[#181A1F]">
-            Tiến độ ngữ pháp HSK 1–3:{" "}
+            Tiến độ ngữ pháp HSK 1–4:{" "}
             <span className="text-[#0F8B6D]">{grammarSummary.mastered}/{GRAMMAR_POINTS.length} thành thạo</span>
             {grammarSummary.inProgress > 0 && (
               <span className="text-[#4F46E5]"> · {grammarSummary.inProgress} đang học</span>

@@ -118,7 +118,7 @@ export default function SoundSetsStudio({
     const recorder = await createVoiceRecorder();
     if (!recorder) {
       setMicNote(
-        "Chưa cấp quyền Micro — bạn có thể bấm 'Chấm thử mẫu' để xem ngay kết quả chấm từng âm tiết!"
+        "Chưa cấp quyền Micro — hãy cho phép dùng micro cho trang này rồi thử lại. Nút 'Chấm mẫu' chỉ để xem giao diện (không tính điểm)."
       );
       return;
     }
@@ -192,8 +192,8 @@ export default function SoundSetsStudio({
       [],
       "sample-demo"
     );
+    // Chấm mẫu chỉ để xem giao diện: không ghi điểm cho người học.
     setResult(evaluated);
-    onDrillScored?.(activeDrill.id, activeSet.id, evaluated);
   };
 
   const playMyVoice = () => {
@@ -369,7 +369,7 @@ export default function SoundSetsStudio({
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#0F172A] px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
-              Chấm thử mẫu
+              Chấm mẫu
             </button>
 
             {userAudioUrl && (

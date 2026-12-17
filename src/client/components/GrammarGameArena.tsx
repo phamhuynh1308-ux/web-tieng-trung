@@ -198,7 +198,7 @@ export function GrammarGameArena({
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/8 bg-white px-3 py-2 text-xs font-bold">
         <div className="flex items-center gap-1.5">
           <Sparkles className="h-4 w-4 text-[#4F46E5]" aria-hidden="true" />
-          <span className="text-[#181A1F]">Game Ngữ Pháp HSK 1–3</span>
+          <span className="text-[#181A1F]">Game Ngữ Pháp HSK 1–4</span>
         </div>
         <div className="flex items-center gap-1.5">
           <button

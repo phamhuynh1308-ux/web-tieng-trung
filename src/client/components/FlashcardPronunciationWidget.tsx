@@ -5,6 +5,7 @@ import { buildSentenceFromParts } from "../../shared/pronunciationDialogues";
 import {
   createVoiceRecorder,
   evaluatePronunciationLocal,
+  isSpeechRecognitionAvailable,
   markMicReleased,
   stopSpeaking,
   type VoiceRecorderHandle,
@@ -56,6 +57,7 @@ export function FlashcardPronunciationWidget({
   const [result, setResult] = useState<PronunciationResult | null>(null);
   const [userAudioUrl, setUserAudioUrl] = useState<string | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
+  const recognitionAvailable = useMemo(() => isSpeechRecognitionAvailable(), []);
   const [isRecording, setIsRecording] = useState(false);
 
   const recorderRef = useRef<VoiceRecorderHandle | null>(null);
@@ -198,7 +200,7 @@ export function FlashcardPronunciationWidget({
         return;
       }
       if (!handle) {
-        setMicError("Micro chưa sẵn sàng — bấm “Chấm thử” để xem đánh giá mẫu.");
+        setMicError("Micro chưa sẵn sàng. Hãy cho phép dùng micro cho trang này rồi thử lại.");
         return;
       }
       recorderRef.current = handle;
@@ -274,7 +276,7 @@ export function FlashcardPronunciationWidget({
       }, 4500);
     } catch {
       setIsRecording(false);
-      setMicError("Không thể mở micro. Hãy cấp quyền hoặc bấm “Chấm thử”.");
+      setMicError("Không thể mở micro. Hãy cấp quyền micro cho trang này rồi thử lại.");
     }
   };
 
@@ -282,8 +284,8 @@ export function FlashcardPronunciationWidget({
     stopSpeaking();
     setMicError(null);
     const evalRes = evaluatePronunciationLocal(sentence, card.hanzi, [], "sample-demo");
+    // Chấm mẫu chỉ để xem giao diện: không ghi điểm hay XP cho người học.
     setResult(evalRes);
-    onScored?.(card, evalRes);
   };
 
   const handleReplay = () => {
@@ -355,10 +357,10 @@ export function FlashcardPronunciationWidget({
               handleDemoScore();
             }}
             className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1 rounded-2xl border border-black/12 bg-white px-3 py-2 text-xs font-bold text-[#181A1F] transition hover:bg-[#FAF8F4]"
-            aria-label={`Chấm thử phát âm từ ${card.hanzi}`}
+            aria-label={`Xem chấm mẫu cho từ ${card.hanzi} (không tính điểm)`}
           >
             <Sparkles className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
-            <span>Chấm thử</span>
+            <span>Chấm mẫu</span>
           </button>
         )}
 
@@ -377,6 +379,12 @@ export function FlashcardPronunciationWidget({
           </button>
         )}
       </div>
+
+      {!recognitionAvailable && (
+        <p role="note" className="rounded-xl bg-[#EEF0FF] px-3 py-2 text-xs font-semibold text-[#2E2A9C]">
+          Trình duyệt này không nhận dạng được lời nói. Mình chấm đường thanh điệu của bạn và cho nghe lại giọng bạn.
+        </p>
+      )}
 
       {micError && (
         <p role="status" className="text-center text-xs font-semibold text-[#A12317]">
@@ -399,7 +407,11 @@ export function FlashcardPronunciationWidget({
                 {result.overallScore}%
               </span>
               <span className="text-xs font-bold">
-                Thanh điệu {result.toneScore}% · Phát âm {result.articulationScore}%
+                {result.evaluatedBy === "sample-demo"
+                  ? "Chấm mẫu · không tính điểm"
+                  : result.pitchOnly
+                    ? `Thanh điệu ${result.toneScore}% · chưa kiểm tra được âm`
+                    : `Thanh điệu ${result.toneScore}% · Phát âm ${result.articulationScore}%`}
               </span>
             </div>
 

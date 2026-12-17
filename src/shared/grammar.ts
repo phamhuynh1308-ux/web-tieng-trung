@@ -7,11 +7,12 @@ import { QWEN_EXTRA_CONFUSING_WORDS } from "./confusingQwenPack";
 import { GRAMMAR_EXAMPLES_A } from "./grammarExamplesA";
 import { GRAMMAR_EXAMPLES_B } from "./grammarExamplesB";
 import { NEW_V8_GRAMMAR_POINTS } from "./grammarNewV8";
+import { HSK4_GRAMMAR_POINTS } from "./grammarHsk4";
 export { type ConfusingWordPair } from "./grammarExtra";
 export const CONFUSING_WORDS = [...BASE_CONFUSING_WORDS, ...QWEN_EXTRA_CONFUSING_WORDS];
 
 /**
- * Thư viện 28 chủ điểm Ngữ pháp HSK 1–3 cho người Việt + 8 cặp từ dễ nhầm (Confusing Words)
+ * Thư viện chủ điểm Ngữ pháp HSK 1–4 cho người Việt + 8 cặp từ dễ nhầm (Confusing Words)
  * (Khung giáo trình mở rộng v5.0, đã hiệu đính toàn bộ quy tắc tiếng Trung, Pinyin & bẫy lỗi người Việt)
  */
 const BASE_GRAMMAR_POINTS: GrammarPoint[] = [
@@ -549,6 +550,7 @@ export const GRAMMAR_POINTS: GrammarPoint[] = [
   ...BASE_GRAMMAR_POINTS,
   ...EXTRA_GRAMMAR_POINTS,
   ...NEW_V8_GRAMMAR_POINTS,
+  ...HSK4_GRAMMAR_POINTS,
 ]
   .map((point) => {
     const extra = EXTRA_EXAMPLES_MAP[point.id];
