@@ -4,6 +4,8 @@ import type { VocabCard } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
 import { speakAnswer } from "../lib/audioPref";
 import { useShowPinyin } from "../lib/useLearnerPrefs";
+import { buildPinyinIndex, sentencePinyin, tilePinyin, wordPinyin } from "../lib/pinyinLookup";
+import { PinyinHint } from "./LearnerControls";
 import { CONFUSING_WORDS } from "../../shared/grammar";
 import { INTERACTIVE_DIALOGUES } from "../../shared/pronunciationDialogues";
 import { QWEN_EXTRA_DIALOGUES } from "../../shared/dialoguesQwenPack";
@@ -115,6 +117,16 @@ function SentenceGame({ pool, allCards, autoAudio, getCardStatus, onCorrect, onW
   );
   const [placed, setPlaced] = useState<Tile[]>([]);
   const [result, setResult] = useState<"idle" | "right" | "wrong">("idle");
+  const pinyinIndex = useMemo(() => buildPinyinIndex(allCards), [allCards]);
+  // Pinyin theo từng ô chữ, căn theo pinyin của câu ví dụ (ô nào không chắc chắn thì không có pinyin).
+  const tilePy = useMemo(() => {
+    const map = new Map<string, string | null>();
+    if (!round) return map;
+    const ordered = [...round.tiles].sort((a, b) => parseInt(a.key, 10) - parseInt(b.key, 10));
+    const py = tilePinyin(pinyinIndex, round.card, ordered.map((t) => t.text));
+    ordered.forEach((t, i) => map.set(t.key, py[i]));
+    return map;
+  }, [round, pinyinIndex]);
 
   const next = () => {
     const r = buildSentenceRound(pool, vocab, getCardStatus, recentRef.current);
@@ -185,9 +197,10 @@ function SentenceGame({ pool, allCards, autoAudio, getCardStatus, onCorrect, onW
             key={t.key}
             type="button"
             onClick={() => unplace(t)}
-            className="min-h-[52px] rounded-xl bg-white px-3 text-3xl font-bold text-[#17181C] shadow-xs ring-1 ring-black/10"
+            className="flex min-h-[52px] flex-col items-center justify-center rounded-xl bg-white px-3 text-3xl font-bold text-[#17181C] shadow-xs ring-1 ring-black/10"
           >
             {t.text}
+            <PinyinHint text={tilePy.get(t.key) ?? undefined} className="!text-xs !font-bold !leading-none text-[#4338CA]" />
           </button>
         ))}
       </div>
@@ -198,9 +211,10 @@ function SentenceGame({ pool, allCards, autoAudio, getCardStatus, onCorrect, onW
             key={t.key}
             type="button"
             onClick={() => place(t)}
-            className="min-h-[56px] rounded-xl bg-gradient-to-b from-[#FFF7ED] to-[#FFEDD5] px-4 text-3xl font-bold text-[#9A3412] shadow-sm ring-1 ring-[#FDBA74] transition active:scale-95"
+            className="flex min-h-[56px] flex-col items-center justify-center rounded-xl bg-gradient-to-b from-[#FFF7ED] to-[#FFEDD5] px-4 text-3xl font-bold text-[#9A3412] shadow-sm ring-1 ring-[#FDBA74] transition active:scale-95"
           >
             {t.text}
+            <PinyinHint text={tilePy.get(t.key) ?? undefined} className="!text-xs !font-bold !leading-none" />
           </button>
         ))}
       </div>
@@ -460,6 +474,7 @@ function ConfusingGame({ allCards, autoAudio, onCorrect, onWrong }: VocabSentenc
   const recentRef = useRef<Set<string>>(new Set());
   const [round, setRound] = useState<ConfusingRound | null>(() => buildConfusingRound(allCards, recentRef.current));
   const [picked, setPicked] = useState<string | null>(null);
+  const pinyinIndex = useMemo(() => buildPinyinIndex(allCards), [allCards]);
 
   if (!round) {
     return (
@@ -504,7 +519,7 @@ function ConfusingGame({ allCards, autoAudio, onCorrect, onWrong }: VocabSentenc
               onClick={() => answer(opt)}
               disabled={!!picked}
               data-choice
-              className={`min-h-[72px] rounded-2xl text-3xl font-bold shadow-sm ring-1 transition active:scale-95 ${
+              className={`flex min-h-[72px] flex-col items-center justify-center rounded-2xl text-3xl font-bold shadow-sm ring-1 transition active:scale-95 ${
                 isRight
                   ? "anim-pop bg-[#E6F5F0] text-[#0B6650] ring-[#0F8B6D]"
                   : isWrong
@@ -513,6 +528,7 @@ function ConfusingGame({ allCards, autoAudio, onCorrect, onWrong }: VocabSentenc
               }`}
             >
               {opt}
+              <PinyinHint text={wordPinyin(pinyinIndex, opt) ?? undefined} className="mt-0.5 !text-sm !font-bold !leading-none" />
             </button>
           );
         })}
@@ -901,6 +917,8 @@ function TranslateGame({ pool, allCards, autoAudio, getCardStatus, onCorrect, on
     buildTranslateRound(pool, allCards, getCardStatus, recentRef.current)
   );
   const [picked, setPicked] = useState<string | null>(null);
+  const [showPinyin] = useShowPinyin();
+  const pinyinIndex = useMemo(() => buildPinyinIndex(allCards), [allCards]);
   if (!round) {
     return (
       <div className="studio-card rounded-3xl p-6 text-center text-lg font-bold text-[#5A616E]">
@@ -950,13 +968,14 @@ function TranslateGame({ pool, allCards, autoAudio, getCardStatus, onCorrect, on
               }`}
             >
               {o.hanzi}
+              <PinyinHint text={sentencePinyin(pinyinIndex, o.hanzi) ?? undefined} className="mt-1 !text-base !font-bold !leading-snug text-[#4338CA]" />
             </button>
           );
         })}
       </div>
       {picked && (
         <div className="text-center">
-          <p className="text-base text-[#4338CA]">{round.card.examplePinyin}</p>
+          {!showPinyin && <p className="text-base text-[#4338CA]">{round.card.examplePinyin}</p>}
           {!round.options.find((o) => o.hanzi === picked)?.correct && (
             <button
               type="button"

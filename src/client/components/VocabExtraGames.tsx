@@ -213,24 +213,14 @@ export function VocabExtraGames({
     if (!autoAudio) return;
     if (mode === "truefalse" && tfFeedback === null) {
       void speakChinese(tf.card.hanzi, 0.92);
-    } else if (mode === "cloze" && clozePickedId === null) {
-      void speakChinese(cloze.card.exampleHanzi, 0.88);
-    } else if (mode === "rain" && !rainGameOver && rainFlash === null) {
-      void speakChinese(rain.target.hanzi, 0.92);
     }
+    // Điền từ và Mưa chữ: không đọc ngay đầu câu vì sẽ lộ đáp án; đọc sau khi người chơi chọn.
   }, [
     autoAudio,
     mode,
     tf.card.id,
     tf.card.hanzi,
     tfFeedback,
-    cloze.card.id,
-    cloze.card.exampleHanzi,
-    clozePickedId,
-    rain.target.id,
-    rain.target.hanzi,
-    rainGameOver,
-    rainFlash,
   ]);
 
   // Smooth 60 FPS requestAnimationFrame countdown for True/False
@@ -590,10 +580,7 @@ export function VocabExtraGames({
             Chạm bong bóng chữ Hán đúng nghĩa:
           </p>
           <p className="truncate text-base font-extrabold text-[#181A1F]">
-            {rain.target.vietnamese}{" "}
-            <span className="font-mono-code text-sm font-bold text-[#1E3A5F]">
-              ({rain.target.pinyin})
-            </span>
+            {rain.target.vietnamese}
           </p>
         </div>
         <button
@@ -654,7 +641,7 @@ export function VocabExtraGames({
                         transform: `translate3d(0, ${yPx.toFixed(1)}px, 0)`,
                         willChange: "transform",
                       }}
-                      className={`flex min-h-[68px] w-full items-center justify-center rounded-2xl border-2 border-b-4 border-white/30 bg-gradient-to-br px-1 py-2 text-center font-hanzi font-extrabold leading-tight text-white shadow-lg ${
+                      className={`flex min-h-[68px] w-full flex-col items-center justify-center rounded-2xl border-2 border-b-4 border-white/30 bg-gradient-to-br px-1 py-2 text-center font-hanzi font-extrabold leading-tight text-white shadow-lg ${
                         charLen >= 4
                           ? "text-base sm:text-xl"
                           : charLen === 3
@@ -669,6 +656,7 @@ export function VocabExtraGames({
                       }`}
                     >
                       {b.card.hanzi}
+                      <PinyinHint text={b.card.pinyin} className="mt-0.5 !text-[11px] !font-bold !leading-none" />
                     </button>
                   </div>
                 );

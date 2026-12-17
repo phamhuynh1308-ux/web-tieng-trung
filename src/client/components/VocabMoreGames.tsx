@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { VocabCard } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import { speakAnswer } from "../lib/audioPref";
 import { pickDistractors } from "../lib/distractors";
 import { PinyinHint } from "./LearnerControls";
 
@@ -224,9 +225,8 @@ export function VocabMoreGames({
   // Auto-play audio on new question across all 3 games!
   useEffect(() => {
     if (!autoAudio) return;
-    if (mode === "bubbles" && !bubbleOver && bubbleFlash === null) {
-      void speakChinese(wave.target.hanzi, 0.92);
-    } else if (mode === "scramble" && scrambleStatus === "idle") {
+    // Bóng bay: đề là nghĩa tiếng Việt, nên không đọc từ ngay đầu đợt (lộ đáp án); chỉ đọc sau khi chạm.
+    if (mode === "scramble" && scrambleStatus === "idle") {
       void speakChinese(scramble.card.hanzi, 0.9);
     } else if (mode === "blitz" && !blitzOver && blitzFeedback === null) {
       void speakChinese(blitz.target.hanzi, 0.95);
@@ -234,10 +234,6 @@ export function VocabMoreGames({
   }, [
     autoAudio,
     mode,
-    wave.target.id,
-    wave.target.hanzi,
-    bubbleOver,
-    bubbleFlash,
     scramble.card.id,
     scramble.card.hanzi,
     scrambleStatus,
@@ -319,7 +315,7 @@ export function VocabMoreGames({
 
   const handlePopBubble = (card: VocabCard) => {
     if (bubbleOver || bubbleFlash !== null) return;
-    void speakChinese(wave.target.hanzi, 0.9);
+    speakAnswer(wave.target.hanzi, 0.9);
     if (card.id === wave.target.id) {
       setBubbleFlash("hit");
       setBubblePopped((p) => p + 1);
@@ -345,7 +341,7 @@ export function VocabMoreGames({
         .join("");
       const isRight = built === scramble.card.hanzi;
       setScrambleStatus(isRight ? "correct" : "wrong");
-      void speakChinese(scramble.card.hanzi, 0.9);
+      speakAnswer(scramble.card.hanzi, 0.9);
       if (isRight) {
         onCorrect(scramble.card, 12, `Ghép chuẩn “${scramble.card.hanzi}” · +12 XP!`);
         window.setTimeout(() => {
@@ -417,10 +413,7 @@ export function VocabMoreGames({
               Bắn bong bóng khớp nghĩa:
             </p>
             <p className="truncate text-base font-extrabold text-[#181A1F]">
-              {wave.target.vietnamese}{" "}
-              <span className="font-mono-code text-sm font-bold text-[#1E3A5F]">
-                ({wave.target.pinyin})
-              </span>
+              {wave.target.vietnamese}
             </p>
           </div>
           <button
@@ -478,7 +471,7 @@ export function VocabMoreGames({
                           transform: `translate3d(0, ${yPx.toFixed(1)}px, 0)`,
                           willChange: "transform",
                         }}
-                        className={`flex min-h-[70px] w-full items-center justify-center rounded-3xl border-2 border-b-4 border-white/35 bg-gradient-to-br px-1 py-2 text-center font-hanzi font-extrabold leading-tight text-white shadow-xl ${
+                        className={`flex min-h-[70px] w-full flex-col items-center justify-center rounded-3xl border-2 border-b-4 border-white/35 bg-gradient-to-br px-1 py-2 text-center font-hanzi font-extrabold leading-tight text-white shadow-xl ${
                           charLen >= 4
                             ? "text-base sm:text-xl"
                             : charLen === 3
@@ -493,6 +486,7 @@ export function VocabMoreGames({
                         }`}
                       >
                         {b.card.hanzi}
+                        <PinyinHint text={b.card.pinyin} className="mt-0.5 !text-[11px] !font-bold !leading-none" />
                       </button>
                     </div>
                   );

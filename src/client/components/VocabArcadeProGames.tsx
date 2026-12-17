@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { ToneNumber, VocabCard } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
+import { speakAnswer } from "../lib/audioPref";
 import {
   playSfxBossHit,
   playSfxLaser,
@@ -524,7 +525,6 @@ const LANE_CENTERS = [12.5, 37.5, 62.5, 87.5] as const;
 function SpaceHanziShooterGame({
   pool,
   allCards,
-  autoAudio,
   getCardStatus,
   onCorrect,
   onWrong,
@@ -570,7 +570,7 @@ function SpaceHanziShooterGame({
     meteorsRef.current = nextMeteors;
     setMeteors(nextMeteors);
     waveLockRef.current = false;
-    if (autoAudio) void speakChinese(nextTarget.hanzi, 0.95);
+    // Đề là nghĩa tiếng Việt: từ chỉ được đọc sau khi bắn, để không cắt âm và không lộ đáp án.
   };
 
   useEffect(() => {
@@ -633,6 +633,7 @@ function SpaceHanziShooterGame({
     window.setTimeout(() => setLaserLane(null), 180);
 
     waveLockRef.current = true;
+    speakAnswer(target.hanzi, 0.9);
     if (pod.card.id === target.id) {
       setHitBanner({ ok: true, text: `💥 Bắn trúng ${target.hanzi} (${target.pinyin})!` });
       onCorrect(target, 10, `Phi thuyền bắn trúng ${target.hanzi} · +10 XP`);
@@ -651,7 +652,6 @@ function SpaceHanziShooterGame({
         text: `Trượt! Đáp án đúng là ${target.hanzi} (${target.pinyin})`,
       });
       onWrong(target);
-      if (autoAudio) void speakChinese(target.hanzi, 0.85);
       window.setTimeout(() => {
         setHitBanner(null);
         setWave((w) => {
@@ -755,6 +755,7 @@ function SpaceHanziShooterGame({
             <span className="font-hanzi text-2xl font-extrabold text-white sm:text-3xl">
               {m.card.hanzi}
             </span>
+            <PinyinHint text={m.card.pinyin} className="!text-[11px] !font-bold !leading-none text-[#BAE6FD]" />
           </button>
         ))}
 
@@ -834,7 +835,6 @@ const WHEEL_SLICES: WheelSlice[] = [
 function LuckyChallengeWheelGame({
   pool,
   allCards,
-  autoAudio,
   getCardStatus,
   onCorrect,
   onWrong,
@@ -897,7 +897,8 @@ function LuckyChallengeWheelGame({
         const target = pickWeightedCard(sourcePool, getCardStatus);
         const distractors = pickDistractors(target, allCards, 3);
         setRound({ target, options: shuffle([target, ...distractors]) });
-        if (autoAudio || landed.id === "listen" || landed.id === "speed") {
+        // Chỉ đọc ngay khi quay xong ở ô nghe/tốc độ (đề là âm thanh); ô khác đọc sau khi người chơi chọn.
+        if (landed.id === "listen" || landed.id === "speed") {
           void speakChinese(target.hanzi, landed.id === "speed" ? 1.15 : 0.92);
         }
       }
@@ -909,6 +910,7 @@ function LuckyChallengeWheelGame({
   const handleAnswerOption = (opt: VocabCard) => {
     if (!round || !activeSlice || pickedId !== null) return;
     setPickedId(opt.id);
+    speakAnswer(round.target.hanzi, 0.9);
     if (opt.id === round.target.id) {
       const xp = 10 * activeSlice.multiplier;
       if (activeSlice.multiplier === 3) playSfxVictory();
@@ -919,13 +921,13 @@ function LuckyChallengeWheelGame({
       );
     } else {
       onWrong(round.target);
-      if (autoAudio) void speakChinese(round.target.hanzi, 0.85);
     }
   };
 
   const handleAnswerTone = (t: 1 | 2 | 3 | 4) => {
     if (!round || !activeSlice || pickedTone !== null) return;
     setPickedTone(t);
+    speakAnswer(round.target.hanzi, 0.9);
     const expected = getPrimaryToneIndex(round.target).tone;
     if (t === expected) {
       const xp = 10 * activeSlice.multiplier;
@@ -936,7 +938,6 @@ function LuckyChallengeWheelGame({
       );
     } else {
       onWrong(round.target);
-      if (autoAudio) void speakChinese(round.target.hanzi, 0.8);
     }
   };
 
