@@ -1,4 +1,5 @@
 import type { VocabCard } from "./types";
+import { AUDIT_EXAMPLE_FIXES, AUDIT_MEANING_FIXES, AUDIT_PINYIN_FIXES } from "./dataFixesAudit";
 
 /** Sửa lỗi dữ liệu gốc đã rà soát tay (pinyin sai trong nguồn) và thay câu ví dụ khuôn "…造句". */
 
@@ -450,11 +451,26 @@ export const CARD_EXAMPLE_FIXES: Record<string, CardExampleFix> = {
   },
 };
 
+/** Câu ví dụ bị cắt dở (kết thúc bằng dấu phẩy) thì đổi dấu cuối thành dấu chấm. */
+function closeSentence(text: string, comma: RegExp, period: string): string {
+  return comma.test(text) ? text.replace(comma, period) : text;
+}
+
 export function applyCardFixes(cards: VocabCard[]): VocabCard[] {
   return cards.map((card) => {
-    const p = CARD_PINYIN_FIXES[card.id];
-    const e = CARD_EXAMPLE_FIXES[card.id];
-    if (!p && !e) return card;
-    return { ...card, ...(p ?? {}), ...(e ?? {}) };
+    const p = AUDIT_PINYIN_FIXES[card.id] ?? CARD_PINYIN_FIXES[card.id];
+    const e = AUDIT_EXAMPLE_FIXES[card.id] ?? CARD_EXAMPLE_FIXES[card.id];
+    const m = AUDIT_MEANING_FIXES[card.id];
+    let out: VocabCard = card;
+    if (p || e || m) out = { ...card, ...(p ?? {}), ...(e ?? {}), ...(m ?? {}) };
+    if (/[，、；]\s*$/.test(out.exampleHanzi)) {
+      out = {
+        ...out,
+        exampleHanzi: closeSentence(out.exampleHanzi, /[，、；]\s*$/, "。"),
+        examplePinyin: closeSentence(out.examplePinyin, /[,;]\s*$/, "."),
+        exampleVi: closeSentence(out.exampleVi, /[,;]\s*$/, "."),
+      };
+    }
+    return out;
   });
 }
