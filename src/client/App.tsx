@@ -921,10 +921,23 @@ export default function App() {
   const handleGameMetaEvent = (event: GameMetaEvent) => {
     if (event.type === "game-end" && event.completed) track("game_end", { game: event.gameId, win: !!event.victory });
     if (event.type === "game-start") track("game_start", { game: event.gameId });
-    updateProgress((prev) => ({
-      ...prev,
-      gameMeta: applyGameMetaEvent(prev.gameMeta, event),
-    }));
+    updateProgress((prev) => {
+      const next = { ...prev, gameMeta: applyGameMetaEvent(prev.gameMeta, event) };
+      if (event.type === "game-start") {
+        // Đếm số lần mở từng game để màn chọn game xếp game hay chơi lên đầu.
+        const cur = prev.gameStats?.[event.gameId] ?? {
+          highScore: 0,
+          totalScore: 0,
+          bestCombo: 0,
+          correctCount: 0,
+          wrongCount: 0,
+          plays: 0,
+          stars: 0 as const,
+        };
+        next.gameStats = { ...(prev.gameStats ?? {}), [event.gameId]: { ...cur, starts: (cur.starts ?? 0) + 1 } };
+      }
+      return next;
+    });
   };
 
   const handleUnlockGamePerk = (unlockId: string, cost: number) => {

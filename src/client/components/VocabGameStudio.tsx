@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  ArrowUpDown,
   Blocks,
   CheckCircle2,
   ChevronDown,
@@ -63,6 +64,8 @@ import StreetRunGame from "./StreetRunGame";
 import VocabSentenceGames, { type SentenceGameMode } from "./VocabSentenceGames";
 import SpeedLadderGame from "./SpeedLadderGame";
 import GameMetaHub from "./GameMetaHub";
+import { GameArt } from "./GameArt";
+import { gameUsage, hotIndexes, rankGames, type GameSortMode } from "../lib/gameRanking";
 import BattleGameFrame from "./BattleGameFrame";
 import VocabArcadeProGames, { type ProGameMode } from "./VocabArcadeProGames";
 import { pickDistractors, toneVariants } from "../lib/distractors";
@@ -262,41 +265,9 @@ const ROUND_CAP: Partial<Record<GameMode, number>> = {
 /** Ba game rơi chữ gộp thành một thẻ "Rơi Chữ" trên màn chọn game. */
 const FALLING_GAMES: GameMode[] = ["rain", "shooter"];
 
-/** Chữ Hán nền mờ làm "hình minh họa" cho từng thẻ game trên màn chọn game. */
-const GAME_GLYPH: Record<string, string> = {
-  journey: "路",
-  campaign: "关",
-  battle: "斗",
-  stick: "武",
-  slash: "剑",
-  ink: "书",
-  kitchen: "厨",
-  run: "跑",
-  boss: "龙",
-  shooter: "射",
-  sentence: "句",
-  dictation: "听",
-  confusing: "辨",
-  dialogue: "答",
-  radical: "部",
-  translate: "译",
-  listenvi: "懂",
-  errorhunt: "错",
-  speak: "说",
-  match: "配",
-  meaning: "义",
-  listen: "耳",
-  tone: "调",
-  cloze: "填",
-  rain: "雨",
-  scramble: "组",
-  blitz: "快",
-  falling: "雨",
-};
-
 function GameCardShell({
   gradient,
-  glyph,
+  art,
   icon: Icon,
   badge,
   title,
@@ -306,10 +277,12 @@ function GameCardShell({
   stars,
   record,
   recordActive,
+  usage,
+  hot,
   onClick,
 }: {
   gradient: string;
-  glyph: string;
+  art: string;
   icon: typeof Gamepad2;
   badge: string;
   title: string;
@@ -319,6 +292,8 @@ function GameCardShell({
   stars: number;
   record: string;
   recordActive: boolean;
+  usage: number;
+  hot: boolean;
   onClick: () => void;
 }) {
   return (
@@ -327,28 +302,37 @@ function GameCardShell({
       onClick={onClick}
       className="studio-card group flex flex-col overflow-hidden rounded-3xl text-left transition hover:-translate-y-0.5 active:scale-[0.98]"
     >
-      <span className={`relative block h-[96px] w-full overflow-hidden bg-gradient-to-br ${gradient}`}>
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-6 -right-1 select-none font-hanzi text-[92px] font-black leading-none text-white/20 [zoom:1]"
-        >
-          {glyph}
-        </span>
-        <span className="absolute -left-4 -top-6 h-16 w-16 rounded-full bg-white/10" aria-hidden="true" />
-        <span className="absolute bottom-2.5 left-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-white/25 text-white shadow-sm ring-1 ring-white/45 transition group-hover:scale-105">
-          <Icon className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <span className="absolute left-2 top-2 max-w-[calc(100%-1rem)] truncate rounded-full bg-white/92 px-2 py-0.5 text-[10px] font-extrabold text-[#3730A3]">
-          {badge}
-        </span>
+      <span className={`relative block h-[112px] w-full overflow-hidden bg-gradient-to-br ${gradient}`}>
+        <GameArt id={art} />
       </span>
       <span className="flex flex-1 flex-col gap-1.5 p-3">
-        <span className="block text-sm font-extrabold leading-tight text-[#181A1F]">{title}</span>
+        <span className="flex items-center justify-between gap-1.5">
+          <span className="block min-w-0 truncate text-[10px] font-extrabold uppercase tracking-wide text-[#6D28D9]">{badge}</span>
+          {hot && (
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#FDE047] px-1.5 py-0.5 text-[10px] font-extrabold text-[#7C2D12]">
+              <Flame className="h-3 w-3" aria-hidden="true" />
+              Hay chơi
+            </span>
+          )}
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span
+            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white ${gradient}`}
+          >
+            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+          <span className="block text-sm font-extrabold leading-tight text-[#181A1F]">{title}</span>
+        </span>
         <span className="line-clamp-2 text-xs leading-snug text-[#5A616E]">{subtitle}</span>
         <span className="mt-auto flex flex-wrap items-center gap-1 pt-0.5">
           <span className="rounded-full bg-[#E6F5F0] px-2 py-0.5 text-[10px] font-extrabold text-[#0B6650]">{skill}</span>
           {minutes && (
             <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-extrabold text-[#5A616E]">⏱ {minutes}</span>
+          )}
+          {usage > 0 && (
+            <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-extrabold text-[#92400E]">
+              ▶ {usage} lần
+            </span>
           )}
         </span>
       </span>
@@ -1251,13 +1235,50 @@ export function VocabGameStudio({
     return game ? { game, reason } : null;
   }, [gameStats]);
 
-  const filteredCatalog = useMemo(
-    () =>
-      (gameCategory === "all"
-        ? GAME_CATALOG
-        : GAME_CATALOG.filter((g) => GAME_SKILL[g.id] === gameCategory)
-      ).filter((g) => !FALLING_GAMES.includes(g.id)),
-    [gameCategory]
+  const [gameSort, setGameSort] = useState<GameSortMode>(() => {
+    try {
+      return window.localStorage.getItem("hanngu_game_sort") === "default" ? "default" : "popular";
+    } catch {
+      return "popular";
+    }
+  });
+  const toggleGameSort = () => {
+    const next: GameSortMode = gameSort === "popular" ? "default" : "popular";
+    setGameSort(next);
+    try {
+      window.localStorage.setItem("hanngu_game_sort", next);
+    } catch {
+      /* bỏ qua: chỉ là tiện ích nhớ lựa chọn */
+    }
+  };
+
+  // Các thẻ ở màn chọn game: thẻ "Rơi Chữ" (gộp 2 game) + từng game, lọc theo kỹ năng, rồi xếp theo mức hay chơi.
+  type HubItem = {
+    key: string;
+    game: (typeof GAME_CATALOG)[number] | null;
+    usage: number;
+    last: string;
+  };
+  const hubItems = useMemo(() => {
+    const items: HubItem[] = [];
+    if (gameCategory === "all" || gameCategory === "Phản xạ") {
+      items.push({
+        key: "falling",
+        game: null,
+        usage: FALLING_GAMES.reduce((sum, id) => sum + gameUsage(gameStats?.[id]), 0),
+        last: FALLING_GAMES.map((id) => gameStats?.[id]?.lastPlayedAt ?? "").sort().pop() ?? "",
+      });
+    }
+    for (const g of GAME_CATALOG) {
+      if (FALLING_GAMES.includes(g.id)) continue;
+      if (gameCategory !== "all" && GAME_SKILL[g.id] !== gameCategory) continue;
+      items.push({ key: g.id, game: g, usage: gameUsage(gameStats?.[g.id]), last: gameStats?.[g.id]?.lastPlayedAt ?? "" });
+    }
+    return gameSort === "popular" ? rankGames(items) : items;
+  }, [gameCategory, gameStats, gameSort]);
+  const hotSet = useMemo(
+    () => (gameSort === "popular" ? hotIndexes(hubItems) : new Set<number>()),
+    [hubItems, gameSort]
   );
 
   const matchComplete = matchedIds.length >= matchRound.left.length && matchRound.left.length > 0;
@@ -1387,30 +1408,49 @@ export function VocabGameStudio({
             )}
           </div>
 
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-[#5A616E]">{hubItems.length} game</span>
+            <button
+              type="button"
+              onClick={toggleGameSort}
+              aria-label={gameSort === "popular" ? "Đang xếp theo hay chơi nhất, bấm để về thứ tự mặc định" : "Đang xếp mặc định, bấm để xếp theo hay chơi nhất"}
+              className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs font-extrabold text-[#181A1F] transition active:scale-95"
+            >
+              <ArrowUpDown className="h-3.5 w-3.5 text-[#5A616E]" aria-hidden="true" />
+              {gameSort === "popular" ? "Hay chơi nhất" : "Mặc định"}
+            </button>
+          </div>
+
           <div className="stagger grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-            {(gameCategory === "all" || gameCategory === "Phản xạ") && (
-              <GameCardShell
-                gradient="from-[#0EA5E9] to-[#6366F1]"
-                glyph={GAME_GLYPH.falling}
-                icon={CloudRain}
-                badge="2 CHẾ ĐỘ"
-                title="Rơi Chữ"
-                subtitle="Mưa chữ · Phi thuyền bắn từ"
-                skill="Phản xạ"
-                stars={Math.max(...FALLING_GAMES.map((id) => gameStats?.[id]?.stars ?? 0))}
-                record="Chọn chế độ"
-                recordActive={false}
-                onClick={() => setShowFallingPicker(true)}
-              />
-            )}
-            {filteredCatalog.map((g) => {
+            {hubItems.map((item, index) => {
+              const g = item.game;
+              if (!g) {
+                return (
+                  <GameCardShell
+                    key={item.key}
+                    gradient="from-[#0EA5E9] to-[#6366F1]"
+                    art="falling"
+                    icon={CloudRain}
+                    badge="2 chế độ"
+                    title="Rơi Chữ"
+                    subtitle="Mưa chữ · Phi thuyền bắn từ"
+                    skill="Phản xạ"
+                    stars={Math.max(...FALLING_GAMES.map((id) => gameStats?.[id]?.stars ?? 0))}
+                    record="Chọn chế độ"
+                    recordActive={false}
+                    usage={item.usage}
+                    hot={hotSet.has(index)}
+                    onClick={() => setShowFallingPicker(true)}
+                  />
+                );
+              }
               const rec = gameStats?.[g.id];
               const best = rec?.highScore ?? 0;
               return (
                 <GameCardShell
-                  key={g.id}
+                  key={item.key}
                   gradient={g.gradient}
-                  glyph={GAME_GLYPH[g.id] ?? "字"}
+                  art={g.id}
                   icon={g.icon}
                   badge={g.badge}
                   title={g.title}
@@ -1420,6 +1460,8 @@ export function VocabGameStudio({
                   stars={rec?.stars ?? 0}
                   record={best > 0 ? `Kỷ lục: ${best}` : "Chưa chơi"}
                   recordActive={best > 0}
+                  usage={item.usage}
+                  hot={hotSet.has(index)}
                   onClick={() => openGame(g.id)}
                 />
               );
@@ -2090,7 +2132,6 @@ export function VocabGameStudio({
             <div className="mt-3 space-y-2">
               {FALLING_GAMES.map((id) => {
                 const g = GAME_CATALOG.find((x) => x.id === id)!;
-                const Icon = g.icon;
                 return (
                   <button
                     key={id}
@@ -2101,10 +2142,8 @@ export function VocabGameStudio({
                     }}
                     className="flex w-full items-center gap-3 rounded-2xl border border-black/10 bg-white p-3 text-left active:scale-[0.99]"
                   >
-                    <span
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br text-white ${g.gradient}`}
-                    >
-                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    <span className={`relative block h-14 w-20 shrink-0 overflow-hidden rounded-2xl bg-gradient-to-br ${g.gradient}`}>
+                      <GameArt id={id} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-extrabold text-[#181A1F]">{g.title}</span>

@@ -68,3 +68,30 @@ describe("gộp tiến độ giữa hai thiết bị", () => {
     expect(mergeProgress(A, spent).xp).toBe(50);
   });
 });
+
+describe("gộp số lần mở game", () => {
+  const rec = (starts: number | undefined, totalScore: number) => ({
+    highScore: 10,
+    totalScore,
+    bestCombo: 1,
+    correctCount: 1,
+    wrongCount: 0,
+    plays: 1,
+    stars: 0 as const,
+    starts,
+  });
+  it("lấy số lần mở lớn hơn giữa hai thiết bị", () => {
+    const m = mergeProgress(
+      { ...A, gameStats: { slash: rec(5, 100) } } as unknown as UserProgress,
+      { ...B, gameStats: { slash: rec(8, 50) } } as unknown as UserProgress
+    );
+    expect(m.gameStats?.slash.starts).toBe(8);
+  });
+  it("dữ liệu cũ chưa có starts vẫn gộp được", () => {
+    const m = mergeProgress(
+      { ...A, gameStats: { slash: rec(undefined, 100) } } as unknown as UserProgress,
+      { ...B, gameStats: { slash: rec(3, 50) } } as unknown as UserProgress
+    );
+    expect(m.gameStats?.slash.starts).toBe(3);
+  });
+});

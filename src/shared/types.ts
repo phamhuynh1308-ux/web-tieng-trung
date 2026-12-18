@@ -281,6 +281,8 @@ export interface GameScoreRecord {
   correctCount: number;
   wrongCount: number;
   plays: number;
+  /** Số lần mở game từ màn chọn game (dùng để xếp game hay chơi lên đầu). */
+  starts?: number;
   stars: 0 | 1 | 2 | 3;
   bestLevel?: number;
   bestWords?: number;

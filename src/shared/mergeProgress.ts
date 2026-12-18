@@ -74,6 +74,7 @@ function mergeGameStats(a?: Rec<GameScoreRecord>, b?: Rec<GameScoreRecord>): Rec
       highScore: Math.max(cur.highScore, rec.highScore),
       bestCombo: Math.max(cur.bestCombo, rec.bestCombo),
       stars: Math.max(cur.stars, rec.stars) as 0 | 1 | 2 | 3,
+      starts: Math.max(cur.starts ?? 0, rec.starts ?? 0) || undefined,
       bestLevel: Math.max(cur.bestLevel ?? 0, rec.bestLevel ?? 0) || undefined,
       bestWords: Math.max(cur.bestWords ?? 0, rec.bestWords ?? 0) || undefined,
     };
