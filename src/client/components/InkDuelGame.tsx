@@ -16,6 +16,7 @@ import {
   xpForRound,
 } from "../lib/inkDuel";
 import { AutoSpeakSwitch, PinyinHint, PinyinSwitch } from "./LearnerControls";
+import { spareLifeFor } from "../lib/practiceMix";
 
 export interface InkDuelGameProps {
   pool: VocabCard[];
@@ -215,7 +216,8 @@ export default function InkDuelGame({ pool, allCards, getCardStatus, onCorrect, 
     r.running = false;
     setPhase("between");
     const card = r.cards[r.roundIdx];
-    r.hearts = Math.max(0, r.hearts - 1);
+    const spared = spareLifeFor(card.id);
+    if (!spared) r.hearts = Math.max(0, r.hearts - 1);
     r.combo = 0;
     syncHud();
     playSfxWrong();
@@ -226,7 +228,10 @@ export default function InkDuelGame({ pool, allCards, getCardStatus, onCorrect, 
     setAnim(playerRef.current, "hit", 0.5);
     playerRef.current.flash = 1;
     pop(175, 90, "Hết giờ!", "#FCA5A5");
-    setFeedback({ text: `Hết giờ. Chữ đúng là ${card.hanzi}, xem lại thứ tự nét.`, ok: false });
+    setFeedback({
+      text: `Hết giờ. Chữ đúng là ${card.hanzi}, xem lại thứ tự nét.${spared ? " Từ mới nên chưa mất tim." : ""}`,
+      ok: false,
+    });
     try {
       writerRef.current?.cancelQuiz();
       void writerRef.current?.animateCharacter();

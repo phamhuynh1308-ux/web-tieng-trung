@@ -109,7 +109,7 @@ export const GRAMMAR_EXAMPLES_A: Record<string, GrammarExample[]> = {
   ]),
   "hsk3-connectives": expandExamples([
     ["因为下雨，所以我们改坐地铁。", "Yīnwèi xiàyǔ, suǒyǐ wǒmen gǎi zuò dìtiě.", "Vì trời mưa nên chúng tôi đổi sang đi tàu điện ngầm.", "因为…所以"],
-    ["因为每天练习，所以我的发音进步很快。", "Yīnwèi měitiān liànxí, suǒyǐ wǒmen fāyīn jìnbù hěn kuài.", "Vì luyện tập mỗi ngày nên phát âm tiến bộ rất nhanh.", "因为…所以"],
+    ["因为每天练习，所以我的发音进步很快。", "Yīnwèi měitiān liànxí, suǒyǐ wǒ de fāyīn jìnbù hěn kuài.", "Vì luyện tập mỗi ngày nên phát âm tiến bộ rất nhanh.", "因为…所以"],
     ["虽然汉字有点难，但是非常有趣。", "Suīrán Hànzì yǒudiǎn nán, dànshì fēicháng yǒuqù.", "Tuy chữ Hán hơi khó nhưng vô cùng thú vị.", "虽然…但是"],
     ["虽然工作很忙，但是他坚持每天学十五分钟。", "Suīrán gōngzuò hěn máng, dànshì tā jiānchí měitiān xué shíwǔ fēnzhōng.", "Tuy công việc bận nhưng anh ấy vẫn kiên trì học 15 phút mỗi ngày.", "虽然…但是"],
     ["因为堵车，所以我迟到了十分钟。", "Yīnwèi dǔchē, suǒyǐ wǒ chídào le shí fēnzhōng.", "Vì tắc đường nên tôi bị trễ 10 phút.", "因为…所以"],

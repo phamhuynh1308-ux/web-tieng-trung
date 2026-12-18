@@ -65,6 +65,17 @@ import VocabSentenceGames, { type SentenceGameMode } from "./VocabSentenceGames"
 import SpeedLadderGame from "./SpeedLadderGame";
 import GameMetaHub from "./GameMetaHub";
 import { GameArt } from "./GameArt";
+import NewWordsIntro from "./NewWordsIntro";
+import {
+  adaptiveNewCap,
+  beginPracticeRound,
+  buildSmartSample,
+  loadIntroSeen,
+  markIntroduced,
+  preparePractice,
+  recordPracticeAnswer,
+  type PracticeContext,
+} from "../lib/practiceMix";
 import { gameUsage, hotIndexes, rankGames, type GameSortMode } from "../lib/gameRanking";
 import BattleGameFrame from "./BattleGameFrame";
 import VocabArcadeProGames, { type ProGameMode } from "./VocabArcadeProGames";
@@ -279,6 +290,7 @@ function GameCardShell({
   recordActive,
   usage,
   hot,
+  easy,
   onClick,
 }: {
   gradient: string;
@@ -294,6 +306,8 @@ function GameCardShell({
   recordActive: boolean;
   usage: number;
   hot: boolean;
+  /** Game người chơi đang trả lời đúng dưới 60%: hiện nhãn "Dễ hơn" (ít đáp án nhiễu). */
+  easy?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -328,6 +342,9 @@ function GameCardShell({
           <span className="rounded-full bg-[#E6F5F0] px-2 py-0.5 text-[10px] font-extrabold text-[#0B6650]">{skill}</span>
           {minutes && (
             <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-extrabold text-[#5A616E]">⏱ {minutes}</span>
+          )}
+          {easy && (
+            <span className="rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-extrabold text-[#166534]">Chế độ dễ</span>
           )}
           {usage > 0 && (
             <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-extrabold text-[#92400E]">
@@ -536,7 +553,7 @@ const GAME_CATALOG: {
     id: "match",
     title: "Ghép 2 bên",
     subtitle: "Nối nhanh Hán ↔ Pinyin / Nghĩa",
-    badge: "Duolingo #1",
+    badge: "Phổ biến",
     category: "brain",
     gradient: "from-[#0F8B6D] to-[#06B6D4]",
     icon: Gamepad2,
@@ -615,29 +632,6 @@ function shuffleArray<T>(arr: T[]): T[] {
   return copy;
 }
 
-function buildSmartSample(
-  pool: VocabCard[],
-  count: number,
-  getStatus: (id: string) => "wrong" | "mastered" | "new"
-): VocabCard[] {
-  if (pool.length <= count) return shuffleArray(pool);
-  const review = shuffleArray(pool.filter((c) => getStatus(c.id) === "wrong"));
-  const fresh = shuffleArray(pool.filter((c) => getStatus(c.id) === "new"));
-  const mastered = shuffleArray(pool.filter((c) => getStatus(c.id) === "mastered"));
-
-  const chosen: VocabCard[] = [];
-  for (const c of review.slice(0, Math.min(2, count))) chosen.push(c);
-  for (const c of fresh) {
-    if (chosen.length >= count) break;
-    chosen.push(c);
-  }
-  for (const c of [...review.slice(2), ...mastered]) {
-    if (chosen.length >= count) break;
-    if (!chosen.some((x) => x.id === c.id)) chosen.push(c);
-  }
-  return shuffleArray(chosen);
-}
-
 function buildMatchRound(
   pool: VocabCard[],
   getStatus: (id: string) => "wrong" | "mastered" | "new"
@@ -646,30 +640,44 @@ function buildMatchRound(
   return { left: shuffleArray(picked), right: shuffleArray(picked) };
 }
 
+/** Một game "yếu": đã trả lời ít nhất 10 câu mà đúng dưới 60%. */
+const WEAK_ACCURACY = 0.6;
+const WEAK_MIN_ANSWERS = 10;
+function isWeakGame(rec?: { correctCount: number; wrongCount: number }): boolean {
+  if (!rec) return false;
+  const n = rec.correctCount + rec.wrongCount;
+  return n >= WEAK_MIN_ANSWERS && rec.correctCount / n < WEAK_ACCURACY;
+}
+
 function buildQuizRound(
   pool: VocabCard[],
   allCards: VocabCard[],
   getStatus: (id: string) => "wrong" | "mastered" | "new",
-  mode?: GameMode | null
+  mode?: GameMode | null,
+  /** Ép một từ làm đáp án (dùng để cho từ vừa sai quay lại ở cuối lượt). */
+  forcedTarget?: VocabCard,
+  /** Chế độ dễ: ít đáp án nhiễu hơn (3 lựa chọn thay vì 4) cho game người chơi đang trả lời đúng ít. */
+  easy = false
 ) {
-  const picked = buildSmartSample(pool, 1, getStatus);
+  const fakeCount = easy ? 2 : 3;
+  const picked = forcedTarget ? [forcedTarget] : buildSmartSample(pool, 1, getStatus);
   const target = picked[0] ?? pool[0] ?? allCards[0];
 
   if (mode === "tone") {
     // Săn Pinyin: 3 đáp án nhiễu chỉ khác dấu thanh so với đáp án đúng.
-    const variants = toneVariants(target.pinyin, 3);
+    const variants = toneVariants(target.pinyin, fakeCount);
     const fakes: VocabCard[] = variants.map((pinyin, i) => ({
       ...target,
       id: `${target.id}~tone${i}`,
       pinyin,
     }));
-    if (fakes.length < 3) {
-      fakes.push(...pickDistractors(target, allCards, 3 - fakes.length, { uniquePinyin: true }));
+    if (fakes.length < fakeCount) {
+      fakes.push(...pickDistractors(target, allCards, fakeCount - fakes.length, { uniquePinyin: true }));
     }
     return { target, options: shuffleArray([target, ...fakes]) };
   }
 
-  const distractors = pickDistractors(target, allCards, 3, { uniquePinyin: true });
+  const distractors = pickDistractors(target, allCards, fakeCount, { uniquePinyin: true });
   return { target, options: shuffleArray([target, ...distractors]) };
 }
 
@@ -697,6 +705,8 @@ export function VocabGameStudio({
 }: VocabGameStudioProps) {
   const hasLesson = (lessonCards?.length ?? 0) >= 4;
   const hasBonusLife = !!gameMeta?.unlocked.includes("extra-heart");
+  /** Chế độ dễ chỉ áp dụng cho game chọn đáp án (Chọn nghĩa, Nghe chọn chữ, Săn Pinyin). */
+  const isEasyGame = (id: GameMode | null): boolean => !!id && QUIZ_GAMES.includes(id) && isWeakGame(gameStats?.[id]);
   const [showFallingPicker, setShowFallingPicker] = useState(false);
   const [activeGame, setActiveGame] = useState<GameMode | null>(initialGame);
   const [gameSession, setGameSession] = useState(0);
@@ -708,6 +718,9 @@ export function VocabGameStudio({
     null
   );
   const [missedCards, setMissedCards] = useState<VocabCard[]>([]);
+  // Tổng kết ván: từ nào mới học đúng, từ nào ôn đúng (không đếm lặp).
+  const [learnedIds, setLearnedIds] = useState<string[]>([]);
+  const [reviewedIds, setReviewedIds] = useState<string[]>([]);
   const [quizAnswered, setQuizAnswered] = useState(0);
   const quizAnsweredRef = useRef(0);
   const globalLevelSeenRef = useRef(false);
@@ -835,11 +848,26 @@ export function VocabGameStudio({
     return byHsk.length >= 4 ? byHsk : cards;
   };
 
-  const activePool = useMemo<VocabCard[]>(
-    () => (customPool ? customPool.cards : computePool(poolFilter)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cards, allThematicCards, poolFilter, customPool, lessonCards, srsState, wrongWordIds]
+  // Bộ chơi được tính MỘT LẦN khi mở game (không phụ thuộc srsState) để đang chơi không lọt thêm từ chưa giới thiệu.
+  const introContext = (): PracticeContext => ({
+    srsState,
+    wrongIds: wrongIdSet,
+    introSeen: loadIntroSeen(),
+  });
+  const preparePlay = (gameId: GameMode | null, filter: PoolFilter, newCap: number) =>
+    gameId === null || gameId === "journey" || gameId === "campaign"
+      ? { cards: computePool(filter), newIds: [] as string[] }
+      : preparePractice(computePool(filter), gameId, newCap, introContext());
+  const [practice, setPractice] = useState(() => preparePlay(initialGame, poolFilter, adaptiveNewCap()));
+  const [pendingIntro, setPendingIntro] = useState<VocabCard[]>(() =>
+    initialGame ? practice.cards.filter((c) => practice.newIds.includes(c.id)) : []
   );
+  useEffect(() => {
+    beginPracticeRound(practice.newIds);
+    // chỉ chạy một lần khi mở thẳng vào một game
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const activePool: VocabCard[] = customPool ? customPool.cards : practice.cards;
   const poolKey = customPool ? `custom${customPool.seq}` : String(poolFilter);
   const poolLabel = customPool ? customPool.label : getPoolShortLabel(poolFilter);
 
@@ -884,6 +912,12 @@ export function VocabGameStudio({
         combo: nextCombo,
       });
     }
+    recordPracticeAnswer(true);
+    {
+      const baseId = card.id.split("~")[0];
+      const bucket = status === "new" ? setLearnedIds : setReviewedIds;
+      bucket((list) => (list.includes(baseId) ? list : [...list, baseId]));
+    }
     const prev = srsState[card.id];
     const alreadyKnown = !!prev && prev.repetitions >= 1;
     if (evidence === "strong") {
@@ -899,6 +933,7 @@ export function VocabGameStudio({
   };
 
   const recordGameWrong = (card: VocabCard) => {
+    recordPracticeAnswer(false);
     setCombo(0);
     setSessionWrong((n) => n + 1);
     setLastPointsDelta(null);
@@ -922,7 +957,7 @@ export function VocabGameStudio({
     }
   };
 
-  const openGame = (gameId: GameMode) => {
+  const openGame = (gameId: GameMode, opts?: { newCap?: number }) => {
     setActiveGame(gameId);
     setGameSession((value) => value + 1);
     onGameMetaEvent?.({ type: "game-start", gameId });
@@ -937,8 +972,12 @@ export function VocabGameStudio({
     setQuizAnswered(0);
     // Mở game từ màn chọn luôn dùng bộ từ đang chọn, không giữ "Từ vừa sai" của ván trước.
     setCustomPool(null);
-    const freshPool = computePool(poolFilter);
-    setQuizRound(buildQuizRound(freshPool, allAvailableCards, getCardStatus, gameId));
+    const prepared = preparePlay(gameId, poolFilter, opts?.newCap ?? adaptiveNewCap());
+    setPractice(prepared);
+    beginPracticeRound(prepared.newIds);
+    setPendingIntro(prepared.cards.filter((c) => prepared.newIds.includes(c.id)));
+    const freshPool = prepared.cards;
+    setQuizRound(buildQuizRound(freshPool, allAvailableCards, getCardStatus, gameId, undefined, isEasyGame(gameId)));
     setMatchRound(buildMatchRound(freshPool, getCardStatus));
     setMatchedIds([]);
     setPickedLeftId(null);
@@ -989,7 +1028,7 @@ export function VocabGameStudio({
     setMatchedIds([]);
     setWrongPair(null);
 
-    setQuizRound(buildQuizRound(nextPool, allAvailableCards, getCardStatus, activeGame));
+    setQuizRound(buildQuizRound(nextPool, allAvailableCards, getCardStatus, activeGame, undefined, isEasyGame(activeGame)));
     setPickedQuizId(null);
   };
 
@@ -997,7 +1036,11 @@ export function VocabGameStudio({
     setCustomPool(null);
     setPoolFilter(next);
     setShowDeckPicker(false);
-    resetRoundsForPool(computePool(next));
+    const prepared = preparePlay(activeGame, next, adaptiveNewCap());
+    setPractice(prepared);
+    beginPracticeRound(prepared.newIds);
+    setPendingIntro(prepared.cards.filter((c) => prepared.newIds.includes(c.id)));
+    resetRoundsForPool(prepared.cards);
   };
 
   const handleToggleTargetType = () => {
@@ -1045,7 +1088,8 @@ export function VocabGameStudio({
     if (pickedQuizId !== null) return;
     setPickedQuizId(opt.id);
     const isCorrect = opt.id === quizRound.target.id;
-    if (autoAudio) void speakChinese(quizRound.target.hanzi, 0.9);
+    // Sai thì luôn đọc đáp án đúng, dù tự đọc đang tắt.
+    if (autoAudio || !isCorrect) void speakChinese(quizRound.target.hanzi, 0.9);
     quizAnsweredRef.current += 1;
     setQuizAnswered(quizAnsweredRef.current);
     if (isCorrect) {
@@ -1074,7 +1118,12 @@ export function VocabGameStudio({
       endRound();
       return;
     }
-    setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus, activeGame));
+    // Từ vừa sai quay lại ở câu cuối của lượt để được hỏi lại ngay.
+    const comeBack =
+      quizAnsweredRef.current === QUIZ_ROUND_LENGTH - 1 && missedCards.length > 0
+        ? missedCards.find((c) => c.id !== quizRound.target.id) ?? missedCards[0]
+        : undefined;
+    setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus, activeGame, comeBack, isEasyGame(activeGame)));
     setPickedQuizId(null);
   };
 
@@ -1095,6 +1144,8 @@ export function VocabGameStudio({
     setSessionWrong(0);
     setLastPointsDelta(null);
     setMissedCards([]);
+    setLearnedIds([]);
+    setReviewedIds([]);
     quizAnsweredRef.current = 0;
     setQuizAnswered(0);
   };
@@ -1102,13 +1153,14 @@ export function VocabGameStudio({
   const handlePlayAgain = () => {
     setShowSummary(false);
     resetSessionCounters();
+    beginPracticeRound(customPool ? [] : practice.newIds);
     if (activeGame === "match") {
       setMatchRound(buildMatchRound(activePool, getCardStatus));
       setMatchedIds([]);
       setPickedLeftId(null);
       setPickedRightId(null);
     } else if (activeGame && QUIZ_GAMES.includes(activeGame)) {
-      setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus, activeGame));
+      setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus, activeGame, undefined, isEasyGame(activeGame)));
       setPickedQuizId(null);
     } else {
       setGameSession((v) => v + 1);
@@ -1123,7 +1175,8 @@ export function VocabGameStudio({
     setShowSummary(false);
     resetSessionCounters();
     setCustomPool({ label: "🔁 Từ vừa sai", cards: missed, seq: Date.now() });
-    setQuizRound(buildQuizRound(missed, allAvailableCards, getCardStatus, activeGame));
+    beginPracticeRound([]);
+    setQuizRound(buildQuizRound(missed, allAvailableCards, getCardStatus, activeGame, undefined, isEasyGame(activeGame)));
     setMatchRound(buildMatchRound(missed, getCardStatus));
     setMatchedIds([]);
     setPickedLeftId(null);
@@ -1133,12 +1186,15 @@ export function VocabGameStudio({
 
   const startPlaylist = () => {
     const pickOne = (ids: GameMode[]) => ids[Math.floor(Math.random() * ids.length)];
-    const games = shuffleArray<GameMode>([
-      pickOne(["dictation", "listen", "listenvi"]),
-      "tone",
-      pickOne(["sentence", "dialogue", "translate", "cloze", "confusing", "errorhunt"]),
+    // Game đầu là game nhận diện (nơi từ mới được giới thiệu và xuất hiện đầu tiên), 3 game sau chỉ ôn.
+    const games: GameMode[] = [
       pickOne(["meaning", "radical", "match"]),
-    ]);
+      ...shuffleArray<GameMode>([
+        pickOne(["dictation", "listen", "listenvi"]),
+        "tone",
+        pickOne(["sentence", "dialogue", "translate", "cloze", "confusing", "errorhunt"]),
+      ]),
+    ];
     setPlaylist({ games, idx: 0 });
     openGame(games[0]);
   };
@@ -1147,7 +1203,7 @@ export function VocabGameStudio({
     if (!playlist || playlist.idx + 1 >= playlist.games.length) return;
     const idx = playlist.idx + 1;
     setPlaylist({ ...playlist, idx });
-    openGame(playlist.games[idx]);
+    openGame(playlist.games[idx], { newCap: 0 });
   };
 
   // Phím tắt khi chơi: 1–4 chọn đáp án, Space nghe lại, Enter tiếp tục.
@@ -1225,10 +1281,13 @@ export function VocabGameStudio({
       chosen = measured.sort((a, b) => (a.acc ?? 100) - (b.acc ?? 100))[0];
       reason = `Kỹ năng ${chosen.skill} đang thấp nhất: đúng ${chosen.acc}% trong ${chosen.n} câu`;
     }
+    // Chỉ gợi ý game người chơi đang làm được (đúng từ 60%); game đang yếu thì để chế độ dễ, không đẩy vào mặt.
+    const doable = (id: GameMode) => !isWeakGame(gameStats?.[id]);
     const candidates = GAME_CATALOG.filter(
-      (g) => GAME_SKILL[g.id] === chosen.skill && GAME_EVIDENCE[g.id] !== "light"
+      (g) => GAME_SKILL[g.id] === chosen.skill && GAME_EVIDENCE[g.id] !== "light" && doable(g.id)
     );
-    const pool = candidates.length > 0 ? candidates : GAME_CATALOG.filter((g) => GAME_SKILL[g.id] === chosen.skill);
+    const sameSkill = GAME_CATALOG.filter((g) => GAME_SKILL[g.id] === chosen.skill);
+    const pool = candidates.length > 0 ? candidates : sameSkill.filter((g) => doable(g.id)).length > 0 ? sameSkill.filter((g) => doable(g.id)) : sameSkill;
     const game = [...pool].sort((a, b) =>
       (gameStats?.[a.id]?.lastPlayedAt ?? "").localeCompare(gameStats?.[b.id]?.lastPlayedAt ?? "")
     )[0];
@@ -1462,12 +1521,32 @@ export function VocabGameStudio({
                   recordActive={best > 0}
                   usage={item.usage}
                   hot={hotSet.has(index)}
+                  easy={isEasyGame(g.id)}
                   onClick={() => openGame(g.id)}
                 />
               );
             })}
           </div>
         </div>
+      ) : pendingIntro.length > 0 ? (
+        /* HỌC TỪ MỚI TRƯỚC KHI CHƠI: game chưa chạy (không timer/rAF) khi đang xem thẻ */
+        <NewWordsIntro
+          key={`intro-${gameSession}`}
+          cards={pendingIntro}
+          autoAudio={autoAudio}
+          gameTitle={GAME_CATALOG.find((g) => g.id === activeGame)?.title}
+          onDone={(ids) => {
+            markIntroduced(ids);
+            setPendingIntro([]);
+          }}
+          onExit={() => {
+            setPendingIntro([]);
+            setActiveGame(null);
+            setShowDeckPicker(false);
+            setShowSummary(false);
+            setPlaylist(null);
+          }}
+        />
       ) : (
         /* FULL-FOCUS GAME SCREEN (>= 2/3 Viewport Height + Unified Single-Line Game HUD!) */
         <div className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-[#FAF8F4] p-2 pb-8 sm:p-4">
@@ -2385,6 +2464,8 @@ export function VocabGameStudio({
         bestScore={Math.max(activeGameBest, score)}
         combo={combo}
         accuracyPct={sessionAccuracy}
+        learnedCount={learnedIds.length}
+        reviewedCount={reviewedIds.filter((id) => !learnedIds.includes(id)).length}
         onPlayAgain={handlePlayAgain}
         onChangeDeck={() => {
           setShowSummary(false);
@@ -2397,7 +2478,7 @@ export function VocabGameStudio({
           resetSessionCounters();
           setGameSession((v) => v + 1);
           if (activeGame && QUIZ_GAMES.includes(activeGame)) {
-            setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus, activeGame));
+            setQuizRound(buildQuizRound(activePool, allAvailableCards, getCardStatus, activeGame, undefined, isEasyGame(activeGame)));
             setPickedQuizId(null);
           }
         }}

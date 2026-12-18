@@ -164,7 +164,7 @@ export const EXTRA_GRAMMAR_POINTS: GrammarPoint[] = [
     vnTrap: { wrong: "门在开着 / 桌上放了书（trạng thái tĩnh）", right: "门开着 / 桌上放着三本书", reason: "着 mô tả trạng thái tĩnh duy trì, không dùng chung với 了." },
     examples: [
       { hanzi: "教室的门开着呢。", pinyin: "Jiàoshì de mén kāi zhe ne.", vi: "Cửa phòng học đang mở đấy.", highlight: "开着" },
-      { hanzi: "她今天穿着一件红裙子。", pinyin: "Tā jīntiān chuān zhe yì tiáo hóng qúnzi.", vi: "Hôm nay cô ấy đang mặc một chiếc váy đỏ.", highlight: "穿着" },
+      { hanzi: "她今天穿着一件红裙子。", pinyin: "Tā jīntiān chuān zhe yí jiàn hóng qúnzi.", vi: "Hôm nay cô ấy đang mặc một chiếc váy đỏ.", highlight: "穿着" },
       { hanzi: "桌子上放着一杯咖啡。", pinyin: "Zhuōzi shàng fàng zhe yì bēi kāfēi.", vi: "Trên bàn đang đặt một ly cà phê.", highlight: "放着" },
       { hanzi: "老师笑着对我们说：加油！", pinyin: "Lǎoshī xiào zhe duì wǒmen shuō: jiāyóu!", vi: "Thầy mỉm cười nói với chúng tôi: Cố lên!", highlight: "笑着说" },
     ],

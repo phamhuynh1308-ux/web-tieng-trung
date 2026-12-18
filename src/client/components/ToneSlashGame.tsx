@@ -24,6 +24,7 @@ import {
 } from "../lib/slashTone";
 import ToneContour, { TONE_COLOR } from "./ToneContour";
 import { AutoSpeakSwitch, PinyinSwitch } from "./LearnerControls";
+import { spareLifeFor } from "../lib/practiceMix";
 
 export interface ToneSlashGameProps {
   pool: VocabCard[];
@@ -479,9 +480,10 @@ export default function ToneSlashGame({
     cbRef.current.onFinish?.(sim.score);
   }, [setPhase]);
 
-  const loseHeart = useCallback(() => {
+  const loseHeart = useCallback((cardId?: string) => {
     const sim = simRef.current;
-    sim.hearts = Math.max(0, sim.hearts - 1);
+    // Lần sai đầu với từ mới của lượt thì chưa trừ tim.
+    if (!(cardId && spareLifeFor(cardId))) sim.hearts = Math.max(0, sim.hearts - 1);
     sim.combo = 0;
     sim.flash = 0.35;
     playSfxWrong();
@@ -557,7 +559,7 @@ export default function ToneSlashGame({
           sim.reveals.push({ x: t.f.x, y: t.f.y - 4, tone: t.tone, life: 0 });
           floatText(sim, t.f.x, t.f.y - 66, `Đúng là thanh ${t.tone}`, "#FCA5A5", 22, 1.4);
           cbRef.current.onWrong(t.card);
-          loseHeart();
+          loseHeart(t.card.id);
           if (phaseRef.current !== "playing") return;
         }
       }
@@ -605,7 +607,7 @@ export default function ToneSlashGame({
         if (hasFallenOut(t.f)) {
           sim.targets = sim.targets.filter((x) => x.id !== t.id);
           floatText(sim, t.f.x, WORLD_H - 56, `Trượt · thanh ${t.tone}`, "#FCA5A5", 20, 1.3);
-          loseHeart();
+          loseHeart(t.card.id);
           if (phaseRef.current !== "playing") return;
         }
       }

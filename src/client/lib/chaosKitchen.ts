@@ -4,6 +4,7 @@
  * Mọi thứ chạy theo thời gian `step(k, dt)` nên kiểm thử được mà không cần giao diện.
  */
 import type { VocabCard } from "../../shared/types";
+import { spareLifeFor } from "./practiceMix";
 
 export const SHIFT_CUSTOMERS = 12;
 export const SEATS = 3;
@@ -384,7 +385,8 @@ export function step(k: Kitchen, dt: number): KEvent[] {
         b.card = null;
       }
       k.seats[i] = null;
-      k.hearts -= 1;
+      // Lần khách bỏ đi đầu tiên vì một từ mới của lượt thì chưa mất tim uy tín.
+      if (!spareLifeFor(c.card.id)) k.hearts -= 1;
       k.combo = 0;
       k.resolved += 1;
       events.push({ type: "leave", seat: i, card: c.card, knew: c.state === "cooking" });

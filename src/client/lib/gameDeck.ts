@@ -7,6 +7,9 @@ export interface GameDeckCard extends VocabCard {
   sessionStatus: SessionCardStatus;
 }
 
+/** 1 lá từ mới trong mỗi NEW_EVERY lá. */
+export const NEW_EVERY = 4;
+
 function shuffle<T>(items: T[]): T[] {
   const copy = [...items];
   for (let i = copy.length - 1; i > 0; i -= 1) {
@@ -20,6 +23,8 @@ function shuffle<T>(items: T[]): T[] {
  * Builds one vocabulary session shared by every game.
  * A word that already exists in SRS is never selected as "new", regardless of
  * which game the learner saw it in.
+ * Tỉ lệ ~75% ôn / 25% mới: lá đầu luôn là từ ôn, cứ 4 lá thì có 1 lá từ mới
+ * (chỉ thiếu từ ôn mới phải dùng từ mới để lấp chỗ).
  */
 export function buildGameSessionDeck(
   cards: VocabCard[],
@@ -41,7 +46,7 @@ export function buildGameSessionDeck(
     deck.length < limit &&
     (newIndex < newCards.length || reviewIndex < reviewCards.length)
   ) {
-    const wantsNew = deck.length % 2 === 0;
+    const wantsNew = deck.length % NEW_EVERY === NEW_EVERY - 1;
     const canTakeNew = newIndex < newCards.length;
     const canTakeReview = reviewIndex < reviewCards.length;
 

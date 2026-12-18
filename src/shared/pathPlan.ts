@@ -17,7 +17,10 @@ export interface PathLesson {
   /** Số thứ tự trong cấp HSK (bắt đầu từ 1). */
   number: number;
   stageNumber: number;
+  /** Tên bài theo nội dung: chủ đề + vài từ tiêu biểu khi chủ đề lặp lại. */
   title: string;
+  /** Chủ đề chính của bài (không kèm từ tiêu biểu). */
+  topic: string;
   /** Chữ Hán đại diện hiển thị trên bản đồ. */
   hanzi: string;
   cardIds: string[];
@@ -53,7 +56,36 @@ function orderByTopic(cards: VocabCard[]): VocabCard[] {
   return [...groups.values()].flat();
 }
 
-function lessonTitle(cards: VocabCard[]): { title: string; hanzi: string } {
+/** Nghĩa ngắn của một từ để đặt tên bài: lấy nghĩa đầu tiên, bỏ phần chú thích trong ngoặc. */
+export function shortMeaning(card: VocabCard, max = 14): string {
+  const first = (card.vietnamese ?? "").split(/[,;/(（]/)[0].trim();
+  if (!first) return "";
+  let out = first;
+  if (first.length > max) {
+    // Cắt ở ranh giới từ để không để lại nửa chữ.
+    const cut = first.slice(0, max);
+    const space = cut.lastIndexOf(" ");
+    out = `${(space >= 5 ? cut.slice(0, space) : cut).trimEnd()}…`;
+  }
+  return out.charAt(0).toLowerCase() + out.slice(1);
+}
+
+/** Hai từ tiêu biểu (nghĩa ngắn, không trùng nhau) của một bài; ưu tiên nghĩa không bị cắt. */
+function sampleWords(cards: VocabCard[]): string[] {
+  const out: string[] = [];
+  for (const allowCut of [false, true]) {
+    for (const card of cards) {
+      if (out.length === 2) return out;
+      const m = shortMeaning(card);
+      if (!m || out.includes(m)) continue;
+      if (!allowCut && m.endsWith("…")) continue;
+      out.push(m);
+    }
+  }
+  return out;
+}
+
+function lessonTitle(cards: VocabCard[]): { title: string; topic: string; hanzi: string } {
   const counts = new Map<string, { n: number; first: VocabCard }>();
   for (const card of cards) {
     const label = topicOf(card);
@@ -65,7 +97,7 @@ function lessonTitle(cards: VocabCard[]): { title: string; hanzi: string } {
   const [topTopic, top] = ranked[0];
   const second = ranked[1];
   const title = second && second[1].n >= 3 ? `${topTopic} · ${second[0]}` : topTopic;
-  return { title, hanzi: top.first.hanzi.slice(0, 2) };
+  return { title, topic: topTopic, hanzi: top.first.hanzi.slice(0, 2) };
 }
 
 function buildPath(): Record<PathHsk, PathStage[]> {
@@ -86,17 +118,30 @@ function buildPath(): Record<PathHsk, PathStage[]> {
         number: i + 1,
         stageNumber: 0,
         title: info.title,
+        topic: info.topic,
         hanzi: info.hanzi,
         cardIds: chunk.map((card) => card.id),
       });
     }
-    // Các bài liên tiếp cùng chủ đề được đánh số phần: "Học tập", "Học tập · phần 2"...
-    const seen = new Map<string, number>();
+    // Chủ đề lặp lại ở nhiều bài thì đặt tên theo từ tiêu biểu của từng bài ("Học tập: sách, bút")
+    // thay vì "phần 2, phần 3", để nhìn tên là biết bài nói về gì.
+    const totalByTitle = new Map<string, number>();
+    for (const lesson of lessons) totalByTitle.set(lesson.title, (totalByTitle.get(lesson.title) ?? 0) + 1);
+    const usedTitles = new Set<string>();
     for (const lesson of lessons) {
-      const base = lesson.title;
-      const n = (seen.get(base) ?? 0) + 1;
-      seen.set(base, n);
-      if (n > 1) lesson.title = `${base} · phần ${n}`;
+      if ((totalByTitle.get(lesson.title) ?? 0) > 1) {
+        const words = sampleWords(lesson.cardIds.map((id) => cardById.get(id)).filter((c): c is VocabCard => !!c));
+        if (words.length > 0) lesson.title = `${lesson.title}: ${words.join(", ")}`;
+      }
+      // Hiếm khi vẫn trùng (hai bài có cùng từ tiêu biểu): thêm số thứ tự để không có hai bài cùng tên.
+      let candidate = lesson.title;
+      let k = 1;
+      while (usedTitles.has(candidate)) {
+        k += 1;
+        candidate = `${lesson.title} (${k})`;
+      }
+      lesson.title = candidate;
+      usedTitles.add(candidate);
     }
     const stageCount = Math.max(1, Math.round(lessons.length / LESSONS_PER_STAGE));
     const perStage = Math.ceil(lessons.length / stageCount);
@@ -108,7 +153,7 @@ function buildPath(): Record<PathHsk, PathStage[]> {
       });
       const topicCounts = new Map<string, number>();
       for (const lesson of slice) {
-        const key = lesson.title.split(" · ")[0];
+        const key = lesson.topic.split(" · ")[0];
         topicCounts.set(key, (topicCounts.get(key) ?? 0) + 1);
       }
       const topTopics = [...topicCounts.entries()]
@@ -273,4 +318,127 @@ export function estimateFinishDate(
   const result = new Date(from);
   result.setDate(result.getDate() + days);
   return result;
+}
+
+
+/* ------------------------- bài Ôn tập, Kiểm tra, Huyền thoại ------------------------- */
+
+/** Mục tiêu ôn mỗi ngày tính theo số từ (hiện trên huy hiệu tab Ôn và ở tab Học). */
+export const DAILY_REVIEW_WORDS = 20;
+
+/** Số từ khác nhau đã ôn trong ngày (theo giờ địa phương). */
+export function wordsReviewedToday(srs: Record<string, SRSCardState>, now = new Date()): number {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  let n = 0;
+  for (const st of Object.values(srs)) if ((st.lastReview ?? 0) >= start) n += 1;
+  return n;
+}
+
+/** Cứ sau chừng này bài thì có một bài Ôn tập. */
+export const REVIEW_EVERY = 3;
+/** Số từ tối đa của một bài Ôn tập. */
+export const REVIEW_WORDS = 12;
+/** Thử thách Huyền thoại cần đúng ít nhất tỉ lệ này. */
+export const LEGEND_PASS_RATIO = 0.9;
+
+export interface PathReview {
+  id: string;
+  stageId: string;
+  hsk: PathHsk;
+  stageNumber: number;
+  /** Thứ tự bài ôn trong chặng (từ 1). */
+  index: number;
+  /** Các bài được ôn (thường là 3 bài liền trước). */
+  lessonIds: string[];
+  /** Bài ôn nằm ngay sau bài này trên bản đồ. */
+  afterLessonId: string;
+  title: string;
+}
+
+function buildReviews(stage: PathStage): PathReview[] {
+  const out: PathReview[] = [];
+  const lessons = stage.lessons;
+  for (let i = REVIEW_EVERY - 1; i < lessons.length - 1; i += REVIEW_EVERY) {
+    const group = lessons.slice(i - REVIEW_EVERY + 1, i + 1);
+    out.push({
+      id: `rv-${stage.id}-${out.length + 1}`,
+      stageId: stage.id,
+      hsk: stage.hsk,
+      stageNumber: stage.number,
+      index: out.length + 1,
+      lessonIds: group.map((l) => l.id),
+      afterLessonId: lessons[i].id,
+      title: `Ôn Bài ${group[0].number} đến ${group[group.length - 1].number}`,
+    });
+  }
+  return out;
+}
+
+const REVIEWS_BY_STAGE = new Map<string, PathReview[]>();
+const REVIEW_BY_ID = new Map<string, PathReview>();
+for (const hsk of [1, 2, 3, 4] as PathHsk[]) {
+  for (const stage of PATH[hsk]) {
+    const reviews = buildReviews(stage);
+    REVIEWS_BY_STAGE.set(stage.id, reviews);
+    for (const r of reviews) REVIEW_BY_ID.set(r.id, r);
+  }
+}
+
+export function reviewsOfStage(stage: PathStage): PathReview[] {
+  return REVIEWS_BY_STAGE.get(stage.id) ?? [];
+}
+
+export function getReviewById(id: string): PathReview | undefined {
+  return REVIEW_BY_ID.get(id);
+}
+
+/** Từ của bài Ôn tập: ưu tiên từ đến hạn, rồi từ chưa nhớ, rồi từ nhớ yếu nhất. */
+export function pickReviewCardIds(
+  review: PathReview,
+  srs: Record<string, SRSCardState>,
+  limit = REVIEW_WORDS,
+  now = Date.now()
+): string[] {
+  const ids: string[] = [];
+  for (const lessonId of review.lessonIds) {
+    const lesson = getLessonById(lessonId);
+    if (lesson) ids.push(...lesson.cardIds);
+  }
+  const rank = (id: string): number => {
+    const st = srs[id];
+    if (!st) return 2; // chưa học: xếp sau từ đến hạn và từ chưa nhớ
+    if (st.nextReview <= now) return 0;
+    if (!isWordKnown(st)) return 1;
+    return 3 + Math.min(st.interval, 365) / 366; // nhớ chắc càng lâu càng xếp sau
+  };
+  return ids
+    .map((id, order) => ({ id, order, rank: rank(id) }))
+    .sort((a, b) => a.rank - b.rank || a.order - b.order)
+    .slice(0, limit)
+    .map((x) => x.id);
+}
+
+/** Id lưu việc đã vượt thử thách Huyền thoại của một bài. */
+export function legendId(lessonId: string): string {
+  return `lg-${lessonId}`;
+}
+
+export function isLegendDone(lessonId: string, doneIds: string[]): boolean {
+  return doneIds.includes(legendId(lessonId));
+}
+
+/** Mức nhớ của một bài: số từ đã nhớ, phần trăm, số từ đến hạn ôn ("Cần ôn"). */
+export function lessonMastery(
+  lesson: PathLesson,
+  srs: Record<string, SRSCardState>,
+  now = Date.now()
+): { known: number; total: number; pct: number; due: number } {
+  const total = lesson.cardIds.length;
+  const known = wordsKnown(lesson.cardIds, srs);
+  let due = 0;
+  for (const id of lesson.cardIds) {
+    const st = srs[id];
+    if (st && st.nextReview <= now) due += 1;
+  }
+  return { known, total, pct: total ? Math.round((known / total) * 100) : 0, due };
 }

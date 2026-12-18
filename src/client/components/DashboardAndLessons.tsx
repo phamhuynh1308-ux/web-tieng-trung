@@ -10,6 +10,8 @@ import {
   GraduationCap,
   MessagesSquare,
   Mic,
+  Moon,
+  Sun,
   Target,
   Volume2,
   X,
@@ -49,6 +51,9 @@ interface DashboardAndLessonsProps {
   onOpenPlacementTest: () => void;
   onOpenWeakSpots: () => void;
   onOpenAccountSettings: () => void;
+  /** Giao diện sáng/tối: nút đổi nằm ở tab Tôi cho thanh đầu trang gọn. */
+  darkMode?: boolean;
+  onToggleDarkMode?: () => void;
 }
 
 const TONE_LABELS: Record<ToneNumber, string> = {
@@ -74,6 +79,8 @@ export default function DashboardAndLessons({
   onOpenPlacementTest,
   onOpenWeakSpots,
   onOpenAccountSettings,
+  darkMode = false,
+  onToggleDarkMode,
 }: DashboardAndLessonsProps) {
   const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3>(0);
   const [showAllLessons, setShowAllLessons] = useState<boolean>(false);
@@ -169,6 +176,30 @@ export default function DashboardAndLessons({
   return (
     <div className="space-y-7">
       <ProfileOverview progress={progress} onNavigate={onNavigate} />
+
+      <section aria-label="Giao diện" className="flex flex-wrap items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-black/8">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-base font-extrabold text-[#181A1F]">Giao diện</h2>
+          <p className="text-xs font-semibold text-[#5A616E]">Cỡ chữ Hán, pinyin, tiếng Việt và chế độ sáng, tối.</p>
+        </div>
+        <FontScaleButton global className="!min-h-[44px] !px-4 !text-sm" />
+        {onToggleDarkMode && (
+          <button
+            type="button"
+            onClick={onToggleDarkMode}
+            aria-pressed={darkMode}
+            aria-label={darkMode ? "Chuyển sang giao diện Sáng" : "Chuyển sang giao diện Tối"}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-black/10 bg-white px-4 text-sm font-extrabold text-[#181A1F] transition hover:border-[#4F46E5]/40"
+          >
+            {darkMode ? (
+              <Sun className="h-4 w-4 text-[#F4B942]" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4 text-[#1E3A5F]" aria-hidden="true" />
+            )}
+            {darkMode ? "Chế độ sáng" : "Chế độ tối"}
+          </button>
+        )}
+      </section>
 
       <section className="grid items-start gap-5 lg:grid-cols-12">
         {/* Hồ sơ phát âm */}

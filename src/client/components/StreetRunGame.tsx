@@ -22,6 +22,7 @@ import {
   type Posture,
 } from "../lib/streetRun";
 import { AutoSpeakSwitch, PinyinSwitch } from "./LearnerControls";
+import { spareLifeFor } from "../lib/practiceMix";
 
 export interface StreetRunGameProps {
   pool: VocabCard[];
@@ -487,8 +488,10 @@ export default function StreetRunGame({ pool, allCards, getCardStatus, onCorrect
         sim.wrong += 1;
         sim.hurt = 0.5;
         sim.flash = 0.35;
-        sim.hearts = Math.max(0, sim.hearts - 1);
+        const spared = spareLifeFor(card.id);
+        if (!spared) sim.hearts = Math.max(0, sim.hearts - 1);
         sim.pops.push({ x: px + 30, y: GROUND_Y - 150, text: `Đúng là: ${card.hanzi}`, color: "#DC2626", life: 0 });
+        if (spared) sim.pops.push({ x: px + 30, y: GROUND_Y - 178, text: "Từ mới, chưa mất tim", color: "#2563EB", life: 0 });
         playSfxWrong();
         cbRef.current.onWrong(card);
       }

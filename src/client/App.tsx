@@ -14,10 +14,8 @@ import {
   LogIn,
   MessageSquare,
   Mic,
-  Moon,
   PenTool,
   Sparkles,
-  Sun,
   Zap,
 } from "lucide-react";
 import type {
@@ -45,11 +43,16 @@ import type { GrammarProgressPatch } from "./components/GrammarStudio";
 import { VOCAB_CARDS } from "../shared/curriculum";
 import { addSavedWord, tokenToSaved } from "./lib/savedWords";
 import {
+  DAILY_REVIEW_WORDS,
+  REVIEW_WORDS,
   computePath,
   getCardById,
   getDueCardIds,
   getLessonById,
+  getReviewById,
   getStageById,
+  legendId,
+  pickReviewCardIds,
   type PathHsk,
 } from "../shared/pathPlan";
 import {
@@ -70,7 +73,7 @@ import {
   type ActivityPayload,
 } from "./lib/authApi";
 import FlashcardsSRS from "./components/FlashcardsSRS";
-import FontScaleButton, { initFontScales } from "./components/FontScaleButton";
+import { initFontScales } from "./components/FontScaleButton";
 import HskRoadmapBar from "./components/HskRoadmapBar";
 import PwaInstallAndStatus from "./components/PwaInstallAndStatus";
 import DailyReminderToggle from "./components/DailyReminderToggle";
@@ -196,7 +199,10 @@ const NAV_GROUPS: NavGroup[] = [
   { id: "me", label: "Tôi", icon: User, tabs: ["dashboard"] },
 ];
 
-type SessionState = { kind: "lesson" | "boss"; id: string } | null;
+type SessionState = { kind: "lesson" | "boss" | "review" | "legend"; id: string } | null;
+
+/** Số từ gợi ý ôn mỗi ngày, hiện trên huy hiệu tab Ôn thay cho số thẻ tồn đọng (99+). */
+const DAILY_REVIEW_HINT = DAILY_REVIEW_WORDS;
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>("path");
@@ -1109,6 +1115,58 @@ export default function App() {
         },
       };
     }
+    if (session.kind === "review") {
+      const review = getReviewById(session.id);
+      if (!review) return null;
+      const ids = pickReviewCardIds(review, progress.srs, REVIEW_WORDS);
+      const cards = ids.map((id) => getCardById(id)).filter((c): c is NonNullable<typeof c> => !!c);
+      return {
+        mode: "boss" as const,
+        variant: "review" as const,
+        title: review.title,
+        subtitle: `HSK ${review.hsk} · Chặng ${review.stageNumber} · ôn từ yếu nhất trước`,
+        cards,
+        dueCards: [],
+        pool: VOCAB_CARDS.filter((c) => c.hsk === review.hsk),
+        onRate: handleRateCard,
+        onClose: close,
+        xpReward: (progress.pathDoneIds ?? []).includes(review.id) ? 8 : 25,
+        onFinish: () => {
+          track("path_review_pass", { stage: review.stageNumber, n: review.index });
+          updateProgress(
+            (prev) => recordPathItemDone(prev, review.id, 25),
+            `Xong ${review.title.toLowerCase()}! +25 XP`
+          );
+          close();
+        },
+      };
+    }
+    if (session.kind === "legend") {
+      const lesson = getLessonById(session.id);
+      if (!lesson) return null;
+      const cards = lesson.cardIds.map((id) => getCardById(id)).filter((c): c is NonNullable<typeof c> => !!c);
+      const lid = legendId(lesson.id);
+      return {
+        mode: "boss" as const,
+        variant: "legend" as const,
+        title: `Huyền thoại · Bài ${lesson.number}`,
+        subtitle: `${lesson.title} · không gợi ý, cần đúng 90%`,
+        cards,
+        dueCards: [],
+        pool: VOCAB_CARDS.filter((c) => c.hsk === lesson.hsk),
+        onRate: handleRateCard,
+        onClose: close,
+        xpReward: (progress.pathDoneIds ?? []).includes(lid) ? 15 : 50,
+        onFinish: () => {
+          track("path_legend_pass", { hsk: lesson.hsk, n: lesson.number });
+          updateProgress(
+            (prev) => recordPathItemDone(prev, lid, 50),
+            `Bài ${lesson.number} lên Huyền thoại! +50 XP`
+          );
+          close();
+        },
+      };
+    }
     const stage = getStageById(session.id);
     if (!stage) return null;
     const stageCards = stage.lessons
@@ -1118,7 +1176,8 @@ export default function App() {
     const bossCards = [...stageCards].sort(() => Math.random() - 0.5).slice(0, 15);
     return {
       mode: "boss" as const,
-      title: `Boss chặng ${stage.number}`,
+      variant: "test" as const,
+      title: `Kiểm tra chặng ${stage.number}`,
       subtitle: `HSK ${stage.hsk} · ${stage.title}`,
       cards: bossCards,
       dueCards: [],
@@ -1130,7 +1189,7 @@ export default function App() {
         track("boss_pass", { stage: stage.number });
         updateProgress(
           (prev) => recordPathItemDone(prev, stage.bossId, 60),
-          `Hạ Boss chặng ${stage.number}! +60 XP`
+          `Đạt kiểm tra chặng ${stage.number}! +60 XP`
         );
         close();
       },
@@ -1423,20 +1482,6 @@ export default function App() {
               )}
             </button>
 
-            <FontScaleButton global className="!h-9 !min-h-0 !w-9 !rounded-full !px-0 !py-0" />
-
-            <button
-              type="button"
-              onClick={() => setDarkMode((d) => !d)}
-              aria-label={darkMode ? "Chuyển sang giao diện Sáng" : "Chuyển sang giao diện Tối"}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/10 bg-white text-[#181A1F] transition hover:border-[#D93829]"
-            >
-              {darkMode ? (
-                <Sun className="h-4 w-4 text-[#F4B942]" aria-hidden="true" />
-              ) : (
-                <Moon className="h-4 w-4 text-[#1E3A5F]" aria-hidden="true" />
-              )}
-            </button>
           </div>
         </div>
       </header>
@@ -1514,6 +1559,8 @@ export default function App() {
               onChangeLevel={handleChangePathLevel}
               onStartLesson={(id) => setSession({ kind: "lesson", id })}
               onStartBoss={(id) => setSession({ kind: "boss", id })}
+              onStartReview={(id) => setSession({ kind: "review", id })}
+              onStartLegend={(id) => setSession({ kind: "legend", id })}
               onNavigate={handleNavigate}
               onOpenPlacementTest={() => setShowPlacementModal(true)}
               onOpenWeakSpots={() => setShowWeakSpotModal(true)}
@@ -1542,6 +1589,8 @@ export default function App() {
               onOpenPlacementTest={() => setShowPlacementModal(true)}
               onOpenWeakSpots={() => setShowWeakSpotModal(true)}
               onOpenAccountSettings={() => setShowAccountSettingsModal(true)}
+              darkMode={darkMode}
+              onToggleDarkMode={() => setDarkMode((d) => !d)}
             />
           )}
           {activeTab === "speak" && (
@@ -1746,7 +1795,12 @@ export default function App() {
               <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
               {group.label}
               {group.id === "review" && dueCount > 0 && (
-                <span className="ml-auto rounded-full bg-[#E24B4A] px-2 py-0.5 text-xs font-extrabold text-white">{dueCount > 99 ? "99+" : dueCount}</span>
+                <span
+                  className="ml-auto rounded-full bg-[#E24B4A] px-2 py-0.5 text-xs font-extrabold text-white"
+                  title={dueCount > DAILY_REVIEW_HINT ? `Còn ${dueCount} thẻ đến hạn, mỗi ngày ôn khoảng ${DAILY_REVIEW_HINT} từ là đủ` : undefined}
+                >
+                  Hôm nay ôn {Math.min(dueCount, DAILY_REVIEW_HINT)} từ
+                </span>
               )}
               {group.id === "learn" && atRisk && <span className="ml-auto h-2.5 w-2.5 rounded-full bg-[#EA580C]" aria-label="Chuỗi ngày sắp mất" />}
             </button>
@@ -1774,14 +1828,14 @@ export default function App() {
           {NAV_GROUPS.map((group) => {
             const Icon = group.icon;
             const isActive = activeGroup?.id === group.id;
-            const badge = group.id === "review" ? dueCount : 0;
+            const badge = group.id === "review" ? Math.min(dueCount, DAILY_REVIEW_HINT) : 0;
             const dot = group.id === "learn" && atRisk;
             return (
               <li key={group.id}>
                 <button
                   type="button"
                   aria-current={isActive ? "page" : undefined}
-                  aria-label={badge > 0 ? `${group.label}, ${badge} thẻ cần ôn` : dot ? `${group.label}, chuỗi ngày sắp mất` : group.label}
+                  aria-label={badge > 0 ? `${group.label}, hôm nay ôn ${badge} từ` : dot ? `${group.label}, chuỗi ngày sắp mất` : group.label}
                   onClick={() => handleSelectGroup(group)}
                   className={`relative flex min-h-[56px] w-full flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-bold transition-colors active:scale-95 ${
                     isActive ? "text-[#4338CA]" : "text-[#5A616E]"
@@ -1792,7 +1846,7 @@ export default function App() {
                     <Icon className={`h-6 w-6 shrink-0 transition-transform duration-200 ${isActive ? "-translate-y-0.5 scale-110" : ""}`} aria-hidden="true" />
                     {badge > 0 && (
                       <span className="anim-pop absolute -top-1.5 -right-3 min-w-[18px] rounded-full bg-[#E24B4A] px-1 text-center text-[11px] leading-[18px] font-extrabold text-white">
-                        {badge > 99 ? "99+" : badge}
+                        {badge}
                       </span>
                     )}
                     {dot && <span className="absolute -top-0.5 -right-1.5 h-2.5 w-2.5 rounded-full bg-[#EA580C] ring-2 ring-[#FAF8F4]" aria-hidden="true" />}

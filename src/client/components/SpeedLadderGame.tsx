@@ -16,6 +16,7 @@ import { buildGameSessionDeck, sessionStatusLabel } from "../lib/gameDeck";
 import { speakChinese } from "../lib/speechEngine";
 import { pickDistractors } from "../lib/distractors";
 import { PinyinHint } from "./LearnerControls";
+import { spareLifeFor } from "../lib/practiceMix";
 
 const INITIAL_LIMIT_MS = 8000;
 const MIN_LIMIT_MS = 2000;
@@ -124,7 +125,8 @@ export function SpeedLadderGame({
 
   const handleMiss = (kind: "wrong" | "timeout") => {
     if (status !== "playing" || !round) return;
-    const nextLives = Math.max(0, lives - 1);
+    // Lần sai đầu với từ mới của lượt thì chưa trừ mạng (từ vừa được giới thiệu).
+    const nextLives = spareLifeFor(round.card.id) ? lives : Math.max(0, lives - 1);
     setLives(nextLives);
     setStreak(0);
     setFeedback(kind);

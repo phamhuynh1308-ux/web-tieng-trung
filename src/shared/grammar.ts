@@ -477,7 +477,7 @@ const BASE_GRAMMAR_POINTS: GrammarPoint[] = [
       {
         id: "g9-fill",
         type: "fill",
-        prompt: "Chọn dạng phủ định đúng ('Hôm nay tôi nghe chưa hiểu câu đó'):",
+        prompt: "Chọn dạng phủ định đúng ('Lúc nãy tôi nghe chưa hiểu câu đó'):",
         sentenceWithBlank: "我刚才___那句话。",
         options: ["没听懂", "不听懂", "听没懂", "没懂听"],
         correctOption: "没听懂",

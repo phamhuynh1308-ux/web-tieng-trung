@@ -43,7 +43,7 @@ export const EXTRA_LESSON_UNITS: LessonUnit[] = [
       pattern: "我家有 + Số + 口人 (người trong nhà)",
       explanation: "Khi đếm số thành viên trong gia đình, người Trung dùng lượng từ 口 (kǒu — nhân khẩu), ví dụ 三口人.",
       examples: [
-        { hanzi: "我家有四口人：爸爸、妈妈、姐姐和我。", pinyin: "Wǒ jiā yǒu sì kǒu rén.", vi: "Nhà tôi có 4 người: bố, mẹ, chị và tôi." },
+        { hanzi: "我家有四口人：爸爸、妈妈、姐姐和我。", pinyin: "Wǒ jiā yǒu sì kǒu rén: bàba, māma, jiějie hé wǒ.", vi: "Nhà tôi có 4 người: bố, mẹ, chị và tôi." },
         { hanzi: "我妈妈是老师，爸爸是医生。", pinyin: "Wǒ māma shì lǎoshī, bàba shì yīshēng.", vi: "Mẹ tôi là giáo viên, bố là bác sĩ." },
       ],
     },

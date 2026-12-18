@@ -177,7 +177,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "B",
         "gender": "male",
         "hanzi": "往前走，然后右转。",
-        "pinyin": "Xiàng qián zǒu, ránhòu yòuzhuǎn.",
+        "pinyin": "Wǎng qián zǒu, ránhòu yòu zhuǎn.",
         "syllablePinyins": [
           "xiàng",
           "qián",
@@ -594,7 +594,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "A",
         "gender": "female",
         "hanzi": "那‘学生’这个词呢？",
-        "pinyin": "Nà xuéshēng nà ge cí ne?",
+        "pinyin": "Nà “xuésheng” zhège cí ne?",
         "syllablePinyins": [
           "nà",
           "xué",
@@ -728,7 +728,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "A",
         "gender": "female",
         "hanzi": "那你要穿短袖吗？",
-        "pinyin": "Nà nǐ yào chuǎn duǎnxù ma?",
+        "pinyin": "Nà nǐ yào chuān duǎnxiù ma?",
         "syllablePinyins": [
           "nà",
           "nǐ",
@@ -1176,7 +1176,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "A",
         "gender": "female",
         "hanzi": "好的，请稍等。",
-        "pinyin": "Hǎo de, qǐng xiāoděng.",
+        "pinyin": "Hǎo de, qǐng shāo děng.",
         "syllablePinyins": [
           "hǎo",
           "de",
@@ -1250,7 +1250,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "B",
         "gender": "male",
         "hanzi": "去机场。请帮我导航。",
-        "pinyin": "Qù jīchǎng. Qǐng bāng wǒ dǎo navi.",
+        "pinyin": "Qù jīchǎng. Qǐng bāng wǒ dǎoháng.",
         "syllablePinyins": [
           "qù",
           "jī",
@@ -1394,7 +1394,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "B",
         "gender": "male",
         "hanzi": "好主意！不过我最近有点累，能慢一点吗？",
-        "pinyin": "Hǒu zhǔyì! Bùguò wǒ zuìjìn yǒudiǎn lèi, néng màn yīdiǎn ma?",
+        "pinyin": "Hǎo zhǔyì! Bùguò wǒ zuìjìn yǒudiǎn lèi, néng màn yīdiǎn ma?",
         "syllablePinyins": [
           "hǎo",
           "zhǔ",
@@ -1448,7 +1448,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "B",
         "gender": "male",
         "hanzi": "太好了！那我们周六早上八点在学校操场见。",
-        "pinyin": "Tài hǎo le! Nàmen zhōurì bā diǎn zài xuéxiào cāngchǎng jiàn.",
+        "pinyin": "Tài hǎo le! Nà wǒmen zhōuliù zǎoshang bā diǎn zài xuéxiào cāochǎng jiàn.",
         "syllablePinyins": [
           "Tài",
           "hǎo",
@@ -1499,7 +1499,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "B",
         "gender": "male",
         "hanzi": "好的，那我们不见不散！加油！",
-        "pinyin": "Hǎo de, nàmen wǒmen bùjiàn bùsàn! Jiāyóu!",
+        "pinyin": "Hǎo de, nà wǒmen bújiàn-búsàn! Jiāyóu!",
         "syllablePinyins": [
           "Hǎo",
           "de",
@@ -1724,7 +1724,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "B",
         "gender": "male",
         "hanzi": "我有三年经验，擅长与客户沟通。",
-        "pinyin": "Wǒ yǒu sān nián jīngyàn, shàncháng yǔ gùkè tōnggōu.",
+        "pinyin": "Wǒ yǒu sān nián jīngyàn, shàncháng yǔ kèhù gōutōng.",
         "syllablePinyins": [
           "wǒ",
           "yǒu",
@@ -1748,7 +1748,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "A",
         "gender": "female",
         "hanzi": "你的最大优势是什么？为什么想加入我们公司？",
-        "pinyin": "Nǐ de zuìdà yōushì shì shénme? Wèishéme xiǎng jiārù wǒmen gōngsī?",
+        "pinyin": "Nǐ de zuìdà yōushì shì shénme? Wèishénme xiǎng jiārù wǒmen gōngsī?",
         "syllablePinyins": [
           "nǐ",
           "de",
@@ -1901,7 +1901,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "B",
         "gender": "male",
         "hanzi": "你好，我刚才在网上买了一件衬衫，但是尺码不对。",
-        "pinyin": "Nǐ hǎo, wǒ gāngcái zài wǎngshàng mǎi le yī jiàn chènxiǎn, dànshì chǐmǎ bù duì.",
+        "pinyin": "Nǐ hǎo, wǒ gāngcái zài wǎngshàng mǎi le yí jiàn chènshān, dànshì chǐmǎ bù duì.",
         "syllablePinyins": [
           "nǐ",
           "hǎo",
@@ -1932,7 +1932,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "A",
         "gender": "female",
         "hanzi": "抱歉，请问您买的是多大码？我可以帮您查询。",
-        "pinyin": "Bàoxiàn, qǐngwèn nín mǎi de shì duō dà mǎ? Wǒ kěyǐ bāng nín cháxún.",
+        "pinyin": "Bàoqiàn, qǐngwèn nín mǎi de shì duō dà mǎ? Wǒ kěyǐ bāng nín cháxún.",
         "syllablePinyins": [
           "bào",
           "xiàn",
@@ -2154,7 +2154,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "A",
         "gender": "female",
         "hanzi": "确实，龙井味道很清香，适合慢慢品。",
-        "pinyin": "Quèshí, Lóngjǐng wèidào hěn qīngxāng, shìhé mànmàn pǐn.",
+        "pinyin": "Quèshí, Lóngjǐng wèidào hěn qīngxiāng, shìhé mànmàn pǐn.",
         "syllablePinyins": [
           "què",
           "shí",
@@ -2357,7 +2357,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "A",
         "gender": "female",
         "hanzi": "好的，那我们就按这个计划执行。测试部分谁来负责？",
-        "pinyin": "Hǎo de, nà wǒmen jiù àn zhège jìhuà shíxíng. Cèshì bùfèn shéi lái fùzé?",
+        "pinyin": "Hǎo de, nà wǒmen jiù àn zhège jìhuà zhíxíng. Cèshì bùfèn shéi lái fùzé?",
         "syllablePinyins": [
           "hǎo",
           "de",
@@ -2389,7 +2389,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "B",
         "gender": "male",
         "hanzi": "我来负责测试吧，我会确保在周五之前提交报告。",
-        "pinyin": "Wǒ lái fùzé cèshì ba, wǒ huì quèbǎo zài xūwǔ zhīqián tíjiāo bàogào.",
+        "pinyin": "Wǒ lái fùzé cèshì ba, wǒ huì quèbǎo zài zhōuwǔ zhīqián tíjiāo bàogào.",
         "syllablePinyins": [
           "wǒ",
           "lái",
@@ -2685,7 +2685,7 @@ export const QWEN_EXTRA_DIALOGUES: InteractiveDialogue[] = [
         "speaker": "B",
         "gender": "male",
         "hanzi": "我喜欢周末去图书馆看书，或者和朋友一起旅行。",
-        "pinyin": "Wǒ xǐhuān zhōumò qù túshūguǎn kàn shū, huòzhě hé péngyǔ yīqǐ lǚxíng.",
+        "pinyin": "Wǒ xǐhuān zhōumò qù túshūguǎn kàn shū, huòzhě hé péngyou yìqǐ lǚxíng.",
         "syllablePinyins": [
           "wǒ",
           "xǐ",

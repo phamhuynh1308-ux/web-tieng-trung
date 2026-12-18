@@ -2,7 +2,7 @@ import { hanVietLabel } from "../lib/hanViet";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, Flame, Volume2, X } from "lucide-react";
 import type { SRSRating, VocabCard } from "../../shared/types";
-import { LESSON_PASS_RATIO } from "../../shared/pathPlan";
+import { LEGEND_PASS_RATIO, LESSON_PASS_RATIO } from "../../shared/pathPlan";
 import { speakChinese } from "../lib/speechEngine";
 import { maskPinyin } from "../lib/pinyinPref";
 import { speakAnswer } from "../lib/audioPref";
@@ -15,6 +15,8 @@ import FontScaleButton from "./FontScaleButton";
 import Mascot from "./Mascot";
 
 export type SessionMode = "lesson" | "boss";
+/** Kiểu phiên: kiểm tra chặng, ôn tập giữa các bài, hoặc thử thách Huyền thoại (khó hơn, không gợi ý). */
+export type SessionVariant = "test" | "review" | "legend";
 
 export interface SessionResult {
   passed: boolean;
@@ -25,6 +27,7 @@ export interface SessionResult {
 
 interface LessonSessionProps {
   mode: SessionMode;
+  variant?: SessionVariant;
   title: string;
   subtitle: string;
   /** Từ của bài (hoặc 15 từ ngẫu nhiên của chặng khi đánh Boss). */
@@ -72,11 +75,11 @@ function pickDistractors(card: VocabCard, pool: VocabCard[], count: number): Voc
   return [...sameTopic, ...rest].slice(0, count);
 }
 
-function buildQuestion(card: VocabCard, kind: Question["kind"], pool: VocabCard[]): Question {
+function buildQuestion(card: VocabCard, kind: Question["kind"], pool: VocabCard[], extra = 0): Question {
   return {
     card,
     kind,
-    options: shuffle([card, ...pickDistractors(card, pool, 3)]),
+    options: shuffle([card, ...pickDistractors(card, pool, 3 + extra)]),
   };
 }
 
@@ -168,6 +171,7 @@ function WordFace({ card, size = "xl" }: { card: VocabCard; size?: "xl" | "lg" }
 
 export default function LessonSession({
   mode,
+  variant,
   title,
   subtitle,
   cards,
@@ -180,6 +184,9 @@ export default function LessonSession({
 }: LessonSessionProps) {
   // Chụp danh sách ôn lại ngay khi vào bài. Nếu tính lại theo thẻ "đến hạn" hiện tại thì sau mỗi lần chấm,
   // thẻ vừa nhớ rời khỏi danh sách: thẻ bị nhảy cách quãng, và khi còn ít thẻ đến hạn màn hình sẽ trống, kẹt ở bước Khởi động.
+  const legend = variant === "legend";
+  // Huyền thoại: nhiều đáp án hơn (6 chữ khi nghe, 5 nghĩa khi đọc) và không có phiên âm gợi ý.
+  const extraFor = (kind: Question["kind"]) => (legend ? (kind === "listen" ? 2 : 1) : 0);
   const [warmupCards] = useState<VocabCard[]>(() => (mode === "lesson" ? dueCards.slice(0, 8) : []));
   // Chụp một lần: `cards` là mảng mới ở mỗi lần App vẽ lại, nếu dùng useMemo thì câu hỏi và đáp án sẽ bị xáo lại giữa chừng.
   const [clozeQuestions] = useState<ClozeQuestion[]>(() => (mode === "lesson" ? buildClozeQuestions(cards) : []));
@@ -207,7 +214,10 @@ export default function LessonSession({
 
   // ---- play ----
   const [queue, setQueue] = useState<Question[]>(() =>
-    shuffle(cards).map((card, i) => buildQuestion(card, i % 2 === 0 ? "listen" : "meaning", pool))
+    shuffle(cards).map((card, i) => {
+      const kind: Question["kind"] = i % 2 === 0 ? "listen" : "meaning";
+      return buildQuestion(card, kind, pool, variant === "legend" ? (kind === "listen" ? 2 : 1) : 0);
+    })
   );
   const [qIndex, setQIndex] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
@@ -226,9 +236,10 @@ export default function LessonSession({
   const [clozePicked, setClozePicked] = useState<string | null>(null);
   const [clozeCorrect, setClozeCorrect] = useState(0);
   // Pinyin trợ giúp dùng chung toàn app: bật sẵn, người học đổi ở đâu thì mọi màn đổi theo và được nhớ.
-  const [showPinyin] = useShowPinyin();
+  const [showPinyinPref] = useShowPinyin();
+  const showPinyin = legend ? false : showPinyinPref;
 
-  const needed = Math.ceil(cards.length * LESSON_PASS_RATIO);
+  const needed = Math.ceil(cards.length * (legend ? LEGEND_PASS_RATIO : LESSON_PASS_RATIO));
   const passed = knownIds.length >= needed;
   const reportedRef = useRef(false);
 
@@ -260,7 +271,7 @@ export default function LessonSession({
       if (mode === "lesson" && missed.length > 0 && !didRetry) {
         const retryCards = cards.filter((c) => missed.includes(c.id));
         const retryQueue = shuffle(retryCards).map((card, i) =>
-          buildQuestion(card, i % 2 === 0 ? "meaning" : "listen", pool)
+          buildQuestion(card, i % 2 === 0 ? "meaning" : "listen", pool, extraFor(i % 2 === 0 ? "meaning" : "listen"))
         );
         setQueue(retryQueue);
         setQIndex(0);
@@ -270,7 +281,7 @@ export default function LessonSession({
       }
       goNext();
     },
-    [mode, cards, pool, goNext]
+    [mode, cards, pool, goNext, legend]
   );
 
   const answer = (option: VocabCard) => {
@@ -334,7 +345,9 @@ export default function LessonSession({
     const unknown = cards.filter((c) => !knownIds.includes(c.id));
     if (unknown.length === 0) return;
     setQueue(
-      shuffle(unknown).map((card, i) => buildQuestion(card, i % 2 === 0 ? "meaning" : "listen", pool))
+      shuffle(unknown).map((card, i) =>
+        buildQuestion(card, i % 2 === 0 ? "meaning" : "listen", pool, extraFor(i % 2 === 0 ? "meaning" : "listen"))
+      )
     );
     setQIndex(0);
     setPicked(null);
@@ -585,7 +598,11 @@ export default function LessonSession({
               </div>
               <div className="flex items-center justify-end gap-2">
                 <AutoSpeakSwitch />
-                <PinyinSwitch />
+                {legend ? (
+                  <span className="rounded-full bg-[#FEF3C7] px-3 py-1 text-[11px] font-extrabold text-[#92400E]">Không gợi ý</span>
+                ) : (
+                  <PinyinSwitch />
+                )}
               </div>
 
               {current.kind === "listen" ? (
@@ -758,9 +775,13 @@ export default function LessonSession({
               <Mascot state={passed ? "cheer" : "sad"} size={150} />
               <h2 className="text-2xl font-extrabold text-[#181A1F]">
                 {passed
-                  ? mode === "boss"
-                    ? "Hạ Boss chặng!"
-                    : "Hoàn thành bài học!"
+                  ? variant === "legend"
+                    ? "Huyền thoại!"
+                    : variant === "review"
+                      ? "Ôn tập xong!"
+                      : mode === "boss"
+                        ? "Đạt kiểm tra chặng!"
+                        : "Hoàn thành bài học!"
                   : "Chưa đạt, thử lại nhé"}
               </h2>
               {passed && xpReward > 0 && (
@@ -787,7 +808,7 @@ export default function LessonSession({
                 </div>
               </div>
               <p className="text-sm font-semibold text-[#5A616E]">
-                Cần nhớ {needed} từ để qua bài
+                Cần nhớ {needed} từ để {variant === "review" ? "hoàn thành" : variant === "legend" ? "đạt Huyền thoại" : mode === "boss" ? "qua kiểm tra" : "qua bài"}
                 {clozeQuestions.length > 0 ? ` · điền câu ${clozeCorrect}/${clozeQuestions.length}` : ""}
               </p>
               {!passed && (

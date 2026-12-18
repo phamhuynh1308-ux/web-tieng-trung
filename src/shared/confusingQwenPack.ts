@@ -28,13 +28,13 @@ export const QWEN_EXTRA_CONFUSING_WORDS: ConfusingWordPair[] = [
     ],
     "quickTip": "Mẹo nhớ: Quần áo thì 'thoát' (xuất hiện từ bên trong ra) nên dùng 穿; Phụ kiện như kính/mũ là 'đặt lên đầu' nên dùng 戴.",
     "quiz": {
-      "sentence": "Câu tiếng Trung có chỗ trống ___",
+      "sentence": "他今天脸上___着一副黑色的眼镜。",
       "options": [
         "穿",
         "戴"
       ],
       "correct": "戴",
-      "explanation": "Vì 'kính mắt' là phụ kiện đeo lên mặt, nên dùng 戴."
+      "explanation": "Kính mắt là phụ kiện đeo lên mặt nên dùng 戴 (戴眼镜)."
     }
   },
   {
@@ -61,13 +61,13 @@ export const QWEN_EXTRA_CONFUSING_WORDS: ConfusingWordPair[] = [
     ],
     "quickTip": "Mẹo nhớ: Nếu là thể thao dùng vợt/bóng thì 'đánh' (打); nếu chỉ nói chung chung vui vẻ thì 'chơi' (玩).",
     "quiz": {
-      "sentence": "Câu tiếng Trung có chỗ trống ___",
+      "sentence": "星期六我们去体育馆___乒乓球。",
       "options": [
         "玩",
         "打"
       ],
       "correct": "打",
-      "explanation": "Vì 'bóng bàn' là môn thể thao dùng vợt, nên dùng 打."
+      "explanation": "Bóng bàn là môn thể thao dùng vợt nên dùng 打 (打乒乓球)."
     }
   },
   {
@@ -94,13 +94,13 @@ export const QWEN_EXTRA_CONFUSING_WORDS: ConfusingWordPair[] = [
     ],
     "quickTip": "Mẹo nhớ: 离 = Khoảng cách (xa/gần); 从 = Con đường đi (từ đâu đến).",
     "quiz": {
-      "sentence": "Câu tiếng Trung có chỗ trống ___",
+      "sentence": "我们早上八点___学校出发。",
       "options": [
         "离",
         "从"
       ],
       "correct": "从",
-      "explanation": "Vì câu này nói về điểm xuất phát (từ nhà đi ra), nên dùng 从."
+      "explanation": "Câu nói về điểm xuất phát (từ trường đi) nên dùng 从, không phải 离 (đo khoảng cách)."
     }
   },
   {
@@ -127,13 +127,13 @@ export const QWEN_EXTRA_CONFUSING_WORDS: ConfusingWordPair[] = [
     ],
     "quickTip": "Mẹo nhớ: 快 mô tả tốc độ (chạy nhanh); 快要 báo hiệu thời gian (sắp đến).",
     "quiz": {
-      "sentence": "Câu tiếng Trung có chỗ trống ___",
+      "sentence": "他跑得非常___，一下子就赢了比赛。",
       "options": [
         "快",
         "快要"
       ],
-      "correct": "快要",
-      "explanation": "Vì câu này diễn tả sự sắp xảy ra của một sự kiện (sắp tối), nên dùng 快要."
+      "correct": "快",
+      "explanation": "Mô tả tốc độ chạy nên dùng tính từ 快; 快要 chỉ việc sắp xảy ra và đi với 了."
     }
   },
   {
@@ -160,13 +160,13 @@ export const QWEN_EXTRA_CONFUSING_WORDS: ConfusingWordPair[] = [
     ],
     "quickTip": "Mẹo nhớ: 真 dùng để 'cảm thán' (Wow, thật là...); 实在 dùng để 'logic/xác thực' (Thực ra thì...).",
     "quiz": {
-      "sentence": "Câu tiếng Trung có chỗ trống ___",
+      "sentence": "他___不知道这件事，你别再问他了。",
       "options": [
         "真",
         "实在"
       ],
-      "correct": "真",
-      "explanation": "Vì câu này là cảm thán về thời tiết (nóng quá), nên dùng 真."
+      "correct": "实在",
+      "explanation": "Nhấn mạnh sự xác thực 'quả thực không biết' nên dùng 实在; 真 thiên về cảm thán."
     }
   },
   {
@@ -193,13 +193,13 @@ export const QWEN_EXTRA_CONFUSING_WORDS: ConfusingWordPair[] = [
     ],
     "quickTip": "Học được thì dùng '会' (biết bơi, biết nấu ăn); Có điều kiện hoặc được phép thì dùng '能'.",
     "quiz": {
-      "sentence": "Câu tiếng Trung có chỗ trống ___: Tôi biết nói tiếng Trung.",
+      "sentence": "我___说一点儿汉语。",
       "options": [
         "会",
         "能"
       ],
       "correct": "会",
-      "explanation": "Vì 'nói tiếng Trung' là một kỹ năng đã học được, nên dùng '会'."
+      "explanation": "Nói tiếng Trung là kỹ năng đã học được nên dùng 会."
     }
   },
   {
@@ -226,26 +226,26 @@ export const QWEN_EXTRA_CONFUSING_WORDS: ConfusingWordPair[] = [
     ],
     "quickTip": "'都' bao trùm tất cả (tất cả chúng tôi); '也' nối thêm ý tương tự (anh ấy... thì tôi cũng...).",
     "quiz": {
-      "sentence": "Câu tiếng Trung có chỗ trống ___: Anh ấy thích ăn cam, tôi cũng thích.",
+      "sentence": "他喜欢吃橙子，我___喜欢。",
       "options": [
         "都",
         "也"
       ],
       "correct": "也",
-      "explanation": "Vì ý là 'tôi cũng' (thêm vào), nên dùng '也'."
+      "explanation": "Ý là 'tôi cũng thích' (thêm vào, giống nhau) nên dùng 也."
     }
   },
   {
     "id": "cw-q-08",
     "hsk": 1,
-    "title": "太 ( tài) vs 很 (hěn) — Quá mức (thường kèm 'l') vs rất (bình thường)",
+    "title": "太 (tài) vs 很 (hěn) — Quá mức (thường kèm 了) vs rất (bình thường)",
     "words": [
       {
         "hanzi": "太",
         "pinyin": "tài",
         "coreRule": "Nghĩa là 'quá', 'rất'. Thường đi với '了' để biểu thị cảm xúc (thích hoặc không thích).",
-        "exampleHanzi": "这个苹果太好吃了！(Thích)",
-        "examplePinyin": "Zhège píngguǒ tài hǎo chī le!",
+        "exampleHanzi": "这个苹果太好吃了！",
+        "examplePinyin": "Zhège píngguǒ tài hǎochī le!",
         "exampleVi": "Quả táo này ngon quá!"
       },
       {
@@ -253,19 +253,19 @@ export const QWEN_EXTRA_CONFUSING_WORDS: ConfusingWordPair[] = [
         "pinyin": "hěn",
         "coreRule": "Nghĩa là 'rất', 'khá'. Dùng để nhấn mạnh mức độ bình thường, không nhất thiết biểu thị cảm xúc cực đoan.",
         "exampleHanzi": "这个苹果很好吃。",
-        "examplePinyin": "Zhège píngguǒ hěn hǎo chī.",
+        "examplePinyin": "Zhège píngguǒ hěn hǎochī.",
         "exampleVi": "Quả táo này rất ngon."
       }
     ],
     "quickTip": "'太...了' mang sắc thái cảm xúc mạnh (vui mừng, phàn nàn); '很' chỉ mức độ bình thường.",
     "quiz": {
-      "sentence": "Câu tiếng Trung có chỗ trống ___: Anh ấy rất cao (nói một cách khách quan).",
+      "sentence": "他个子___高，篮球打得很好。",
       "options": [
         "太",
         "很"
       ],
       "correct": "很",
-      "explanation": "Khi nói về đặc điểm bình thường mà không biểu lộ cảm xúc 'quá mức' kèm '了', dùng '很'."
+      "explanation": "Nói bình thường, khách quan về chiều cao nên dùng 很; 太 cần đi với 了 để biểu lộ cảm xúc 'quá'."
     }
   },
   {
@@ -292,13 +292,13 @@ export const QWEN_EXTRA_CONFUSING_WORDS: ConfusingWordPair[] = [
     ],
     "quickTip": "'刚' đi trực tiếp với hành động (vừa làm gì); '刚才' là thời điểm cụ thể trong quá khứ (lúc nãy, lúc ấy).",
     "quiz": {
-      "sentence": "Câu tiếng Trung có chỗ trống ___: Tôi vừa mới đến.",
+      "sentence": "我___到家，还没来得及吃饭。",
       "options": [
         "刚",
         "刚才"
       ],
       "correct": "刚",
-      "explanation": "'Vừa mới' là trạng thái diễn ra ngay trước đó, dùng phó từ '刚' đứng trước động từ 'đến'."
+      "explanation": "'Vừa mới' đứng ngay trước động từ nên dùng phó từ 刚."
     }
   },
   {
@@ -317,21 +317,21 @@ export const QWEN_EXTRA_CONFUSING_WORDS: ConfusingWordPair[] = [
       {
         "hanzi": "帮忙",
         "pinyin": "bāngmáng",
-        "coreRule": "Động từ ly hợp (không có tân ngữ người). Cấu trúc: 帮 + Người + 帮忙 + Việc.",
-        "exampleHanzi": "我帮你帮忙买书。",
-        "examplePinyin": "Wǒ bāng nǐ bāngmáng mǎi shū.",
-        "exampleVi": "Tôi giúp bạn việc mua sách."
+        "coreRule": "Động từ ly hợp (động từ + 忙), không nhận tân ngữ người trực tiếp. Cấu trúc: 帮 + Người + 的忙 / 帮个忙.",
+        "exampleHanzi": "请你帮个忙，好吗？谢谢你帮我的忙。",
+        "examplePinyin": "Qǐng nǐ bāng ge máng, hǎo ma? Xièxie nǐ bāng wǒ de máng.",
+        "exampleVi": "Nhờ bạn giúp một việc nhé? Cảm ơn bạn đã giúp tôi."
       }
     ],
-    "quickTip": "'帮' đi kèm người được giúp (bạn); '帮忙' là cụm từ chỉ hành động giúp đỡ chung chung, không lặp lại người ở giữa.",
+    "quickTip": "'帮' + người + việc (帮你买书); '帮忙' đứng một mình hoặc chèn người ở giữa (帮个忙, 帮我的忙), không nói 帮你帮忙.",
     "quiz": {
-      "sentence": "Câu tiếng Trung có chỗ trống ___: Tôi giúp mẹ dọn nhà.",
+      "sentence": "妈妈累了，我想___她洗碗。",
       "options": [
         "帮",
         "帮忙"
       ],
       "correct": "帮",
-      "explanation": "Vì câu có tân ngữ chỉ người cụ thể là 'mẹ' (我妈), nên dùng động từ '帮'."
+      "explanation": "Có tân ngữ chỉ người (她) thì dùng 帮 + người + việc; 帮忙 là động từ ly hợp, không nhận tân ngữ người trực tiếp."
     }
   },
   {
@@ -549,8 +549,8 @@ export const QWEN_EXTRA_CONFUSING_WORDS: ConfusingWordPair[] = [
         "hanzi": "出现",
         "pinyin": "chūxiàn",
         "coreRule": "Xuất hiện (người, vật cụ thể hoặc vấn đề trừu tượng)",
-        "exampleHanzi": "他突然出现了一个问题。",
-        "examplePinyin": "Tā tūrán chūxiàn le yīgè wèntí.",
+        "exampleHanzi": "突然出现了一个问题。",
+        "examplePinyin": "Tūrán chūxiàn le yí gè wèntí.",
         "exampleVi": "Đột nhiên xuất hiện một vấn đề."
       }
     ],
@@ -575,7 +575,7 @@ export const QWEN_EXTRA_CONFUSING_WORDS: ConfusingWordPair[] = [
         "pinyin": "jīngcháng",
         "coreRule": "Thường xuyên (tần suất cao nhưng không phải 100% mọi lúc).",
         "exampleHanzi": "他经常去健身房。",
-        "examplePinyin": "Tā jīngcháng qù jiànsēngfáng.",
+        "examplePinyin": "Tā jīngcháng qù jiànshēnfáng.",
         "exampleVi": "Anh ấy thường xuyên đến phòng gym."
       },
       {

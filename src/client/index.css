@@ -514,11 +514,21 @@ html.dark .skeleton {
   50% { transform: translate(-50%, -6px); }
 }
 .bubble-bob { animation: bubble-bob 1.4s ease-in-out infinite; }
+@keyframes bubble-side {
+  0%, 100% { transform: translateY(-50%) translateX(0); }
+  50% { transform: translateY(-50%) translateX(-4px); }
+}
+.bubble-side { animation: bubble-side 1.4s ease-in-out infinite; }
 @keyframes node-glow-amber {
   0%, 100% { filter: drop-shadow(0 0 0 rgba(245, 158, 11, 0)); }
   50% { filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.75)); }
 }
 .node-glow-amber { animation: node-glow-amber 1.8s ease-in-out infinite; }
+@keyframes node-glow-violet {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(124, 58, 237, 0)); }
+  50% { filter: drop-shadow(0 0 10px rgba(124, 58, 237, 0.7)); }
+}
+.node-glow-violet { animation: node-glow-violet 1.8s ease-in-out infinite; }
 @keyframes path-draw {
   from { stroke-dashoffset: 400; }
   to { stroke-dashoffset: 0; }

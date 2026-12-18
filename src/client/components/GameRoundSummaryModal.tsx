@@ -17,6 +17,10 @@ export interface GameRoundSummaryModalProps {
   bestScore: number;
   combo: number;
   accuracyPct?: number;
+  /** Số từ mới học đúng trong ván. */
+  learnedCount?: number;
+  /** Số từ cũ ôn đúng trong ván. */
+  reviewedCount?: number;
   onPlayAgain: () => void;
   onChangeDeck: () => void;
   onClose?: () => void;
@@ -40,6 +44,8 @@ export default function GameRoundSummaryModal({
   bestScore,
   combo,
   accuracyPct,
+  learnedCount = 0,
+  reviewedCount = 0,
   onPlayAgain,
   onChangeDeck,
   onClose,
@@ -143,6 +149,12 @@ export default function GameRoundSummaryModal({
               </p>
             </div>
           </div>
+
+          {(learnedCount > 0 || reviewedCount > 0 || missed.length > 0) && (
+            <p className="rounded-2xl bg-[#F4F7FC] px-3 py-2 text-center text-xs font-extrabold text-[#464D59]">
+              {learnedCount} từ mới học · {reviewedCount} từ ôn lại · {missed.length} từ cần ôn
+            </p>
+          )}
 
           {missed.length > 0 && (
             <div>

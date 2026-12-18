@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ChevronDown,
+  Crown,
   Brain,
   Share2,
   Compass,
@@ -19,12 +20,13 @@ import { track } from "../lib/analytics";
 import { haptic } from "../lib/ui";
 import { effectiveStreak, lastSevenDays, streakAtRisk, todayISO, FREEZE_PRICE_XP, MAX_FREEZES } from "../lib/habit";
 import FriendRooms from "./FriendRooms";
-import PathMap from "./PathMap";
+import PathMap, { type ReviewState } from "./PathMap";
 import Mascot, { type MascotState } from "./Mascot";
 import { forecastMemory } from "../../shared/fsrs";
 import WeeklyBoard from "./WeeklyBoard";
 import DailyReminderToggle from "./DailyReminderToggle";
 import {
+  DAILY_REVIEW_WORDS,
   MINUTES_PER_LESSON,
   PATH,
   computePath,
@@ -33,11 +35,16 @@ import {
   getCardById,
   getDueCardIds,
   isBossUnlocked,
+  isLegendDone,
   isWordKnown,
+  lessonMastery,
+  reviewsOfStage,
   stageKnownRatio,
   wordsKnown,
+  wordsReviewedToday,
   type PathHsk,
   type PathLesson,
+  type PathReview,
   type PathStage,
 } from "../../shared/pathPlan";
 
@@ -47,6 +54,8 @@ interface PathHomeProps {
   onChangeLevel: (level: PathHsk) => void;
   onStartLesson: (lessonId: string) => void;
   onStartBoss: (stageId: string) => void;
+  onStartReview?: (reviewId: string) => void;
+  onStartLegend?: (lessonId: string) => void;
   onNavigate: (tab: AppTab) => void;
   onOpenWeakSpots: () => void;
   onOpenPlacementTest: () => void;
@@ -106,6 +115,8 @@ export default function PathHome({
   onChangeLevel,
   onStartLesson,
   onStartBoss,
+  onStartReview,
+  onStartLegend,
   onNavigate,
   onOpenWeakSpots,
   onOpenPlacementTest,
@@ -120,6 +131,31 @@ export default function PathHome({
     [level, progress.srs, doneIds]
   );
   const dueCount = useMemo(() => getDueCardIds(progress.srs).length, [progress.srs]);
+  const legendLessonIds = useMemo(
+    () => new Set(doneIds.filter((id) => id.startsWith("lg-")).map((id) => id.slice(3))),
+    [doneIds]
+  );
+  /** Bài đã xong nhưng có từ đến hạn ôn: hiện nhãn "Cần ôn" trên bản đồ. */
+  const needsReviewIds = useMemo(() => {
+    const out = new Set<string>();
+    for (const stage of snapshot.stages) {
+      for (const lesson of stage.lessons) {
+        if (snapshot.states[lesson.id] === "done" && lessonMastery(lesson, progress.srs).due > 0) out.add(lesson.id);
+      }
+    }
+    return out;
+  }, [snapshot, progress.srs]);
+  const reviewStatesFor = (reviews: PathReview[]): Record<string, ReviewState> => {
+    const out: Record<string, ReviewState> = {};
+    for (const rv of reviews) {
+      out[rv.id] = doneIds.includes(rv.id)
+        ? "done"
+        : rv.lessonIds.some((id) => snapshot.states[id] === "done")
+          ? "open"
+          : "locked";
+    }
+    return out;
+  };
   const current = snapshot.current;
   const currentStageNumber = current?.stageNumber ?? snapshot.stages.length;
 
@@ -138,6 +174,17 @@ export default function PathHome({
       haptic("win");
     }
   }, [snapshot.states, snapshot.current?.id]);
+  // Mở tab Học thì cuộn tới bài đang học (một lần), để không phải tự lần tìm trên bản đồ dài.
+  const didScrollRef = useRef(false);
+  useEffect(() => {
+    if (didScrollRef.current) return;
+    const el = document.querySelector<HTMLElement>("[data-path-current='true']");
+    if (!el) return;
+    didScrollRef.current = true;
+    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const t = window.setTimeout(() => el.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" }), 250);
+    return () => window.clearTimeout(t);
+  }, [snapshot.current?.id]);
   const ctaRef = useRef<HTMLButtonElement>(null);
   const [ctaVisible, setCtaVisible] = useState(true);
   useEffect(() => {
@@ -173,6 +220,7 @@ export default function PathHome({
   const studiedToday = progress.lastStudyDate === todayISO();
   const catState: MascotState = studiedToday ? "cheer" : atRisk ? "think" : "happy";
   const minutesToday = Math.min(progress.dailyMinutes ?? 0, 999);
+  const reviewedToday = useMemo(() => wordsReviewedToday(progress.srs), [progress.srs]);
   const goalMinutes = progress.dailyGoalMinutes || 15;
 
   return (
@@ -225,7 +273,7 @@ export default function PathHome({
             </span>
             <span className="mt-0.5 flex items-center gap-2 text-xs font-semibold opacity-80">
               <Flame className={`h-3.5 w-3.5 shrink-0 ${streakNow > 0 ? "text-[#EA580C]" : "text-[#9CA3AF]"}`} aria-hidden="true" />
-              {minutesToday}/{goalMinutes} phút hôm nay
+              {minutesToday}/{goalMinutes} phút · {Math.min(reviewedToday, DAILY_REVIEW_WORDS)}/{DAILY_REVIEW_WORDS} từ hôm nay
               {freezes > 0 && (
                 <span className="inline-flex shrink-0 items-center gap-1 text-[#0369A1]">
                   <Snowflake className="h-3.5 w-3.5" aria-hidden="true" /> {freezes}
@@ -324,7 +372,7 @@ export default function PathHome({
                     <span className="block truncate text-base font-extrabold">{stage.title}</span>
                     <span className="mt-0.5 block text-xs font-semibold opacity-90">
                       {doneInStage}/{stage.lessons.length} bài · {ratio}% từ đã nhớ
-                      {bossDone ? " · đã hạ Boss" : ""}
+                      {bossDone ? " · đã đạt kiểm tra" : ""}
                     </span>
                   </span>
                   <span lang="zh-Hans" className="font-hanzi shrink-0 text-3xl font-bold opacity-95">
@@ -340,12 +388,17 @@ export default function PathHome({
                   <div className="px-2 pt-2 pb-4">
                     <PathMap
                       lessons={stage.lessons}
+                      reviews={reviewsOfStage(stage)}
+                      reviewStates={reviewStatesFor(reviewsOfStage(stage))}
+                      legendLessonIds={legendLessonIds}
+                      needsReviewIds={needsReviewIds}
                       states={snapshot.states}
                       stageNumber={stage.number}
                       bossState={bossDone ? "done" : bossOpen ? "open" : "locked"}
                       celebrateId={celebrateId}
                       onCelebrateDone={() => setCelebrateId(null)}
                       onSelect={(lesson) => setSelected(lesson)}
+                      onReview={(rv) => onStartReview?.(rv.id)}
                       onBoss={() => onStartBoss(stage.id)}
                     />
                   </div>
@@ -411,7 +464,11 @@ export default function PathHome({
               </div>
             ))}
           </div>
-          <p className="mt-2.5 text-xs font-semibold text-[#5A616E]">
+          <p className="mt-2.5 text-xs font-extrabold text-[#4338CA]">
+            Hôm nay ôn {Math.min(reviewedToday, DAILY_REVIEW_WORDS)}/{DAILY_REVIEW_WORDS} từ
+            {reviewedToday >= DAILY_REVIEW_WORDS ? " · đạt mục tiêu" : ""}
+          </p>
+          <p className="mt-1 text-xs font-semibold text-[#5A616E]">
             {atRisk
               ? `Hôm nay bạn chưa học. Học 2 phút để giữ chuỗi ${streakNow} ngày.`
               : streakNow > 0
@@ -603,9 +660,24 @@ export default function PathHome({
                 <h2 className="text-xl font-extrabold text-[#181A1F]">
                   Bài {selected.number} · {selected.title}
                 </h2>
-                <p className="text-xs font-semibold text-[#5A616E]">
-                  Đã nhớ {wordsKnown(selected.cardIds, progress.srs)}/{selected.cardIds.length} từ
-                </p>
+                {(() => {
+                  const m = lessonMastery(selected, progress.srs);
+                  return (
+                    <p className="text-xs font-semibold text-[#5A616E]">
+                      Đã nhớ {m.known}/{m.total} từ ({m.pct}%)
+                      {m.due > 0 && snapshot.states[selected.id] === "done" ? (
+                        <span className="ml-1.5 rounded-full bg-[#FFEDD5] px-2 py-0.5 text-[11px] font-extrabold text-[#C2410C]">
+                          Cần ôn {m.due} từ
+                        </span>
+                      ) : null}
+                      {isLegendDone(selected.id, doneIds) ? (
+                        <span className="ml-1.5 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-extrabold text-[#B45309]">
+                          Huyền thoại
+                        </span>
+                      ) : null}
+                    </p>
+                  );
+                })()}
               </div>
               <button
                 type="button"
@@ -653,6 +725,23 @@ export default function PathHome({
                   ? "Học luôn bài này (bỏ qua bài trước)"
                   : "Bắt đầu buổi học"}
             </button>
+            {snapshot.states[selected.id] === "done" && onStartLegend && (
+              <button
+                type="button"
+                onClick={() => {
+                  const id = selected.id;
+                  setSelected(null);
+                  onStartLegend(id);
+                }}
+                className="mt-2 flex min-h-[52px] w-full flex-col items-center justify-center rounded-2xl bg-[#FEF3C7] px-3 py-1.5 text-[#92400E] ring-1 ring-[#F59E0B]/50"
+              >
+                <span className="flex items-center gap-2 text-base font-extrabold">
+                  <Crown className="h-4 w-4" aria-hidden="true" />
+                  {isLegendDone(selected.id, doneIds) ? "Thử thách Huyền thoại lại" : "Thử thách Huyền thoại"}
+                </span>
+                <span className="text-[11px] font-bold opacity-80">Không gợi ý phiên âm, nhiều đáp án hơn, cần đúng 90%</span>
+              </button>
+            )}
           </div>
         </div>
       )}
