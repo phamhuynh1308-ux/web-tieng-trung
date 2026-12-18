@@ -563,13 +563,22 @@ export default function LessonSession({
               <button
                 type="button"
                 onClick={() => void speakChinese(cards[learnIndex].exampleHanzi, 0.9)}
-                className="rounded-3xl bg-white p-4 text-left ring-1 ring-black/8"
+                aria-label="Nghe câu ví dụ"
+                className="flex items-stretch gap-3 rounded-3xl bg-white p-4 text-left ring-1 ring-black/8 active:bg-[#F5F3FF]"
               >
-                <span lang="zh-Hans" className="font-hanzi block text-2xl font-bold leading-relaxed text-[#181A1F]">
-                  {cards[learnIndex].exampleHanzi}
+                <span className="min-w-0 flex-1">
+                  <span lang="zh-Hans" className="font-hanzi block text-2xl font-bold leading-relaxed text-[#181A1F]">
+                    {cards[learnIndex].exampleHanzi}
+                  </span>
+                  <span className="font-mono-code mt-1 block text-sm font-semibold text-[#4338CA]">{cards[learnIndex].examplePinyin}</span>
+                  <span className="vi-text block text-sm font-semibold text-[#5A616E]">{cards[learnIndex].exampleVi}</span>
                 </span>
-                <span className="font-mono-code mt-1 block text-sm font-semibold text-[#4338CA]">{cards[learnIndex].examplePinyin}</span>
-                <span className="vi-text block text-sm font-semibold text-[#5A616E]">{cards[learnIndex].exampleVi}</span>
+                <span className="flex shrink-0 flex-col items-center justify-center gap-1 border-l border-black/8 pl-3">
+                  <span className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#CCFBF1] text-[#0F766E]">
+                    <Volume2 className="h-6 w-6" aria-hidden="true" />
+                  </span>
+                  <span className="text-[11px] font-extrabold text-[#0F766E]">Nghe câu</span>
+                </span>
               </button>
               <button
                 type="button"
