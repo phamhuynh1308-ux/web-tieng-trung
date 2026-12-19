@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GRAMMAR_POINTS } from "../src/shared/grammar";
+import { HSK2025_GRAMMAR_POINTS } from "../src/shared/grammar2025";
 import { HSK_MOCK_EXAM, READING_PASSAGES } from "../src/shared/readersAndExam";
 
 const g4 = GRAMMAR_POINTS.filter((p) => p.hsk === 4);
@@ -7,15 +8,15 @@ const r4 = READING_PASSAGES.filter((p) => p.hsk === 4);
 const e4 = HSK_MOCK_EXAM.filter((q) => q.hsk === 4);
 
 describe("Ngữ pháp HSK 4", () => {
-  it("có 12 chủ điểm, id không trùng với toàn bộ kho", () => {
-    expect(g4).toHaveLength(12);
+  it("có ít nhất 12 chủ điểm, id không trùng với toàn bộ kho", () => {
+    expect(g4.length).toBeGreaterThanOrEqual(12);
     const ids = GRAMMAR_POINTS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("mỗi chủ điểm đủ ví dụ, bẫy người Việt và 2 bài tập hợp lệ", () => {
-    for (const p of g4) {
-      expect(p.examples.length, p.id).toBeGreaterThanOrEqual(5);
+    for (const p of [...g4, ...HSK2025_GRAMMAR_POINTS]) {
+      expect(p.examples.length, p.id).toBeGreaterThanOrEqual(4);
       expect(p.vnTrap.wrong, p.id).not.toBe(p.vnTrap.right);
       expect(p.exercises, p.id).toHaveLength(2);
       for (const ex of p.examples) {

@@ -19,12 +19,10 @@ import { shareProgressCard } from "../lib/shareCard";
 import { track } from "../lib/analytics";
 import { haptic } from "../lib/ui";
 import { effectiveStreak, lastSevenDays, streakAtRisk, todayISO, FREEZE_PRICE_XP, MAX_FREEZES } from "../lib/habit";
-import FriendRooms from "./FriendRooms";
 import PathMap, { type ReviewState } from "./PathMap";
+import { grammarForStage } from "../lib/unitGrammar";
 import Mascot, { type MascotState } from "./Mascot";
 import { forecastMemory } from "../../shared/fsrs";
-import WeeklyBoard from "./WeeklyBoard";
-import DailyReminderToggle from "./DailyReminderToggle";
 import {
   DAILY_REVIEW_WORDS,
   MINUTES_PER_LESSON,
@@ -63,6 +61,8 @@ interface PathHomeProps {
   onBuyFreeze?: () => void;
   onEditGoal?: () => void;
   onStartLevelExam?: (level: PathHsk) => void;
+  /** Mở chủ điểm ngữ pháp gắn với Unit. */
+  onOpenGrammar?: (pointId: string) => void;
 }
 
 const STEP_CHIPS = ["Khởi động", "Học mới", "Chơi để nhớ", "Chốt"];
@@ -120,10 +120,10 @@ export default function PathHome({
   onNavigate,
   onOpenWeakSpots,
   onOpenPlacementTest,
-  onOpenAuth,
   onBuyFreeze,
   onEditGoal,
   onStartLevelExam,
+  onOpenGrammar,
 }: PathHomeProps) {
   const doneIds = progress.pathDoneIds ?? [];
   const snapshot = useMemo(
@@ -161,6 +161,7 @@ export default function PathHome({
 
   const [openStages, setOpenStages] = useState<Record<string, boolean>>({});
   const [selected, setSelected] = useState<PathLesson | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [celebrateId, setCelebrateId] = useState<string | null>(null);
   const prevStates = useRef<Record<string, string> | null>(null);
   useEffect(() => {
@@ -386,6 +387,21 @@ export default function PathHome({
 
                 {open && (
                   <div className="px-2 pt-2 pb-4">
+                    {onOpenGrammar && grammarForStage(stage.id).length > 0 && (
+                      <div className="mb-2 flex flex-wrap gap-1.5 px-2" aria-label="Ngữ pháp của chặng">
+                        {grammarForStage(stage.id).map((g) => (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() => onOpenGrammar(g.id)}
+                            className="inline-flex min-h-[40px] max-w-full items-center gap-1.5 rounded-full bg-[#EEF2FF] px-3 text-xs font-extrabold text-[#4338CA] active:scale-[0.98]"
+                          >
+                            <span aria-hidden="true">📐</span>
+                            <span className="truncate">Ngữ pháp: {g.title}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <PathMap
                       lessons={stage.lessons}
                       reviews={reviewsOfStage(stage)}
@@ -509,6 +525,16 @@ export default function PathHome({
           )}
         </section>
 
+        {/* Trang chủ gọn: trên điện thoại, trí nhớ, mục tiêu, nhiệm vụ và lối tắt gom vào một nút mở rộng. */}
+        <button
+          type="button"
+          onClick={() => setMoreOpen((v) => !v)}
+          aria-expanded={moreOpen}
+          className="flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-black/8 bg-white text-sm font-extrabold text-[#4338CA] lg:hidden"
+        >
+          {moreOpen ? "Thu gọn" : "Mục tiêu, nhiệm vụ & lối tắt"}
+        </button>
+        <div className={`${moreOpen ? "flex" : "hidden"} flex-col gap-4 lg:flex`}>
         {memory.learned > 0 && (
           <section className="studio-card rounded-3xl border border-black/8 bg-white p-4" aria-label="Trí nhớ">
             <h2 className="flex items-center gap-2 text-sm font-extrabold text-[#181A1F]">
@@ -542,12 +568,6 @@ export default function PathHome({
             )}
           </section>
         )}
-
-        <DailyReminderToggle />
-
-        <WeeklyBoard onOpenAuth={onOpenAuth} />
-
-        <FriendRooms onOpenAuth={onOpenAuth} />
 
         <section className="studio-card rounded-3xl border border-black/8 bg-white p-4">
           <h2 className="flex items-center gap-2 text-sm font-extrabold text-[#181A1F]">
@@ -639,6 +659,7 @@ export default function PathHome({
             Test đầu vào
           </button>
         </section>
+        </div>
       </aside>
 
       {selected && (

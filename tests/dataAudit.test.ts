@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { VOCAB_CARDS } from "../src/shared/curriculum";
+import { ALL_FIXED_CARDS } from "../src/shared/curriculum";
+
+// Kiểm toàn bộ thẻ gốc đã sửa, kể cả thẻ sau đó được gộp khi xếp theo đề cương 2025.
+const VOCAB_CARDS = ALL_FIXED_CARDS;
 import { AUDIT_EXAMPLE_FIXES, AUDIT_MEANING_FIXES, AUDIT_PINYIN_FIXES } from "../src/shared/dataFixesAudit";
 
 const byId = new Map(VOCAB_CARDS.map((c) => [c.id, c]));

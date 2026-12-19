@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Check, X } from "lucide-react";
-import { LEVEL_META } from "./HskRoadmapBar";
+import { LEVEL_META } from "../lib/levelMeta";
 import { haptic } from "../lib/ui";
 
 type Level = 0 | 1 | 2 | 3 | 4;

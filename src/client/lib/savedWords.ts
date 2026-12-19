@@ -1,5 +1,6 @@
 import { VOCAB_CARDS } from "../../shared/curriculum";
 import { THEMATIC_VOCAB_PACKS } from "../../shared/thematicVocab";
+import { EXTRA_VOCAB_PACKS } from "../../shared/vocabExtraPacks";
 import type { ReadingToken, SavedWord, ToneNumber, VocabCard } from "../../shared/types";
 
 const MAX_SAVED = 300;
@@ -9,7 +10,7 @@ let byHanzi: Map<string, VocabCard> | null = null;
 function index(): Map<string, VocabCard> {
   if (byHanzi) return byHanzi;
   const m = new Map<string, VocabCard>();
-  for (const c of [...VOCAB_CARDS, ...THEMATIC_VOCAB_PACKS.flatMap((p) => p.cards)]) {
+  for (const c of [...VOCAB_CARDS, ...THEMATIC_VOCAB_PACKS.flatMap((p) => p.cards), ...EXTRA_VOCAB_PACKS.flatMap((p) => p.cards)]) {
     if (!m.has(c.hanzi)) m.set(c.hanzi, c);
   }
   byHanzi = m;

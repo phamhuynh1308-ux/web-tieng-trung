@@ -15,6 +15,7 @@ import { HSK30_BAND1_VOCAB } from "./hsk30Band1";
 import { HSK30_BAND2_VOCAB } from "./hsk30Band2";
 import { HSK30_BAND3_VOCAB } from "./hsk30Band3";
 import { HSK30_BAND4_VOCAB } from "./hsk30Band4";
+import { HSK2025_ADDED_VOCAB, HSK2025_LEVEL, HSK2025_PINYIN } from "./hsk2025";
 import { EXTRA_LESSON_UNITS } from "./lessonsExtra";
 
 /**
@@ -924,7 +925,88 @@ const RAW_VOCAB_CARDS: VocabCard[] = [
   ...HSK30_BAND4_VOCAB,
 ];
 
-export const VOCAB_CARDS: VocabCard[] = enrichGenericMnemonics(applyHanVietOverrides(applyCardFixes(dedupeVocabByLevel(RAW_VOCAB_CARDS))));
+/** Toàn bộ thẻ đã sửa dữ liệu, trước khi xếp lại theo đề cương thi 2025 (để kiểm tra dữ liệu gốc). */
+export const ALL_FIXED_CARDS: VocabCard[] = enrichGenericMnemonics(
+  applyHanVietOverrides(applyCardFixes(dedupeVocabByLevel([...RAW_VOCAB_CARDS, ...HSK2025_ADDED_VOCAB])))
+);
+
+/** Thẻ soạn tay (dữ liệu tốt hơn) được giữ khi cùng một từ có nhiều thẻ. */
+function cardRank(card: VocabCard): number {
+  if (card.id.startsWith("v-")) return 0;
+  if (/^hsk[123]-/.test(card.id)) return 1;
+  if (card.id.startsWith("hsk30-")) return 2;
+  return 3;
+}
+
+/**
+ * Xếp lại kho thẻ theo đề cương thi HSK 2025 (kỳ thi HSK 3.0 cấp 1–6 từ 13/12/2026):
+ * - mỗi từ chỉ còn một thẻ, mang cấp của đề cương mới;
+ * - thẻ bị gộp ghi vào CARD_ID_ALIASES để chuyển tiến độ ôn sang thẻ được giữ;
+ * - từ ngoài cấp 1–4 của đề cương thành "từ mở rộng" (vẫn ôn được trong mục Chủ đề).
+ */
+function relevelTo2025(cards: VocabCard[]): { core: VocabCard[]; extra: VocabCard[]; aliases: Record<string, string> } {
+  const best = new Map<string, VocabCard>();
+  for (const card of cards) {
+    const level = HSK2025_LEVEL[card.hanzi];
+    if (!level || level > 4) continue;
+    const prev = best.get(card.hanzi);
+    if (!prev || cardRank(card) < cardRank(prev)) best.set(card.hanzi, card);
+  }
+  const core: VocabCard[] = [];
+  const extra: VocabCard[] = [];
+  const aliases: Record<string, string> = {};
+  for (const card of cards) {
+    const keep = best.get(card.hanzi);
+    if (!keep) {
+      extra.push(card);
+      continue;
+    }
+    if (keep !== card) {
+      aliases[card.id] = keep.id;
+      continue;
+    }
+    core.push(adoptOfficialPinyin({ ...card, hsk: HSK2025_LEVEL[card.hanzi] as VocabCard["hsk"] }));
+  }
+  return { core, extra, aliases };
+}
+
+/** Pinyin bỏ dấu, bỏ khoảng trắng/nháy, để so hai cách viết của cùng một cách đọc. */
+function bareSyllables(pinyin: string): string {
+  return pinyin
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[\s'’\-·]/g, "")
+    .replace(/ü|v/g, "u");
+}
+
+/**
+ * Viết pinyin theo chuẩn đề cương 2025: liền theo từ ("báitiān" thay vì "bái tiān") và đúng thanh nhẹ.
+ * Chỉ thay khi đề cương có cách đọc trùng với thẻ (cùng âm, chỉ khác dấu/cách viết), để không đổi nghĩa của thẻ.
+ */
+function adoptOfficialPinyin(card: VocabCard): VocabCard {
+  const entries = HSK2025_PINYIN[card.hanzi];
+  if (!entries) return card;
+  const want = bareSyllables(card.pinyin);
+  const match = entries.find(([py]) => bareSyllables(py) === want);
+  if (!match) return card;
+  return { ...card, pinyin: match[0], tones: match[1] as VocabCard["tones"] };
+}
+
+const RELEVELED = relevelTo2025(ALL_FIXED_CARDS);
+
+/** Kho thẻ chính: đúng các từ cấp 1–4 của đề cương thi 2025, mỗi từ một thẻ. */
+export const VOCAB_CARDS: VocabCard[] = RELEVELED.core;
+/** Từ ngoài đề cương 2025 cấp 1–4 (HSK cũ hoặc cấp 5–9): giữ để ôn thêm, không nằm trên lộ trình. */
+export const EXTRA_VOCAB_CARDS: VocabCard[] = RELEVELED.extra;
+/** Thẻ cũ đã gộp → thẻ được giữ (cùng chữ). Dùng để chuyển tiến độ ôn của người học cũ. */
+export const CARD_ID_ALIASES: Record<string, string> = RELEVELED.aliases;
+
+const ANY_CARD_BY_ID = new Map<string, VocabCard>([...VOCAB_CARDS, ...EXTRA_VOCAB_CARDS].map((c) => [c.id, c]));
+/** Tìm thẻ theo id ở cả kho chính lẫn từ mở rộng (id cũ đã gộp cũng tìm ra thẻ mới). */
+export function findAnyCard(id: string): VocabCard | undefined {
+  return ANY_CARD_BY_ID.get(id) ?? ANY_CARD_BY_ID.get(CARD_ID_ALIASES[id] ?? "");
+}
 
 export const TONE_PAIR_DRILLS: TonePairDrill[] = [
   {

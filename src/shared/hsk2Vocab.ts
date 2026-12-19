@@ -1,5 +1,5 @@
 import type { ToneNumber, VocabCard } from "./types";
-import { detectToneFromPinyin } from "./pronunciationDialogues";
+import { detectToneFromPinyin } from "./toneDetect";
 
 /**
  * 147 từ vựng HSK 2 chuẩn Hanban (kết hợp 3 từ HSK 2 trong curriculum.ts = Trọn bộ 150 từ HSK 2)

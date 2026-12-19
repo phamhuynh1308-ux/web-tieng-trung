@@ -563,24 +563,29 @@ export default function ReadingAndExam({
                 {activePassage.sentences.map((sent, sIdx) => (
                   <div key={sIdx} className="rounded-2xl bg-[#FAF8F4] p-3.5 sm:p-4">
                     <div className="flex flex-wrap items-end gap-x-1 gap-y-2.5 leading-snug">
-                      {sent.tokens.map((tok, tIdx) => {
-                        if (tok.isPunctuation) {
-                          return (
-                            <span
-                              key={tIdx}
-                              lang="zh-Hans"
-                              className="font-hanzi text-2xl font-bold text-[#5A616E]"
-                            >
-                              {tok.hanzi}
-                            </span>
-                          );
+                      {sent.tokens
+                        .reduce<{ word: (typeof sent.tokens)[number] | null; punct: (typeof sent.tokens)[number][] }[]>((groups, tok) => {
+                          // Dấu câu dính vào chữ đứng trước để không bị rơi xuống đầu dòng mới.
+                          if (tok.isPunctuation && groups.length > 0) groups[groups.length - 1].punct.push(tok);
+                          else if (tok.isPunctuation) groups.push({ word: null, punct: [tok] });
+                          else groups.push({ word: tok, punct: [] });
+                          return groups;
+                        }, [])
+                        .map(({ word: tok, punct }, tIdx) => {
+                        const punctMarks = punct.map((p, pIdx) => (
+                          <span key={`p${pIdx}`} lang="zh-Hans" className="font-hanzi pb-1 text-2xl font-bold text-[#5A616E]">
+                            {p.hanzi}
+                          </span>
+                        ));
+                        if (!tok) {
+                          return <span key={tIdx} className="inline-flex items-end">{punctMarks}</span>;
                         }
                         const isPicked =
                           selectedToken?.hanzi === tok.hanzi &&
                           selectedToken?.pinyin === tok.pinyin;
                         return (
+                          <span key={tIdx} className="inline-flex items-end">
                           <button
-                            key={tIdx}
                             type="button"
                             onClick={() => {
                               setSelectedToken(tok);
@@ -605,6 +610,8 @@ export default function ReadingAndExam({
                               {tok.hanzi}
                             </span>
                           </button>
+                          {punctMarks}
+                          </span>
                         );
                       })}
                     </div>

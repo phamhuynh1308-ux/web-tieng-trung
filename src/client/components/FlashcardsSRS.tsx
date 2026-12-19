@@ -40,7 +40,7 @@ import type {
   VocabCard,
 } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
-import { useAutoSpeak, useShowPinyin } from "../lib/useLearnerPrefs";
+import { useAutoSpeak } from "../lib/useLearnerPrefs";
 import { fsrsNext } from "../../shared/fsrs";
 import {
   NEW_CAP_OPTIONS,
@@ -56,6 +56,10 @@ import {
 import { savedToCard } from "../lib/savedWords";
 import FlashcardPronunciationWidget from "./FlashcardPronunciationWidget";
 import FontScaleButton from "./FontScaleButton";
+import { EXTRA_VOCAB_PACKS } from "../../shared/vocabExtraPacks";
+
+/** Bộ chủ đề + hai bộ từ mở rộng (ngoài đề cương thi 2025). */
+const PACKS = [...THEMATIC_VOCAB_PACKS, ...EXTRA_VOCAB_PACKS];
 
 interface FlashcardsSRSProps {
   globalHskLevel?: 0 | 1 | 2 | 3 | 4;
@@ -176,7 +180,24 @@ export default function FlashcardsSRS({
   const [packStudyIndex, setPackStudyIndex] = useState(0);
   const [packStudyFlipped, setPackStudyFlipped] = useState(false);
   const [packStudyDone, setPackStudyDone] = useState(false);
-  const [showPinyinFront, setShowPinyinFront] = useShowPinyin();
+  // Mặt trước mặc định ẩn pinyin để luyện nhớ cách đọc; lựa chọn riêng của màn Ôn thẻ, được nhớ lại.
+  const [showPinyinFront, setShowPinyinFrontState] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("hanngu_flash_front_pinyin") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setShowPinyinFront = (v: boolean | ((prev: boolean) => boolean)) =>
+    setShowPinyinFrontState((prev) => {
+      const next = typeof v === "function" ? v(prev) : v;
+      try {
+        localStorage.setItem("hanngu_flash_front_pinyin", next ? "1" : "0");
+      } catch {
+        /* bỏ qua khi trình duyệt chặn lưu */
+      }
+      return next;
+    });
   const [autoAudio, setAutoAudio] = useAutoSpeak();
   const toggleAutoAudio = () => setAutoAudio();
   const prevSrsCardIdRef = useRef<string | null>(null);
@@ -190,12 +211,12 @@ export default function FlashcardsSRS({
   const [nowTs, setNowTs] = useState(() => Date.now());
 
   const totalThematicCount = useMemo(
-    () => THEMATIC_VOCAB_PACKS.reduce((sum, p) => sum + p.cards.length, 0),
+    () => PACKS.reduce((sum, p) => sum + p.cards.length, 0),
     []
   );
 
   const allSearchableCards = useMemo<VocabCard[]>(
-    () => [...VOCAB_CARDS, ...THEMATIC_VOCAB_PACKS.flatMap((p) => p.cards)],
+    () => [...VOCAB_CARDS, ...PACKS.flatMap((p) => p.cards)],
     []
   );
 
@@ -367,7 +388,7 @@ export default function FlashcardsSRS({
   }, [dictionaryResults, safePage]);
 
   const activePack = activePackId
-    ? THEMATIC_VOCAB_PACKS.find((p) => p.id === activePackId) ?? null
+    ? PACKS.find((p) => p.id === activePackId) ?? null
     : null;
 
   // Auto-play Mandarin pronunciation whenever switching to a new HSK Flashcard
@@ -389,6 +410,8 @@ export default function FlashcardsSRS({
   }, [mode, packStudyMode, packStudyDone, activePack?.id, packStudyIndex, autoAudio]);
 
   const handleRateRef = useRef<(rating: SRSRating) => void>(() => undefined);
+  const flippedRef = useRef(false);
+  flippedRef.current = flipped;
 
   useEffect(() => {
     if (mode !== "srs") return;
@@ -397,7 +420,7 @@ export default function FlashcardsSRS({
       if (!e.ctrlKey && !e.metaKey && !e.altKey && tag !== "INPUT" && tag !== "SELECT" && tag !== "TEXTAREA") {
         const map: Record<string, SRSRating> = { "1": "again", "2": "hard", "3": "good", "4": "easy" };
         const r = map[e.key];
-        if (r) {
+        if (r && flippedRef.current) {
           handleRateRef.current(r);
           return;
         }
@@ -464,7 +487,7 @@ export default function FlashcardsSRS({
         <div className="grid grid-cols-3 gap-1 rounded-2xl border border-black/10 bg-white p-1 sm:flex sm:items-center">
           {[
             { id: "srs" as const, shortLabel: "Thẻ lật", label: `Thẻ lật (${reviewDeck.length})`, icon: RotateCw },
-            { id: "thematic" as const, shortLabel: `Chủ đề (${THEMATIC_VOCAB_PACKS.length})`, label: `Chủ đề (${THEMATIC_VOCAB_PACKS.length})`, icon: Compass },
+            { id: "thematic" as const, shortLabel: `Chủ đề (${PACKS.length})`, label: `Chủ đề (${PACKS.length})`, icon: Compass },
             { id: "dict" as const, shortLabel: "Tra từ", label: `Tra từ (${VOCAB_CARDS.length})`, icon: BookOpen },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -871,7 +894,7 @@ export default function FlashcardsSRS({
                           aria-pressed={showPinyinFront}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setShowPinyinFront();
+                            setShowPinyinFront((v) => !v);
                           }}
                           className="inline-flex h-8 items-center gap-1 rounded-full border border-black/10 bg-[#FAF8F4] px-2 text-[11px] font-bold text-[#464D59] transition hover:text-[#181A1F]"
                           aria-label={showPinyinFront ? "Ẩn Pinyin mặt trước" : "Hiện Pinyin mặt trước"}
@@ -1005,7 +1028,16 @@ export default function FlashcardsSRS({
                 </div>
               </div>
 
-              {/* 4 mức chấm: mỗi nút hiện luôn khoảng nhắc lại tiếp theo (phím tắt 1-4 trên máy tính) */}
+              {/* Chưa lật thẻ thì chưa chấm: nhớ lại trước, xem đáp án rồi mới chọn mức nhớ (kiểu Anki). */}
+              {!flipped ? (
+                <button
+                  type="button"
+                  onClick={() => setFlipped(true)}
+                  className="sticky bottom-[calc(var(--mobile-nav-h,72px)+8px)] z-20 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-3xl bg-[#181A1F] text-base font-extrabold text-white shadow-[0_6px_24px_rgba(24,26,31,0.18)] lg:static"
+                >
+                  Lật thẻ xem đáp án
+                </button>
+              ) : (
               <div
                 className="sticky bottom-[calc(var(--mobile-nav-h,72px)+8px)] z-20 grid grid-cols-4 gap-2 rounded-3xl bg-white/85 p-1.5 shadow-[0_6px_24px_rgba(24,26,31,0.12)] backdrop-blur-md lg:static lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none"
                 role="group"
@@ -1034,6 +1066,7 @@ export default function FlashcardsSRS({
                   );
                 })}
               </div>
+              )}
             </>
           )}
 
@@ -1307,12 +1340,12 @@ export default function FlashcardsSRS({
                     type="search"
                     value={packSearch}
                     onChange={(e) => setPackSearch(e.target.value)}
-                    placeholder={`Tìm trong ${THEMATIC_VOCAB_PACKS.length} chủ đề (VD: du lịch, ẩm thực, công sở, sức khỏe...)`}
+                    placeholder={`Tìm trong ${PACKS.length} chủ đề (VD: du lịch, ẩm thực, công sở, sức khỏe...)`}
                     className="w-full bg-transparent text-sm font-medium text-[#181A1F] outline-none placeholder:text-[#5A616E]"
                   />
                 </div>
                 <span className="rounded-full bg-[#EEF2FF] px-3 py-1.5 text-xs font-extrabold text-[#3730A3]">
-                  {THEMATIC_VOCAB_PACKS.length} chủ đề · {totalThematicCount} từ
+                  {PACKS.length} chủ đề · {totalThematicCount} từ
                 </span>
                 <div className="flex shrink-0 items-center gap-1.5">
             {showAutoAudioToggle && (
@@ -1341,7 +1374,7 @@ export default function FlashcardsSRS({
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {THEMATIC_VOCAB_PACKS.filter((pack) => {
+                {PACKS.filter((pack) => {
                   const q = stripDiacritics(packSearch.trim());
                   if (!q) return true;
                   return (

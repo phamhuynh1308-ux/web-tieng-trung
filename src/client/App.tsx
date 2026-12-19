@@ -72,18 +72,19 @@ import {
   updateUserProfileGoal,
   type ActivityPayload,
 } from "./lib/authApi";
-import FlashcardsSRS from "./components/FlashcardsSRS";
+const FlashcardsSRS = lazy(() => import("./components/FlashcardsSRS"));
 import { initFontScales } from "./components/FontScaleButton";
-import HskRoadmapBar from "./components/HskRoadmapBar";
 import PwaInstallAndStatus from "./components/PwaInstallAndStatus";
 import DailyReminderToggle from "./components/DailyReminderToggle";
+import WeeklyBoard from "./components/WeeklyBoard";
+import FriendRooms from "./components/FriendRooms";
 import { track } from "./lib/analytics";
 import { mergeProgress, progressEquals } from "../shared/mergeProgress";
 import { buyFreeze, effectiveStreak, markStudied, publishReminderSummary, rollDay, streakAtRisk } from "./lib/habit";
 import { forecastMemory } from "../shared/fsrs";
 import { haptic, withViewTransition } from "./lib/ui";
 import LevelSheet from "./components/LevelSheet";
-import { LEVEL_META } from "./components/HskRoadmapBar";
+import { LEVEL_META } from "./lib/levelMeta";
 
 const PathHome = lazy(() => import("./components/PathHome"));
 const LessonSession = lazy(() => import("./components/LessonSession"));
@@ -192,8 +193,8 @@ interface NavGroup {
 }
 
 const NAV_GROUPS: NavGroup[] = [
-  { id: "learn", label: "Học", icon: MapIcon, tabs: ["path", "grammar", "read", "write"] },
-  { id: "play", label: "Chơi", icon: Gamepad2, tabs: ["games"] },
+  { id: "learn", label: "Học", icon: MapIcon, tabs: ["path"] },
+  { id: "play", label: "Luyện", icon: Gamepad2, tabs: ["games", "grammar", "read", "write"] },
   { id: "speak", label: "Nói", icon: Mic, tabs: ["speak", "tones", "roleplay"] },
   { id: "review", label: "Ôn", icon: Layers, tabs: ["flashcards"] },
   { id: "me", label: "Tôi", icon: User, tabs: ["dashboard"] },
@@ -207,6 +208,10 @@ const DAILY_REVIEW_HINT = DAILY_REVIEW_WORDS;
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>("path");
   const [speakMode, setSpeakMode] = useState<SpeakStudioMode>("sentences");
+  const [grammarFocus, setGrammarFocus] = useState<string | null>(null);
+  useEffect(() => {
+    if (activeTab !== "grammar") setGrammarFocus(null);
+  }, [activeTab]);
   const [progress, setProgress] = useState<UserProgress>(() => loadProgress());
   const progressRef = useRef<UserProgress>(progress);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
@@ -529,7 +534,8 @@ export default function App() {
     }
   };
 
-  const activeHskLevel: 0 | 1 | 2 | 3 | 4 = progress.activeHskLevel ?? 0;
+  // Chưa chọn cấp riêng thì các phòng luyện đi theo cấp của lộ trình (không mặc định "Tất cả").
+  const activeHskLevel: 0 | 1 | 2 | 3 | 4 = progress.activeHskLevel ?? progress.pathLevel ?? 1;
 
   const handleChangeGlobalHskLevel = (lvl: 0 | 1 | 2 | 3 | 4) => {
     updateProgress(
@@ -1105,6 +1111,7 @@ export default function App() {
         onRate: handleRateCard,
         onClose: close,
         xpReward: (progress.pathDoneIds ?? []).includes(lesson.id) ? 10 : 30,
+        hideListenPinyin: lesson.number >= 5,
         onFinish: () => {
           track("lesson_complete", { hsk: lesson.hsk, n: lesson.number });
           updateProgress(
@@ -1486,18 +1493,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Global Focused HSK Roadmap Bar (1-tap lock HSK 1/2/3 across every tab + live progress %) */}
-      {activeTab !== "path" && (
-        <div className="hidden lg:block lg:pl-56">
-          <HskRoadmapBar
-            activeHskLevel={activeHskLevel}
-            progress={progress}
-            onChangeHskLevel={handleChangeGlobalHskLevel}
-            onNavigateTab={setActiveTab}
-          />
-        </div>
-      )}
-
       {/* Centralized Polite Live Region Toast */}
       <div
         aria-live="polite"
@@ -1538,7 +1533,13 @@ export default function App() {
             })}
           </div>
         )}
-        {activeTab === "dashboard" && <DailyReminderToggle />}
+        {activeTab === "dashboard" && (
+          <div className="mb-4 grid gap-4 lg:grid-cols-3">
+            <DailyReminderToggle />
+            <WeeklyBoard onOpenAuth={() => setAuthModalMode("login")} />
+            <FriendRooms onOpenAuth={() => setAuthModalMode("login")} />
+          </div>
+        )}
         <Suspense
           fallback={
             <div className="space-y-3" role="status" aria-label="Đang tải">
@@ -1567,6 +1568,10 @@ export default function App() {
               onOpenAuth={() => setAuthModalMode("login")}
               onBuyFreeze={handleBuyFreeze}
               onEditGoal={() => setGoalSheet("edit")}
+              onOpenGrammar={(id) => {
+                setGrammarFocus(id);
+                setActiveTab("grammar");
+              }}
               onStartLevelExam={(lvl) => {
                 setExamRequest(lvl);
                 setActiveTab("read");
@@ -1624,6 +1629,7 @@ export default function App() {
               onUpdateGrammarProgress={handleUpdateGrammarProgress}
               onExerciseCorrect={handleGrammarCorrect}
               onRecordMistake={handleRecordMistake}
+              focusPointId={grammarFocus}
             />
           )}
           {activeTab === "games" && (
@@ -1763,7 +1769,7 @@ export default function App() {
             <strong className="font-semibold text-[#181A1F]">HánNgữ Speak (汉语说)</strong> ·
             Tự học tiếng Trung HSK 1–3 &amp; Chấm phát âm chuẩn thanh điệu
           </p>
-          <p>Tự động lưu lộ trình trên Cloudflare D1 · Đồng kiến tạo cùng Qwen 3.5 9B</p>
+          <p>Tiến độ được lưu tự động khi bạn đăng nhập</p>
         </div>
       </footer>
 

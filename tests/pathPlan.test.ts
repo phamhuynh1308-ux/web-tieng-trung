@@ -33,10 +33,15 @@ describe("tên bài theo nội dung", () => {
       expect(titles.some((t) => /phần \d/.test(t))).toBe(false);
     }
   });
-  it("chủ đề lặp lại thì tên có kèm từ tiêu biểu", () => {
-    const repeated = PATH[1].flatMap((s) => s.lessons).filter((l) => l.title.startsWith("Học tập"));
-    expect(repeated.length).toBeGreaterThan(1);
-    expect(repeated.every((l) => l.title.includes(":"))).toBe(true);
+  it("tên bài = chủ đề của Unit kèm từ tiêu biểu", () => {
+    for (const hsk of [1, 2, 3, 4] as const) {
+      for (const stage of PATH[hsk]) {
+        for (const lesson of stage.lessons) {
+          expect(lesson.title.startsWith(stage.title)).toBe(true);
+          expect(lesson.title.includes(":")).toBe(true);
+        }
+      }
+    }
   });
   it("shortMeaning lấy nghĩa đầu và không cắt giữa chữ", () => {
     expect(shortMeaning({ vietnamese: "Sách, quyển sách" } as never)).toBe("sách");
@@ -67,17 +72,19 @@ describe("bài Ôn tập giữa các bài", () => {
     expect(getReviewById("rv-khong-co")).toBeUndefined();
   });
   it("chọn từ ôn: từ đến hạn trước, rồi từ chưa nhớ, tối đa REVIEW_WORDS, không trùng", () => {
-    const rv = reviewsOfStage(PATH[1][0])[0];
+    const stage = PATH[1].find((st) => reviewsOfStage(st).length > 0)!;
+    const rv = reviewsOfStage(stage)[0];
     const ids = rv.lessonIds.flatMap((id) => allLessons.find((l) => l.id === id)!.cardIds);
     const srs: Record<string, SRSCardState> = {};
     ids.forEach((id) => (srs[id] = state(id)));
     srs[ids[7]] = state(ids[7], { nextReview: Date.now() - 1000 });
-    srs[ids[20]] = state(ids[20], { repetitions: 0, interval: 0, nextReview: Date.now() + 1000 });
+    expect(ids.length).toBeGreaterThan(REVIEW_WORDS);
+    srs[ids[15]] = state(ids[15], { repetitions: 0, interval: 0, nextReview: Date.now() + 1000 });
     const picked = pickReviewCardIds(rv, srs);
     expect(picked).toHaveLength(REVIEW_WORDS);
     expect(new Set(picked).size).toBe(picked.length);
     expect(picked[0]).toBe(ids[7]);
-    expect(picked[1]).toBe(ids[20]);
+    expect(picked[1]).toBe(ids[15]);
   });
 });
 

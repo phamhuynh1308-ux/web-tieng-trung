@@ -164,7 +164,7 @@ export default function AuthModal({
                 Tài Khoản Học Viên · HánNgữ Speak
               </h2>
               <p className="text-[11px] text-[#5A616E]">
-                Lưu riêng lộ trình, nhật ký học &amp; bảng xếp hạng trên Cloudflare D1
+                Lưu tiến độ, học tiếp trên mọi thiết bị và vào bảng xếp hạng
               </p>
             </div>
           </div>

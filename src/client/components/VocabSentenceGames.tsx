@@ -1,3 +1,4 @@
+import { alignPinyin } from "../lib/pinyinAlign";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Delete, Lightbulb, Volume2, XCircle } from "lucide-react";
 import type { VocabCard } from "../../shared/types";
@@ -353,7 +354,7 @@ function DictationGame({ pool, getCardStatus, onCorrect, onWrong }: VocabSentenc
     }
   };
 
-  const firstLetters = round.card.pinyin.split(/\s+/).map((s) => s.charAt(0)).join(" ");
+  const firstLetters = (alignPinyin(round.card.hanzi, round.card.pinyin) ?? round.card.pinyin.split(/\s+/)).map((s) => s.charAt(0)).join(" ");
 
   return (
     <div className="studio-card flex min-h-[60dvh] flex-col items-center gap-4 rounded-3xl p-4 sm:p-6">

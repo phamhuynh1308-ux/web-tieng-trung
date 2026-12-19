@@ -6,7 +6,7 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { VOCAB_CARDS } from "../../shared/curriculum";
+import { findAnyCard } from "../../shared/curriculum";
 import type { AppTab, ToneNumber, UserProgress, WeakSpotItem } from "../../shared/types";
 import { speakChinese } from "../lib/speechEngine";
 import Mascot from "./Mascot";
@@ -54,7 +54,7 @@ export default function WeakSpotModal({
   // Also surface SRS cards last rated "again"
   const srsHardCards = Object.values(progress.srs)
     .filter((s) => s.lastRating === "again")
-    .map((s) => VOCAB_CARDS.find((c) => c.id === s.cardId))
+    .map((s) => findAnyCard(s.cardId))
     .filter((c): c is NonNullable<typeof c> => Boolean(c));
 
   // Detect weakest tone

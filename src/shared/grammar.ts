@@ -1,3 +1,4 @@
+import { HSK2025_GRAMMAR_POINTS } from "./grammar2025";
 import type { GrammarPoint } from "./types";
 import {
   EXTRA_GRAMMAR_POINTS,
@@ -551,6 +552,7 @@ export const GRAMMAR_POINTS: GrammarPoint[] = [
   ...EXTRA_GRAMMAR_POINTS,
   ...NEW_V8_GRAMMAR_POINTS,
   ...HSK4_GRAMMAR_POINTS,
+  ...HSK2025_GRAMMAR_POINTS,
 ]
   .map((point) => {
     const extra = EXTRA_EXAMPLES_MAP[point.id];

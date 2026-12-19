@@ -7,6 +7,7 @@ import type {
   ToneNumber,
 } from "../../shared/types";
 import { VOCAB_CARDS } from "../../shared/curriculum";
+import { alignPinyin } from "./pinyinAlign";
 import { NEURAL_AUDIO_KEYS } from "../../shared/audioManifest";
 
 export type VoiceGender = "female" | "male";
@@ -290,7 +291,7 @@ function getCharPinyinLookup(): Map<string, { base: string; tone: ToneNumber }[]
 
   for (const card of VOCAB_CARDS) {
     const chars = Array.from(card.hanzi);
-    const pyParts = card.pinyin.trim().split(/\s+/).filter(Boolean);
+    const pyParts = alignPinyin(card.hanzi, card.pinyin) ?? card.pinyin.trim().split(/\s+/).filter(Boolean);
     if (chars.length === pyParts.length) {
       for (let i = 0; i < chars.length; i++) {
         addEntry(chars[i], pyParts[i], card.tones[i]);

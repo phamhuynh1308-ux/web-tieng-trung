@@ -13,6 +13,8 @@ import { useCountUp } from "../lib/useCountUp";
 import Confetti from "./Confetti";
 import FontScaleButton from "./FontScaleButton";
 import Mascot from "./Mascot";
+import { MatchPairs, OrderSentence, QuickCheck } from "./LessonExtras";
+import { checkTypedPinyin, joinedPinyin, sentenceTiles, toneVariants, type QuestionKind } from "../lib/lessonQuestions";
 
 export type SessionMode = "lesson" | "boss";
 /** Kiểu phiên: kiểm tra chặng, ôn tập giữa các bài, hoặc thử thách Huyền thoại (khó hơn, không gợi ý). */
@@ -41,15 +43,30 @@ interface LessonSessionProps {
   onClose: () => void;
   /** XP sẽ nhận khi hoàn thành (hiện ở màn kết quả). */
   xpReward?: number;
+  /** Ẩn pinyin dưới đáp án ở câu nghe (từ bài 5 trở đi), để câu nghe luyện tai chứ không phải so pinyin. */
+  hideListenPinyin?: boolean;
 }
 
 type StepId = "warmup" | "learn" | "play" | "wrap" | "done";
 
 interface Question {
   card: VocabCard;
-  kind: "listen" | "meaning";
+  kind: QuestionKind;
   options: VocabCard[];
 }
+
+/** Thứ tự xoay vòng các dạng câu hỏi trong phần "Chơi để nhớ". */
+const KIND_CYCLE: QuestionKind[] = ["listen", "meaning", "reverse", "tone", "pinyin", "type"];
+
+const KIND_LABEL: Record<QuestionKind, string> = {
+  listen: "Luyện: Nghe",
+  meaning: "Luyện: Nghĩa",
+  reverse: "Luyện: Nhận chữ",
+  tone: "Luyện: Thanh điệu",
+  pinyin: "Luyện: Cách đọc",
+  type: "Luyện: Gõ pinyin",
+  dictate: "Luyện: Nghe và gõ",
+};
 
 interface ClozeQuestion {
   card: VocabCard;
@@ -76,11 +93,39 @@ function pickDistractors(card: VocabCard, pool: VocabCard[], count: number): Voc
 }
 
 function buildQuestion(card: VocabCard, kind: Question["kind"], pool: VocabCard[], extra = 0): Question {
+  if (kind === "tone") {
+    const variants = toneVariants(card, 3);
+    if (variants.length >= 2) {
+      const right = { ...card, pinyin: joinedPinyin(card) };
+      const wrong = variants.map((p, i) => ({ ...card, id: `${card.id}#t${i}`, pinyin: p }));
+      return { card, kind, options: shuffle([right, ...wrong]) };
+    }
+    kind = "meaning";
+  }
+  if (kind === "type" || kind === "dictate") {
+    return { card, kind, options: [] };
+  }
+  if (kind === "pinyin") {
+    const others = pickDistractors(card, pool, 12).filter((c) => c.pinyin !== card.pinyin);
+    const seen = new Set<string>([card.pinyin]);
+    const picked = others.filter((c) => !seen.has(c.pinyin) && (seen.add(c.pinyin), true)).slice(0, 3 + extra);
+    return { card, kind, options: shuffle([card, ...picked]) };
+  }
   return {
     card,
     kind,
     options: shuffle([card, ...pickDistractors(card, pool, 3 + extra)]),
   };
+}
+
+/** Chọn một câu ví dụ trong bài để xếp lại (3–7 mảnh). */
+function pickOrderItem(cards: VocabCard[], pool: VocabCard[]): { card: VocabCard; tiles: string[] } | null {
+  const dict = new Set([...pool, ...cards].map((c) => c.hanzi));
+  for (const card of shuffle(cards)) {
+    const tiles = sentenceTiles(card.exampleHanzi, card.hanzi, dict);
+    if (tiles) return { card, tiles };
+  }
+  return null;
 }
 
 function buildClozeQuestions(cards: VocabCard[]): ClozeQuestion[] {
@@ -181,6 +226,7 @@ export default function LessonSession({
   onFinish,
   onClose,
   xpReward = 0,
+  hideListenPinyin = false,
 }: LessonSessionProps) {
   // Chụp danh sách ôn lại ngay khi vào bài. Nếu tính lại theo thẻ "đến hạn" hiện tại thì sau mỗi lần chấm,
   // thẻ vừa nhớ rời khỏi danh sách: thẻ bị nhảy cách quãng, và khi còn ít thẻ đến hạn màn hình sẽ trống, kẹt ở bước Khởi động.
@@ -191,15 +237,24 @@ export default function LessonSession({
   // Chụp một lần: `cards` là mảng mới ở mỗi lần App vẽ lại, nếu dùng useMemo thì câu hỏi và đáp án sẽ bị xáo lại giữa chừng.
   const [clozeQuestions] = useState<ClozeQuestion[]>(() => (mode === "lesson" ? buildClozeQuestions(cards) : []));
 
+  // Bài học thường và bài ôn không có "trượt": câu sai quay lại cuối lượt đến khi đúng.
+  const noFail = mode === "lesson" || variant === "review";
+  const [orderItem] = useState(() => (mode === "lesson" ? pickOrderItem(cards, pool) : null));
+  const hasMatch = mode === "lesson" && cards.length >= 3;
+  const [wrapPhase, setWrapPhase] = useState<"match" | "cloze" | "order">(
+    hasMatch ? "match" : clozeQuestions.length > 0 ? "cloze" : "order"
+  );
+  const hasWrap = hasMatch || clozeQuestions.length > 0 || !!orderItem;
+
   const stepOrder = useMemo<StepId[]>(() => {
     const steps: StepId[] = [];
     if (warmupCards.length > 0) steps.push("warmup");
     if (mode === "lesson") steps.push("learn");
     steps.push("play");
-    if (clozeQuestions.length > 0) steps.push("wrap");
+    if (hasWrap) steps.push("wrap");
     steps.push("done");
     return steps;
-  }, [mode, warmupCards.length, clozeQuestions.length]);
+  }, [mode, warmupCards.length, hasWrap]);
 
   const [stepIndex, setStepIndex] = useState(0);
   const step = stepOrder[stepIndex];
@@ -211,11 +266,25 @@ export default function LessonSession({
 
   // ---- learn ----
   const [learnIndex, setLearnIndex] = useState(0);
+  // Học theo cụm 3 từ: hết mỗi cụm có một lượt kiểm tra nhanh trước khi sang cụm sau.
+  const [checkChunk, setCheckChunk] = useState<VocabCard[] | null>(null);
+  const CHUNK = 3;
+  const chunkEnds = (i: number) => cards.length > CHUNK && ((i + 1) % CHUNK === 0 || i + 1 === cards.length);
+  const advanceLearn = () => {
+    if (chunkEnds(learnIndex) && !checkChunk) {
+      setCheckChunk(cards.slice(Math.floor(learnIndex / CHUNK) * CHUNK, learnIndex + 1));
+      return;
+    }
+    setCheckChunk(null);
+    if (learnIndex + 1 < cards.length) setLearnIndex((i) => i + 1);
+    else goNext();
+  };
 
   // ---- play ----
   const [queue, setQueue] = useState<Question[]>(() =>
     shuffle(cards).map((card, i) => {
-      const kind: Question["kind"] = i % 2 === 0 ? "listen" : "meaning";
+      let kind: Question["kind"] = KIND_CYCLE[i % KIND_CYCLE.length];
+      if (kind === "type" && hideListenPinyin) kind = "dictate";
       return buildQuestion(card, kind, pool, variant === "legend" ? (kind === "listen" ? 2 : 1) : 0);
     })
   );
@@ -240,7 +309,7 @@ export default function LessonSession({
   const showPinyin = legend ? false : showPinyinPref;
 
   const needed = Math.ceil(cards.length * (legend ? LEGEND_PASS_RATIO : LESSON_PASS_RATIO));
-  const passed = knownIds.length >= needed;
+  const passed = noFail ? knownIds.length >= cards.length || step === "done" : knownIds.length >= needed;
   const reportedRef = useRef(false);
 
   useEffect(
@@ -252,7 +321,7 @@ export default function LessonSession({
 
   // Phát âm tự động ở câu "nghe chọn chữ".
   useEffect(() => {
-    if (step === "play" && current?.kind === "listen" && picked === null) {
+    if (step === "play" && (current?.kind === "listen" || current?.kind === "tone") && picked === null) {
       void speakChinese(current.card.hanzi, 0.9);
     }
   }, [step, current, picked]);
@@ -266,23 +335,16 @@ export default function LessonSession({
     }
   }, [step, passed]);
 
-  const finishPlay = useCallback(
-    (missed: string[], didRetry: boolean) => {
-      if (mode === "lesson" && missed.length > 0 && !didRetry) {
-        const retryCards = cards.filter((c) => missed.includes(c.id));
-        const retryQueue = shuffle(retryCards).map((card, i) =>
-          buildQuestion(card, i % 2 === 0 ? "meaning" : "listen", pool, extraFor(i % 2 === 0 ? "meaning" : "listen"))
-        );
-        setQueue(retryQueue);
-        setQIndex(0);
-        setMissedIds([]);
-        setRetryDone(true);
-        return;
-      }
-      goNext();
-    },
-    [mode, cards, pool, goNext, legend]
-  );
+  // Bài học/ôn: câu sai đã được xếp lại vào cuối lượt nên hết hàng đợi là xong. Kiểm tra chặng/Huyền thoại: chấm theo ngưỡng.
+  const finishPlay = useCallback(() => goNext(), [goNext]);
+
+  const [typed, setTyped] = useState("");
+  const submitTyped = () => {
+    if (!current || picked !== null) return;
+    const ok = checkTypedPinyin(typed, current.card);
+    setTyped("");
+    answer(ok ? current.card : { ...current.card, id: `${current.card.id}#wrong` });
+  };
 
   const answer = (option: VocabCard) => {
     if (!current || picked !== null) return;
@@ -300,16 +362,21 @@ export default function LessonSession({
       if (!retryDone && !missedIds.includes(id)) {
         setFirstTryIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
       }
-      advanceTimer.current = window.setTimeout(() => nextQuestion(missedIds), 1300);
+      advanceTimer.current = window.setTimeout(() => nextQuestion(), 1300);
     } else {
       playSfxWrong();
       setCombo(0);
       onRate(id, "again");
       setMissedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      if (noFail) {
+        // Câu sai quay lại cuối lượt, đổi sang dạng khác để không học vẹt vị trí đáp án.
+        const alt: Question["kind"] = current.kind === "meaning" ? "reverse" : "meaning";
+        setQueue((q) => [...q, buildQuestion(current.card, alt, pool, extraFor(alt))]);
+      }
     }
   };
 
-  const nextQuestion = (missed: string[]) => {
+  const nextQuestion = () => {
     if (advanceTimer.current) {
       window.clearTimeout(advanceTimer.current);
       advanceTimer.current = undefined;
@@ -318,7 +385,7 @@ export default function LessonSession({
     if (qIndex + 1 < queue.length) {
       setQIndex((i) => i + 1);
     } else {
-      finishPlay(missed, retryDone);
+      finishPlay();
     }
   };
 
@@ -338,6 +405,12 @@ export default function LessonSession({
   const nextCloze = () => {
     setClozePicked(null);
     if (clozeIndex + 1 < clozeQuestions.length) setClozeIndex((i) => i + 1);
+    else if (orderItem) setWrapPhase("order");
+    else goNext();
+  };
+  const afterMatch = () => {
+    if (clozeQuestions.length > 0) setWrapPhase("cloze");
+    else if (orderItem) setWrapPhase("order");
     else goNext();
   };
 
@@ -370,8 +443,16 @@ export default function LessonSession({
         return cards.length ? learnIndex / cards.length : 1;
       case "play":
         return queue.length ? (qIndex + (current && picked === current.card.id ? 1 : 0)) / queue.length : 1;
-      case "wrap":
-        return clozeQuestions.length ? (clozeIndex + (clozePicked !== null ? 1 : 0)) / clozeQuestions.length : 1;
+      case "wrap": {
+        const parts = (hasMatch ? 1 : 0) + clozeQuestions.length + (orderItem ? 1 : 0);
+        const doneParts =
+          wrapPhase === "match"
+            ? 0
+            : wrapPhase === "cloze"
+              ? (hasMatch ? 1 : 0) + clozeIndex + (clozePicked !== null ? 1 : 0)
+              : parts - 1;
+        return parts ? doneParts / parts : 1;
+      }
       default:
         return 0;
     }
@@ -382,7 +463,7 @@ export default function LessonSession({
   const playSheet = step === "play" && current && picked !== null ? (picked === current.card.id ? "right" : "wrong") : null;
   const clozePinyin = clozeQuestions[clozeIndex] ? maskPinyin(clozeQuestions[clozeIndex].card.examplePinyin, clozeQuestions[clozeIndex].card.pinyin) : null;
   const clozeSheet =
-    step === "wrap" && clozeQuestions[clozeIndex] && clozePicked !== null
+    step === "wrap" && wrapPhase === "cloze" && clozeQuestions[clozeIndex] && clozePicked !== null
       ? clozePicked === clozeQuestions[clozeIndex].card.id
         ? "right"
         : "wrong"
@@ -534,7 +615,11 @@ export default function LessonSession({
             </section>
           )}
 
-          {step === "learn" && cards[learnIndex] && (
+          {step === "learn" && checkChunk && (
+            <QuickCheck key={`qc-${learnIndex}`} cards={checkChunk} pool={cards} onDone={advanceLearn} />
+          )}
+
+          {step === "learn" && !checkChunk && cards[learnIndex] && (
             <section className="flex flex-1 flex-col justify-center gap-4">
               <p className="text-center text-sm font-bold text-[#5A616E]">
                 Từ mới {learnIndex + 1}/{cards.length}
@@ -582,13 +667,10 @@ export default function LessonSession({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (learnIndex + 1 < cards.length) setLearnIndex((i) => i + 1);
-                  else goNext();
-                }}
+                onClick={advanceLearn}
                 className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-[#4F46E5] text-base font-extrabold text-white"
               >
-                {learnIndex + 1 < cards.length ? "Từ tiếp theo" : "Sang phần chơi để nhớ"}
+                {chunkEnds(learnIndex) ? "Kiểm tra nhanh" : learnIndex + 1 < cards.length ? "Từ tiếp theo" : "Sang phần chơi để nhớ"}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </section>
@@ -600,10 +682,9 @@ export default function LessonSession({
                 <span>
                   Câu {qIndex + 1}/{queue.length}
                   {retryDone && mode === "lesson" ? " · luyện lại từ sai" : ""}
+                  {noFail && qIndex >= cards.length ? " · làm lại câu sai" : ""}
                 </span>
-                <span className="rounded-full bg-[#CFFAFE] px-3 py-1 text-[#0E7490]">
-                  {current.kind === "listen" ? "Luyện: Nghe" : "Luyện: Nghĩa"}
-                </span>
+                <span className="rounded-full bg-[#CFFAFE] px-3 py-1 text-[#0E7490]">{KIND_LABEL[current.kind]}</span>
               </div>
               <div className="flex items-center justify-end gap-2">
                 <AutoSpeakSwitch />
@@ -626,6 +707,47 @@ export default function LessonSession({
                     <Volume2 className="h-10 w-10" aria-hidden="true" />
                   </button>
                 </div>
+              ) : current.kind === "reverse" ? (
+                <div className="flex flex-col items-center gap-2 py-3">
+                  <p className="text-sm font-bold text-[#5A616E]">Chọn chữ Hán có nghĩa:</p>
+                  <p className="vi-text text-center text-2xl font-extrabold text-[#181A1F]">{current.card.vietnamese}</p>
+                </div>
+              ) : current.kind === "tone" ? (
+                <div className="flex flex-col items-center gap-1 py-1">
+                  <p className="text-sm font-bold text-[#5A616E]">Nghe và chọn đúng thanh điệu</p>
+                  <WordFace card={current.card} />
+                  <button
+                    type="button"
+                    onClick={() => void speakChinese(current.card.hanzi, 0.8)}
+                    aria-label="Nghe lại"
+                    className="mt-1 flex h-12 w-12 items-center justify-center rounded-full bg-[#0891B2] text-white"
+                  >
+                    <Volume2 className="h-6 w-6" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : current.kind === "type" ? (
+                <div className="flex flex-col items-center gap-1 py-1">
+                  <p className="text-sm font-bold text-[#5A616E]">Gõ pinyin của chữ này</p>
+                  <WordFace card={{ ...current.card, pinyin: "" }} />
+                  <p className="vi-text text-base font-bold text-[#4338CA]">{current.card.vietnamese}</p>
+                </div>
+              ) : current.kind === "dictate" ? (
+                <div className="flex flex-col items-center gap-2 py-3">
+                  <p className="text-sm font-bold text-[#5A616E]">Nghe và gõ pinyin</p>
+                  <button
+                    type="button"
+                    onClick={() => void speakChinese(current.card.hanzi, 0.8)}
+                    aria-label="Nghe lại"
+                    className="flex h-24 w-24 items-center justify-center rounded-full bg-[#0891B2] text-white shadow-lg"
+                  >
+                    <Volume2 className="h-10 w-10" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : current.kind === "pinyin" ? (
+                <div className="flex flex-col items-center gap-1 py-1">
+                  <p className="text-sm font-bold text-[#5A616E]">Chữ này đọc là gì?</p>
+                  <WordFace card={current.card} />
+                </div>
               ) : (
                 <div className="flex flex-col items-center gap-1 py-1">
                   <p className="text-sm font-bold text-[#5A616E]">Chữ này nghĩa là gì?</p>
@@ -634,7 +756,40 @@ export default function LessonSession({
                 </div>
               )}
 
-              <div className={`grid gap-3 ${current.kind === "listen" ? "grid-cols-2" : "grid-cols-1"}`}>
+              {(current.kind === "type" || current.kind === "dictate") && picked === null && (
+                <form
+                  className="flex flex-col gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    submitTyped();
+                  }}
+                >
+                  <input
+                    value={typed}
+                    onChange={(e) => setTyped(e.target.value)}
+                    autoFocus
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    inputMode="text"
+                    aria-label="Gõ pinyin"
+                    placeholder="ví dụ: shi4 hoặc shi"
+                    className="font-mono-code min-h-[56px] w-full rounded-2xl bg-white px-4 text-center text-2xl font-bold text-[#181A1F] ring-2 ring-[#C7D2FE] focus:ring-[#4F46E5] focus:outline-none"
+                  />
+                  <p className="text-center text-xs font-semibold text-[#5A616E]">
+                    Gõ không dấu cũng được; có số thanh (ni3) thì thanh điệu phải đúng.
+                  </p>
+                  <button
+                    type="submit"
+                    disabled={!typed.trim()}
+                    className="min-h-[56px] rounded-2xl bg-[#4F46E5] text-base font-extrabold text-white disabled:opacity-40"
+                  >
+                    Kiểm tra
+                  </button>
+                </form>
+              )}
+
+              <div className={`grid gap-3 ${current.kind === "meaning" ? "grid-cols-1" : "grid-cols-2"}`}>
                 {current.options.map((option) => {
                   const isPicked = picked === option.id;
                   const isAnswer = option.id === current.card.id;
@@ -649,13 +804,17 @@ export default function LessonSession({
                       onClick={() => answer(option)}
                       className={`min-h-[64px] rounded-2xl px-3 py-3 transition ${cls}`}
                     >
-                      {current.kind === "listen" ? (
+                      {current.kind === "listen" || current.kind === "reverse" ? (
                         <span className="block">
                           <span lang="zh-Hans" className="font-hanzi block text-3xl font-bold">
                             {option.hanzi}
                           </span>
-                          {showPinyin && <span className="font-mono-code mt-0.5 block text-base font-semibold">{option.pinyin}</span>}
+                          {current.kind === "listen" && showPinyin && !hideListenPinyin && (
+                            <span className="font-mono-code mt-0.5 block text-base font-semibold">{option.pinyin}</span>
+                          )}
                         </span>
+                      ) : current.kind === "tone" || current.kind === "pinyin" ? (
+                        <span className="font-mono-code text-xl font-bold">{option.pinyin}</span>
                       ) : (
                         <span className="vi-text text-base font-bold">{option.vietnamese}</span>
                       )}
@@ -666,7 +825,7 @@ export default function LessonSession({
 
               {playSheet && <div aria-hidden="true" className={`shrink-0 ${playSheet === "wrong" ? "h-72" : "h-44"}`} />}
               {playSheet === "right" && (
-                <FeedbackSheet kind="right" title={praise} onContinue={() => nextQuestion(missedIds)}>
+                <FeedbackSheet kind="right" title={praise} onContinue={() => nextQuestion()}>
                   <div className="flex items-center gap-3">
                     <p className="min-w-0 flex-1 text-base font-extrabold text-[#181A1F]">
                       <span lang="zh-Hans" className="font-hanzi text-2xl">{current.card.hanzi}</span>{" "}
@@ -681,7 +840,7 @@ export default function LessonSession({
                 <FeedbackSheet
                   kind="wrong"
                   title="Chưa đúng"
-                  onContinue={() => nextQuestion(missedIds)}
+                  onContinue={() => nextQuestion()}
                   extra={
                     <button
                       type="button"
@@ -716,7 +875,13 @@ export default function LessonSession({
             </section>
           )}
 
-          {step === "wrap" && clozeQuestions[clozeIndex] && (
+          {step === "wrap" && wrapPhase === "match" && <MatchPairs cards={cards} onDone={afterMatch} />}
+
+          {step === "wrap" && wrapPhase === "order" && orderItem && (
+            <OrderSentence card={orderItem.card} tiles={orderItem.tiles} onDone={() => goNext()} />
+          )}
+
+          {step === "wrap" && wrapPhase === "cloze" && clozeQuestions[clozeIndex] && (
             <section className="flex flex-1 flex-col gap-4" aria-live="polite">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-bold text-[#5A616E]">
@@ -816,10 +981,19 @@ export default function LessonSession({
                   <div className="mt-0.5 text-[11px] font-bold text-[#5A616E]">Combo cao nhất</div>
                 </div>
               </div>
+              {noFail ? (
+                <p className="text-sm font-semibold text-[#5A616E]">
+                  {missedIds.length > 0
+                    ? `${missedIds.length} từ trả lời sai đã được hẹn ôn lại sớm.`
+                    : "Không sai câu nào, quá đỉnh!"}
+                  {clozeQuestions.length > 0 ? ` · điền câu ${clozeCorrect}/${clozeQuestions.length}` : ""}
+                </p>
+              ) : (
               <p className="text-sm font-semibold text-[#5A616E]">
-                Cần nhớ {needed} từ để {variant === "review" ? "hoàn thành" : variant === "legend" ? "đạt Huyền thoại" : mode === "boss" ? "qua kiểm tra" : "qua bài"}
+                Cần nhớ {needed} từ để {variant === "legend" ? "đạt Huyền thoại" : mode === "boss" ? "qua kiểm tra" : "qua bài"}
                 {clozeQuestions.length > 0 ? ` · điền câu ${clozeCorrect}/${clozeQuestions.length}` : ""}
               </p>
+              )}
               {!passed && (
                 <p className="text-sm font-semibold text-[#5A616E]">
                   Các từ chưa nhớ đã được thêm vào Sổ lỗi để ôn lại.

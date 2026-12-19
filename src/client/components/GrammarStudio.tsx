@@ -47,6 +47,8 @@ interface GrammarStudioProps {
   ) => void;
   onExerciseCorrect: (grammarId: string, xpGain: number) => void;
   onRecordMistake?: (item: Omit<WeakSpotItem, "wrongCount" | "updatedAt">) => void;
+  /** Mở thẳng một chủ điểm (từ nút Ngữ pháp trong Unit của lộ trình). */
+  focusPointId?: string | null;
 }
 
 const CATEGORY_OPTIONS: ("Tất cả" | GrammarCategory)[] = [
@@ -76,6 +78,7 @@ export default function GrammarStudio({
   onUpdateGrammarProgress,
   onExerciseCorrect,
   onRecordMistake,
+  focusPointId,
 }: GrammarStudioProps) {
   const [studioMode, setStudioMode] = useState<"grammar" | "game" | "confusing">("grammar");
   const [hskFilter, setHskFilter] = useState<0 | 1 | 2 | 3 | 4>(globalHskLevel ?? 0);
@@ -105,6 +108,16 @@ export default function GrammarStudio({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [globalHskLevel]);
   const [studyOpen, setStudyOpen] = useState<boolean>(false);
+  useEffect(() => {
+    if (!focusPointId) return;
+    const p = GRAMMAR_POINTS.find((x) => x.id === focusPointId);
+    if (!p) return;
+    setStudioMode("grammar");
+    setHskFilter(p.hsk);
+    setCategoryFilter("Tất cả");
+    setActiveId(p.id);
+    setStudyOpen(true);
+  }, [focusPointId]);
   const [studyTab, setStudyTab] = useState<"formula" | "examples" | "practice" | "game">("formula");
   const [exampleIdx, setExampleIdx] = useState<number>(0);
   const [showAllExamples, setShowAllExamples] = useState<boolean>(false);

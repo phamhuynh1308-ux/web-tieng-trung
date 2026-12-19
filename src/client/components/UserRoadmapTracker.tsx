@@ -63,7 +63,7 @@ export default function UserRoadmapTracker({
         id="my-roadmap-tracker"
         className="studio-card rounded-3xl p-6 text-center text-xs font-semibold text-[#5A616E]"
       >
-        Đang tải hồ sơ &amp; lộ trình học viên từ Cloudflare D1…
+        Đang tải hồ sơ học viên…
       </section>
     );
   }
@@ -89,7 +89,7 @@ export default function UserRoadmapTracker({
                 )}
               </div>
               <p className="mt-0.5 text-xs leading-relaxed text-[#5A616E]">
-                Đăng ký tài khoản riêng để lưu tiến độ độc lập trên Cloudflare D1, theo dõi % hoàn thành từng giai đoạn 0→4, biểu đồ XP 7 ngày và bảng xếp hạng cộng đồng.
+                Tạo tài khoản miễn phí để lưu tiến độ, học tiếp trên máy khác và xem bảng xếp hạng.
               </p>
             </div>
           </div>
@@ -177,7 +177,7 @@ export default function UserRoadmapTracker({
                 </span>
               </div>
               <p className="text-xs text-[#5A616E]">
-                {user.email} · Đang tự động lưu nhật ký &amp; lộ trình riêng vào Cloudflare D1
+                {user.email} · Tiến độ đang được lưu tự động
               </p>
             </div>
           </div>
@@ -335,7 +335,7 @@ export default function UserRoadmapTracker({
                 Biểu Đồ XP &amp; Chuyên Cần 7 Ngày Gần Nhất
               </h3>
               <p className="text-[11px] text-[#5A616E]">
-                Tổng hợp trực tiếp từ nhật ký học tập cá nhân trên Cloudflare D1
+                Tổng hợp từ nhật ký học của bạn
               </p>
             </div>
             <span className="rounded-full bg-[#FDF3E3] px-2.5 py-1 text-[11px] font-extrabold text-[#9A5511]">

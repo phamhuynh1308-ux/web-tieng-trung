@@ -5,8 +5,10 @@
  * - Web Push notifications: Display daily Streak reminder & focus/open app on click
  */
 
-const SHELL_CACHE = "hanngu-shell-v53";
+const SHELL_CACHE = "hanngu-shell-v57";
 const AUDIO_CACHE = "hanngu-audio-v23";
+// Dữ liệu nét chữ (hanzi-writer-data trên jsDelivr): lưu lại để tập viết chạy được khi offline.
+const STROKE_CACHE = "hanngu-strokes-v1";
 const MAX_CACHED_AUDIO = 450;
 
 const PRECACHE_URLS = [
@@ -34,7 +36,7 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k !== SHELL_CACHE && k !== AUDIO_CACHE)
+            .filter((k) => k !== SHELL_CACHE && k !== AUDIO_CACHE && k !== STROKE_CACHE)
             .map((k) => caches.delete(k))
         )
       )
@@ -59,6 +61,22 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
+  if (url.hostname === "cdn.jsdelivr.net" && url.pathname.startsWith("/npm/hanzi-writer-data")) {
+    event.respondWith(
+      caches.open(STROKE_CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        try {
+          const res = await fetch(request);
+          if (res.ok) cache.put(request, res.clone());
+          return res;
+        } catch {
+          return new Response("", { status: 503, statusText: "Offline" });
+        }
+      })
+    );
+    return;
+  }
   if (url.origin !== self.location.origin) return;
 
   // 1. Audio files (/audio/*.mp3 & /api/tts?...): Cache-first for instant replay + offline audio

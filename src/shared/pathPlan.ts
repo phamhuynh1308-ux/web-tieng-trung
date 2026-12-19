@@ -1,13 +1,13 @@
 import { VOCAB_CARDS } from "./curriculum";
-import { makeTopicLabeler } from "./topics";
+import { PATH_UNITS } from "./pathUnits";
 import type { SRSCardState, VocabCard } from "./types";
 
-/** Lộ trình theo Chặng/Bài, sinh tự động từ kho từ vựng hiện có (không cần dữ liệu mới). */
-export const WORDS_PER_LESSON = 10;
+/** Lộ trình theo Unit (chặng) và bài, dựng từ kế hoạch Unit trong pathUnits.ts. */
+export const WORDS_PER_LESSON = 6;
 export const LESSONS_PER_STAGE = 10;
 /** Một bài được tính là xong khi từ đã nhớ đạt tỉ lệ này. */
 export const LESSON_PASS_RATIO = 0.8;
-export const MINUTES_PER_LESSON = 12;
+export const MINUTES_PER_LESSON = 8;
 
 export type PathHsk = 1 | 2 | 3 | 4;
 
@@ -43,19 +43,6 @@ export function getCardById(id: string): VocabCard | undefined {
   return cardById.get(id);
 }
 
-const topicOf = makeTopicLabeler(VOCAB_CARDS);
-
-function orderByTopic(cards: VocabCard[]): VocabCard[] {
-  const groups = new Map<string, VocabCard[]>();
-  for (const card of cards) {
-    const label = topicOf(card);
-    const list = groups.get(label);
-    if (list) list.push(card);
-    else groups.set(label, [card]);
-  }
-  return [...groups.values()].flat();
-}
-
 /** Nghĩa ngắn của một từ để đặt tên bài: lấy nghĩa đầu tiên, bỏ phần chú thích trong ngoặc. */
 export function shortMeaning(card: VocabCard, max = 14): string {
   const first = (card.vietnamese ?? "").split(/[,;/(（]/)[0].trim();
@@ -85,101 +72,78 @@ function sampleWords(cards: VocabCard[]): string[] {
   return out;
 }
 
-function lessonTitle(cards: VocabCard[]): { title: string; topic: string; hanzi: string } {
-  const counts = new Map<string, { n: number; first: VocabCard }>();
-  for (const card of cards) {
-    const label = topicOf(card);
-    const found = counts.get(label);
-    if (found) found.n += 1;
-    else counts.set(label, { n: 1, first: card });
-  }
-  const ranked = [...counts.entries()].sort((a, b) => b[1].n - a[1].n);
-  const [topTopic, top] = ranked[0];
-  const second = ranked[1];
-  const title = second && second[1].n >= 3 ? `${topTopic} · ${second[0]}` : topTopic;
-  return { title, topic: topTopic, hanzi: top.first.hanzi.slice(0, 2) };
+/** Số từ mới mỗi bài: vừa đủ để nhớ trong một lượt (khoảng 5–7 từ). */
+export const TARGET_WORDS_PER_LESSON = 6;
+
+/** Tên bài: chủ đề của Unit + hai từ tiêu biểu của bài, ví dụ "Gia đình: bố, mẹ". */
+function lessonTitleOf(unitTitle: string, cards: VocabCard[]): string {
+  const words = sampleWords(cards);
+  return words.length > 0 ? `${unitTitle}: ${words.join(", ")}` : unitTitle;
 }
 
+/**
+ * Lộ trình theo Unit tình huống (PATH_UNITS): mỗi Unit là một chặng, chia thành các bài 5–7 từ.
+ * HSK 1–2 theo thứ tự soạn tay (từ nền tảng trước), HSK 3–4 theo chủ đề và tần suất.
+ * Từ nào của cấp chưa có trong kế hoạch (dữ liệu mới thêm) được gom vào chặng cuối, không bị bỏ sót.
+ */
 function buildPath(): Record<PathHsk, PathStage[]> {
   const result = { 1: [], 2: [], 3: [], 4: [] } as Record<PathHsk, PathStage[]>;
   for (const hsk of [1, 2, 3, 4] as PathHsk[]) {
-    const ordered = orderByTopic(VOCAB_CARDS.filter((card) => card.hsk === hsk));
-    if (ordered.length === 0) continue;
-    const lessonCount = Math.max(1, Math.round(ordered.length / WORDS_PER_LESSON));
-    const size = Math.ceil(ordered.length / lessonCount);
-    const lessons: PathLesson[] = [];
-    for (let i = 0; i < lessonCount; i += 1) {
-      const chunk = ordered.slice(i * size, (i + 1) * size);
-      if (chunk.length === 0) break;
-      const info = lessonTitle(chunk);
-      lessons.push({
-        id: `p${hsk}-${i + 1}`,
-        hsk,
-        number: i + 1,
-        stageNumber: 0,
-        title: info.title,
-        topic: info.topic,
-        hanzi: info.hanzi,
-        cardIds: chunk.map((card) => card.id),
-      });
-    }
-    // Chủ đề lặp lại ở nhiều bài thì đặt tên theo từ tiêu biểu của từng bài ("Học tập: sách, bút")
-    // thay vì "phần 2, phần 3", để nhìn tên là biết bài nói về gì.
-    const totalByTitle = new Map<string, number>();
-    for (const lesson of lessons) totalByTitle.set(lesson.title, (totalByTitle.get(lesson.title) ?? 0) + 1);
-    const usedTitles = new Set<string>();
-    for (const lesson of lessons) {
-      if ((totalByTitle.get(lesson.title) ?? 0) > 1) {
-        const words = sampleWords(lesson.cardIds.map((id) => cardById.get(id)).filter((c): c is VocabCard => !!c));
-        if (words.length > 0) lesson.title = `${lesson.title}: ${words.join(", ")}`;
+    const levelCards = VOCAB_CARDS.filter((card) => card.hsk === hsk);
+    const byHanzi = new Map(levelCards.map((c) => [c.hanzi, c]));
+    const used = new Set<string>();
+    const plan = PATH_UNITS[hsk].map((u) => ({
+      title: u.title,
+      cards: u.words
+        .map((w) => byHanzi.get(w))
+        .filter((c): c is VocabCard => !!c && !used.has(c.id) && (used.add(c.id), true)),
+    }));
+    const leftovers = levelCards.filter((c) => !used.has(c.id));
+    if (leftovers.length > 0) plan.push({ title: "Tổng hợp cuối cấp", cards: leftovers });
+
+    let lessonNumber = 0;
+    let stageNumber = 0;
+    for (const unit of plan) {
+      if (unit.cards.length === 0) continue;
+      stageNumber += 1;
+      const count = Math.max(1, Math.round(unit.cards.length / TARGET_WORDS_PER_LESSON));
+      const lessons: PathLesson[] = [];
+      for (let i = 0; i < count; i += 1) {
+        // Chia đều để bài cuối không bị lẻ 2–3 từ.
+        const chunk = unit.cards.slice(
+          Math.round((i * unit.cards.length) / count),
+          Math.round(((i + 1) * unit.cards.length) / count)
+        );
+        if (chunk.length === 0) break;
+        lessonNumber += 1;
+        lessons.push({
+          id: `l${hsk}-${stageNumber}-${i + 1}`,
+          hsk,
+          number: lessonNumber,
+          stageNumber,
+          title: lessonTitleOf(unit.title, chunk),
+          topic: unit.title,
+          hanzi: chunk[0].hanzi.slice(0, 2),
+          cardIds: chunk.map((card) => card.id),
+        });
       }
-      // Hiếm khi vẫn trùng (hai bài có cùng từ tiêu biểu): thêm số thứ tự để không có hai bài cùng tên.
-      let candidate = lesson.title;
-      let k = 1;
-      while (usedTitles.has(candidate)) {
-        k += 1;
-        candidate = `${lesson.title} (${k})`;
-      }
-      lesson.title = candidate;
-      usedTitles.add(candidate);
-    }
-    const stageCount = Math.max(1, Math.round(lessons.length / LESSONS_PER_STAGE));
-    const perStage = Math.ceil(lessons.length / stageCount);
-    for (let s = 0; s < stageCount; s += 1) {
-      const slice = lessons.slice(s * perStage, (s + 1) * perStage);
-      if (slice.length === 0) break;
-      slice.forEach((lesson) => {
-        lesson.stageNumber = s + 1;
-      });
-      const topicCounts = new Map<string, number>();
-      for (const lesson of slice) {
-        const key = lesson.topic.split(" · ")[0];
-        topicCounts.set(key, (topicCounts.get(key) ?? 0) + 1);
-      }
-      const topTopics = [...topicCounts.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 3)
-        .map(([name]) => name);
       result[hsk].push({
-        id: `p${hsk}-s${s + 1}`,
+        id: `u${hsk}-${stageNumber}`,
         hsk,
-        number: s + 1,
-        title: topTopics.join(", "),
-        bossId: `boss-p${hsk}-s${s + 1}`,
-        lessons: slice,
+        number: stageNumber,
+        title: unit.title,
+        bossId: `boss-u${hsk}-${stageNumber}`,
+        lessons,
       });
     }
-  }
-  // Chặng trùng tên (thường gặp ở HSK 3–4 khi gom theo loại từ) được đánh số phần để dễ phân biệt.
-  for (const hsk of [1, 2, 3, 4] as PathHsk[]) {
-    const total = new Map<string, number>();
-    for (const stage of result[hsk]) total.set(stage.title, (total.get(stage.title) ?? 0) + 1);
+    // Hai bài trùng hai từ tiêu biểu (hiếm): thêm số để tên bài không trùng.
     const seen = new Map<string, number>();
     for (const stage of result[hsk]) {
-      if ((total.get(stage.title) ?? 0) < 2) continue;
-      const n = (seen.get(stage.title) ?? 0) + 1;
-      seen.set(stage.title, n);
-      stage.title = `${stage.title} · phần ${n}`;
+      for (const lesson of stage.lessons) {
+        const n = (seen.get(lesson.title) ?? 0) + 1;
+        seen.set(lesson.title, n);
+        if (n > 1) lesson.title = `${lesson.title} (${n})`;
+      }
     }
   }
   return result;

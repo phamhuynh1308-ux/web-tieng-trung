@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpDown,
@@ -51,18 +51,10 @@ import {
 import GameRoundSummaryModal from "./GameRoundSummaryModal";
 import FontScaleButton from "./FontScaleButton";
 import ToneContour, { TONE_COLOR, asToneNum, tonesFromPinyin } from "./ToneContour";
-import VocabExtraGames, { type ExtraGameMode } from "./VocabExtraGames";
-import VocabMoreGames, { type MoreGameMode } from "./VocabMoreGames";
+import type { ExtraGameMode } from "./VocabExtraGames";
+import type { MoreGameMode } from "./VocabMoreGames";
 import SpinReward from "./SpinReward";
-import CampaignGame from "./CampaignGame";
-import JourneyGame from "./JourneyGame";
-import StickArenaGame from "./StickArenaGame";
-import ToneSlashGame from "./ToneSlashGame";
-import InkDuelGame from "./InkDuelGame";
-import ChaosKitchenGame from "./ChaosKitchenGame";
-import StreetRunGame from "./StreetRunGame";
-import VocabSentenceGames, { type SentenceGameMode } from "./VocabSentenceGames";
-import SpeedLadderGame from "./SpeedLadderGame";
+import type { SentenceGameMode } from "./VocabSentenceGames";
 import GameMetaHub from "./GameMetaHub";
 import { GameArt } from "./GameArt";
 import NewWordsIntro from "./NewWordsIntro";
@@ -78,8 +70,22 @@ import {
 } from "../lib/practiceMix";
 import { gameUsage, hotIndexes, rankGames, type GameSortMode } from "../lib/gameRanking";
 import BattleGameFrame from "./BattleGameFrame";
-import VocabArcadeProGames, { type ProGameMode } from "./VocabArcadeProGames";
+import type { ProGameMode } from "./VocabArcadeProGames";
 import { pickDistractors, toneVariants } from "../lib/distractors";
+
+// Mỗi game tách thành gói riêng, chỉ tải khi người học mở game đó.
+const CampaignGame = lazy(() => import("./CampaignGame"));
+const JourneyGame = lazy(() => import("./JourneyGame"));
+const StickArenaGame = lazy(() => import("./StickArenaGame"));
+const ToneSlashGame = lazy(() => import("./ToneSlashGame"));
+const InkDuelGame = lazy(() => import("./InkDuelGame"));
+const ChaosKitchenGame = lazy(() => import("./ChaosKitchenGame"));
+const StreetRunGame = lazy(() => import("./StreetRunGame"));
+const SpeedLadderGame = lazy(() => import("./SpeedLadderGame"));
+const VocabExtraGames = lazy(() => import("./VocabExtraGames"));
+const VocabMoreGames = lazy(() => import("./VocabMoreGames"));
+const VocabSentenceGames = lazy(() => import("./VocabSentenceGames"));
+const VocabArcadeProGames = lazy(() => import("./VocabArcadeProGames"));
 
 export interface VocabGameStudioProps {
   globalHskLevel?: 0 | 1 | 2 | 3 | 4;
@@ -382,7 +388,7 @@ const GAME_CATALOG: {
     id: "journey",
     title: "Hành Trình Trung Hoa",
     subtitle: "5 thành phố, 25 chặng tình huống, chia theo từng cấp HSK",
-    badge: "MỚI · Phiêu lưu",
+    badge: "Phiêu lưu",
     category: "brain",
     gradient: "from-[#0891B2] to-[#10B981]",
     icon: MapIcon,
@@ -391,7 +397,7 @@ const GAME_CATALOG: {
     id: "campaign",
     title: "Vượt Ải",
     subtitle: "Đánh bot qua 10 cửa ải, mỗi cấp HSK một hành trình",
-    badge: "MỚI · Chiến dịch",
+    badge: "Chiến dịch",
     category: "action",
     gradient: "from-[#7C3AED] to-[#F97316]",
     icon: Swords,
@@ -400,7 +406,7 @@ const GAME_CATALOG: {
     id: "battle",
     title: "Đấu Trường Hán Tự",
     subtitle: "4 nhân vật · kỹ năng · 1v1 học từ",
-    badge: "MỚI · 1v1",
+    badge: "1v1",
     category: "action",
     gradient: "from-[#7C3AED] to-[#EC4899]",
     icon: Swords,
@@ -409,7 +415,7 @@ const GAME_CATALOG: {
     id: "run",
     title: "Người Que Chạy Phố",
     subtitle: "Chạy, nhảy, cúi qua cổng đúng tầng chữ Hán",
-    badge: "MỚI · CHẠY",
+    badge: "CHẠY",
     category: "action",
     gradient: "from-[#F59E0B] to-[#EF4444]",
     icon: Footprints,
@@ -418,7 +424,7 @@ const GAME_CATALOG: {
     id: "slash",
     title: "Kiếm Khí Thanh Điệu",
     subtitle: "Vuốt đúng đường thanh điệu để chém chữ bay",
-    badge: "MỚI · VUỐT",
+    badge: "VUỐT",
     category: "action",
     gradient: "from-[#0EA5E9] to-[#6366F1]",
     icon: Slice,
@@ -427,7 +433,7 @@ const GAME_CATALOG: {
     id: "ink",
     title: "Kiếm Thư Pháp",
     subtitle: "Viết đúng thứ tự nét để chém Mực Quỷ",
-    badge: "MỚI · VIẾT",
+    badge: "VIẾT",
     category: "brain",
     gradient: "from-[#7C3AED] to-[#DB2777]",
     icon: PenLine,
@@ -436,7 +442,7 @@ const GAME_CATALOG: {
     id: "kitchen",
     title: "Quán Ăn Hỗn Loạn",
     subtitle: "Nghe, đọc món khách gọi, nấu và bưng ra kịp giờ",
-    badge: "MỚI · NẤU",
+    badge: "NẤU",
     category: "action",
     gradient: "from-[#F97316] to-[#EAB308]",
     icon: CookingPot,
@@ -445,7 +451,7 @@ const GAME_CATALOG: {
     id: "stick",
     title: "Võ Đài Người Que",
     subtitle: "Thời gian thực · nhảy né · ra đòn bằng từ",
-    badge: "MỚI · 5 ĐỐI THỦ",
+    badge: "5 ĐỐI THỦ",
     category: "action",
     gradient: "from-[#F97316] to-[#DC2626]",
     icon: Flame,
@@ -454,7 +460,7 @@ const GAME_CATALOG: {
     id: "boss",
     title: "Đấu Boss Thanh Điệu",
     subtitle: "Đánh Boss RPG bằng 4 thanh điệu + Siêu đòn Combo",
-    badge: "HOT · RPG",
+    badge: "RPG",
     category: "audio",
     gradient: "from-[#DC2626] to-[#F97316]",
     icon: Swords,
@@ -463,7 +469,7 @@ const GAME_CATALOG: {
     id: "shooter",
     title: "Phi Thuyền Bắn Từ",
     subtitle: "Bắn tia laser 60 FPS phá thiên thạch chữ Hán",
-    badge: "HOT · 60 FPS",
+    badge: "60 FPS",
     category: "action",
     gradient: "from-[#0284C7] to-[#4F46E5]",
     icon: Crosshair,
@@ -472,7 +478,7 @@ const GAME_CATALOG: {
     id: "sentence",
     title: "Xếp Câu",
     subtitle: "Chạm từng từ theo thứ tự để thành câu đúng",
-    badge: "MỚI · Ngữ pháp",
+    badge: "Ngữ pháp",
     category: "brain",
     gradient: "from-[#EA580C] to-[#F59E0B]",
     icon: Blocks,
@@ -481,7 +487,7 @@ const GAME_CATALOG: {
     id: "dictation",
     title: "Nghe – Gõ Pinyin",
     subtitle: "Nghe từ rồi gõ pinyin kèm thanh điệu",
-    badge: "MỚI · Nghe",
+    badge: "Nghe",
     category: "audio",
     gradient: "from-[#0284C7] to-[#06B6D4]",
     icon: Headphones,
@@ -490,7 +496,7 @@ const GAME_CATALOG: {
     id: "confusing",
     title: "Từ Dễ Nhầm",
     subtitle: "Chọn đúng từ trong cặp hay lẫn (的/得, 会/能…)",
-    badge: "MỚI · Ngữ pháp",
+    badge: "Ngữ pháp",
     category: "brain",
     gradient: "from-[#7C3AED] to-[#A855F7]",
     icon: Puzzle,
@@ -499,7 +505,7 @@ const GAME_CATALOG: {
     id: "dialogue",
     title: "Hội Thoại Đáp Lời",
     subtitle: "Nghe người kia nói, chọn câu đáp tự nhiên",
-    badge: "MỚI · Giao tiếp",
+    badge: "Giao tiếp",
     category: "brain",
     gradient: "from-[#0F8B6D] to-[#34D399]",
     icon: Sparkles,
@@ -508,7 +514,7 @@ const GAME_CATALOG: {
     id: "radical",
     title: "Nhận Bộ Thủ",
     subtitle: "Chữ này có bộ gì? Chữ nào thuộc bộ này?",
-    badge: "MỚI · Mặt chữ",
+    badge: "Mặt chữ",
     category: "brain",
     gradient: "from-[#B45309] to-[#F59E0B]",
     icon: Blocks,
@@ -517,7 +523,7 @@ const GAME_CATALOG: {
     id: "translate",
     title: "Phản Xạ Dịch",
     subtitle: "Đọc câu Việt, chọn nhanh câu Trung đúng nghĩa",
-    badge: "MỚI · Dịch",
+    badge: "Dịch",
     category: "brain",
     gradient: "from-[#E11D48] to-[#F472B6]",
     icon: Zap,
@@ -526,7 +532,7 @@ const GAME_CATALOG: {
     id: "listenvi",
     title: "Nghe Hiểu",
     subtitle: "Nghe một câu hội thoại, chọn nghĩa tiếng Việt",
-    badge: "MỚI · Nghe",
+    badge: "Nghe",
     category: "audio",
     gradient: "from-[#0369A1] to-[#38BDF8]",
     icon: Headphones,
@@ -535,7 +541,7 @@ const GAME_CATALOG: {
     id: "errorhunt",
     title: "Tìm Lỗi Sai",
     subtitle: "Câu có hai từ đảo chỗ, tìm ra chỗ sai",
-    badge: "MỚI · Ngữ pháp",
+    badge: "Ngữ pháp",
     category: "brain",
     gradient: "from-[#B91C1C] to-[#F97316]",
     icon: Puzzle,
@@ -711,6 +717,8 @@ export function VocabGameStudio({
   const [activeGame, setActiveGame] = useState<GameMode | null>(initialGame);
   const [gameSession, setGameSession] = useState(0);
   const [gameCategory, setGameCategory] = useState<GameCategory>("all");
+  // Kho game chỉ hiện 8 game đầu (xếp theo hay chơi nhất); phần còn lại mở bằng nút "Xem thêm".
+  const [showAllGames, setShowAllGames] = useState(false);
   const [poolFilter, setPoolFilter] = useState<PoolFilter>(
     (lessonCards?.length ?? 0) >= 4 ? "lesson" : (globalHskLevel ?? 0)
   );
@@ -1481,7 +1489,7 @@ export function VocabGameStudio({
           </div>
 
           <div className="stagger grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-            {hubItems.map((item, index) => {
+            {(showAllGames || gameCategory !== "all" ? hubItems : hubItems.slice(0, 8)).map((item, index) => {
               const g = item.game;
               if (!g) {
                 return (
@@ -1527,6 +1535,15 @@ export function VocabGameStudio({
               );
             })}
           </div>
+          {gameCategory === "all" && !showAllGames && hubItems.length > 8 && (
+            <button
+              type="button"
+              onClick={() => setShowAllGames(true)}
+              className="min-h-[48px] w-full rounded-2xl border border-black/10 bg-white text-sm font-extrabold text-[#4338CA]"
+            >
+              Xem thêm {hubItems.length - 8} game
+            </button>
+          )}
         </div>
       ) : pendingIntro.length > 0 ? (
         /* HỌC TỪ MỚI TRƯỚC KHI CHƠI: game chưa chạy (không timer/rAF) khi đang xem thẻ */
@@ -1647,6 +1664,7 @@ export function VocabGameStudio({
             </div>
           </div>
 
+          <Suspense fallback={<div className="skeleton min-h-[60dvh] rounded-3xl" role="status" aria-label="Đang tải game" />}>
           {/* 3 NEW INTERACTIVE PRO GAMES (Tone Boss Battle, 60 FPS Space Shooter, Lucky Challenge Wheel) */}
           {isProGame && !showSummary && (
             <VocabArcadeProGames
@@ -1842,6 +1860,7 @@ export function VocabGameStudio({
               bonusLife={hasBonusLife}
             />
           )}
+          </Suspense>
 
           {/* GAME 1: MATCH MADNESS (2 COLUMNS) */}
           {activeGame === "match" && (

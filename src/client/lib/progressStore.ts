@@ -1,4 +1,5 @@
 import { fsrsNext } from "../../shared/fsrs";
+import { migrateSrsAliases } from "../../shared/cardAliases";
 import type {
   CloudSyncAccount,
   SRSCardState,
@@ -88,7 +89,7 @@ export function mergeWithDefaults(raw: Partial<UserProgress>): UserProgress {
       ...defaults.toneAccuracy,
       ...(raw.toneAccuracy ?? {}),
     }),
-    srs: raw.srs ?? {},
+    srs: migrateSrsAliases(raw.srs ?? {}),
     gameMeta: normalizeGameMeta(raw.gameMeta),
     completedLessonIds: Array.isArray(raw.completedLessonIds)
       ? raw.completedLessonIds
@@ -130,7 +131,7 @@ export async function registerCloudAccount(params: {
     saveCloudAccount(account);
     return { ok: true, account };
   } catch {
-    return { ok: false, error: "Không thể kết nối máy chủ Cloudflare D1." };
+    return { ok: false, error: "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại." };
   }
 }
 
@@ -169,7 +170,7 @@ export async function loginCloudAccount(params: {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
     return { ok: true, account, progress: merged };
   } catch {
-    return { ok: false, error: "Không thể kết nối máy chủ Cloudflare D1." };
+    return { ok: false, error: "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại." };
   }
 }
 
@@ -244,7 +245,7 @@ export function loadProgress(userId?: string | null): UserProgress {
             ...defaults.toneAccuracy,
             ...(obj.toneAccuracy ?? {}),
           }),
-          srs: obj.srs ?? {},
+          srs: migrateSrsAliases(obj.srs ?? {}),
           gameMeta: normalizeGameMeta(obj.gameMeta),
         };
       }
